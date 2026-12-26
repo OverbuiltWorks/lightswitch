@@ -53,6 +53,12 @@ int DarkWindowTests()
         Check(Contrast(kBorder, back) >= 3, "the line around a field");
     }
 
+    // A link in the accent color, whichever the user has: it can be read
+    for (COLORREF accent : { RGB(0, 0, 0), RGB(0, 0, 0xB0), RGB(0x60, 0xCD, 0xFF), RGB(0x40, 0, 0), RGB(255, 255, 255) }) {
+        Check(Contrast(Readable(accent, kField), kField) >= 4.5, "a link's words");
+        Check(Contrast(accent, kField) < 4.5 || accent == RGB(0, 0, 0) || Readable(accent, kField) == accent, "a color that can be read stays");
+    }
+
     // The hotkey box and the time field: what they draw for a white window, turned round
     const auto turned = [](COLORREF c) { return Turned(c, kField, kText); };
     const COLORREF white = RGB(255, 255, 255), black = RGB(0, 0, 0), selection = RGB(0, 0x78, 0xD7), gray = RGB(0x6D, 0x6D, 0x6D);

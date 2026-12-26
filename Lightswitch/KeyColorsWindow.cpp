@@ -156,6 +156,7 @@ struct Window final : public Owner
         int chosen;
         {
             Loop loop(*this);
+            dark_window::ProgramsTheme theme; // (as this window is, not as the taskbar)
             chosen = int(TrackPopupMenuEx(menu, TPM_RIGHTBUTTON | TPM_RETURNCMD | TPM_NONOTIFY | TPM_LEFTALIGN | TPM_TOPALIGN, p.x, p.y,
                                           hwnd, nullptr));
         }
