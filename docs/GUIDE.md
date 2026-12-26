@@ -456,9 +456,9 @@ written back to it. Lightswitch keeps only which devices you chose and their vol
   **phone** is filled green on the default communications device (for calls); on another it
   makes that one the communications device. Clicked where it is filled, either gives the role
   to another device, which the tooltip names.
-- **Order.** Drag a device up or down to put the list in your order. It is also the order in which
+- **Order.** Drag a device up or down, or press **Alt+Up** or **Alt+Down** on it, to put the list in your order. It is also the order in which
   devices take over when the one in use leaves or a better one comes back (see **Remembering
-  devices** below); dragging alone doesn't switch the sound. A device with both an output and a
+  devices** below); moving a device doesn't switch the sound. A device with both an output and a
   microphone, such as a headset, moves in both lists. The order for calls follows, unless you gave
   calls their own.
 - **Enhancements** switches the device's audio enhancements on (tinted, with a tick) or off.
@@ -474,7 +474,7 @@ written back to it. Lightswitch keeps only which devices you chose and their vol
   microphone so its level shows what it hears (Windows shows its microphone-in-use icon
   meanwhile). It records nothing. Bluetooth microphones are left alone: listening would switch the
   headset to call quality.
-- **Volume mixer.** Each app playing sound, with its volume and mute. A right-click on an app
+- **Volume mixer.** Each app playing sound, with its volume and mute. The **…** button of an app, or a right-click on it,
   has **Play through** and **Record from**, to send that app to another device than the
   default, or back. Windows keeps the choice for the program, as its own "App volume and device
   preferences" page does (the same undocumented interface).
@@ -629,11 +629,17 @@ then the same items as the gear's menu under **Settings** and **Help and trouble
 
 ## Keyboard and screen readers
 
-- **Tab** and **Shift+Tab** move through the flyout's controls, and so do the up and down arrows
-  (on a display's slider they change it). **Space** or **Enter** presses the one with the frame.
+- Opened with the keyboard (**Win+B**, the arrows, then **Enter**) or while a screen reader runs, the flyout
+  starts on its first control. Opened with the mouse, the first key you press shows where you are.
+- **Tab** and **Shift+Tab** move through the flyout's controls from top to bottom: the page, the tabs, then
+  the bottom bar. So do the up and down arrows (on a display's slider they change it). **Space** or
+  **Enter** presses the one with the frame.
 - On a slider, the left and right arrows change it by 1 and **Page up** and **Page down** by 10.
   **Home** and **End** go to its ends.
-- **Ctrl+Tab** and **Ctrl+Shift+Tab** go to the next and previous tab.
+- On a tab, the left and right arrows choose another, and so do **Ctrl+Tab** and **Ctrl+Shift+Tab** anywhere.
+- **Page up**, **Page down**, **Home** and **End** scroll a page that is taller than the screen, unless a slider has
+  the focus. With the mouse, drag the scroll bar at its right edge or use the wheel.
+- On the Audio page, **Alt+Up** and **Alt+Down** move the device you are on in its list.
 - The **menu key** or **Shift+F10** opens the menu of a zone's **…** button, a saved color or an audio
   device. **Delete** empties a saved
   color.

@@ -356,7 +356,7 @@ static lighting::Status DemoStatus(int which)
                                         Group::Other, { { L"Zone", 16 } }, false));
         st.devices.push_back(DemoDevice("net|1", L"Shelf", Backend::Network, L"WLED", Group::Smart, { { L"Light", 60 } }, true));
         st.devices.push_back(DemoDevice("net|2", L"Desk lamp", Backend::Network, L"Philips Hue", Group::Smart, { { L"Light", 1 } }, true));
-        st.devices.back().state = L"Doesn’t answer";
+        st.devices.back().state = L"Not responding";
         st.devices.push_back(DemoDevice("case", L"Fractal Design North case light", Backend::OpenRGB, L"Case", Group::Case, { { L"Front", 20 } }, true));
         st.screen_lcd = true;
     } else {

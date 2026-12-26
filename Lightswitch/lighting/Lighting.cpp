@@ -3669,8 +3669,8 @@ struct Engine::Impl
     /// What an untested device's row says, once its switches are known
     static void SayUntested(DeviceView& d)
     {
-        d.state = d.on ? T(L"Untested") : T(L"Untested, off until you switch it on");
-        d.note = T(L"Made from public information and never tried on a real one. Please say on GitHub whether it works.");
+        d.state = d.on ? T(L"Untested") : T(L"Untested, off until you turn it on");
+        d.note = T(L"Support is based on public information and hasn't been tested on real hardware. Please report on GitHub whether it works.");
     }
 
     /// The wireless fans, coolers and case lighting paired to the receivers (mutex held)
@@ -3705,8 +3705,8 @@ struct Engine::Impl
         SayUntested(d);
         if (following && d.on) {
             if (following == d.zones.size())
-                d.state = T(L"Set to follow the mainboard’s lighting");
-            d.note += std::wstring(L" ") + T(L"What is set to follow the mainboard’s lighting takes no colors: change that in L-Connect.");
+                d.state = T(L"Set to follow the motherboard’s lighting");
+            d.note += std::wstring(L" ") + T(L"Devices set to follow the motherboard’s lighting can’t be controlled here. Change this in L-Connect.");
         }
         list.push_back(std::move(d));
     }
@@ -3716,12 +3716,12 @@ struct Engine::Impl
     {
         switch (condition) {
         case net::Condition::NotReachable:
-            d.state = T(L"Doesn’t answer");
+            d.state = T(L"Not responding");
             d.note = T(L"Check that it has power and is on the same network as this PC. Lightswitch keeps trying.");
             break;
         case net::Condition::NotPaired:
-            d.state = T(L"Has to be paired again");
-            d.note = T(L"It no longer knows Lightswitch. Open “Smart lights…” and press Pair.");
+            d.state = T(L"Needs to be paired again");
+            d.note = T(L"It no longer recognizes Lightswitch. Open “Smart lights…” and select Pair.");
             break;
         case net::Condition::WrongKey:
             d.state = T(L"Not the bridge you paired");
@@ -3729,7 +3729,7 @@ struct Engine::Impl
                        L"pair it again in “Smart lights…”.");
             break;
         case net::Condition::NotListening:
-            d.state = T(L"Doesn’t take colors");
+            d.state = T(L"Doesn’t accept colors");
             d.note = T(L"In WLED, open Config > Sync Interfaces and turn on “Receive UDP realtime”.");
             break;
         case net::Condition::PortTaken:
@@ -4339,14 +4339,14 @@ struct Engine::Impl
         st.openrgb_restarting = restarting;
         bool just_ended = ended && GetTickCount64() - ended < shown_ms;
         if (restarting)
-            st.openrgb_status = !saw_down               ? std::wstring(T(L"Restarting: closing OpenRGB…"))
-                : !process                              ? std::wstring(T(L"Restarting: OpenRGB is closed, starting it again…"))
-                : !st.openrgb_connected                 ? std::wstring(T(L"Restarting: OpenRGB is starting…"))
-                : count == 0                            ? std::wstring(T(L"Restarting: OpenRGB is back, looking for its devices…"))
+            st.openrgb_status = !saw_down               ? std::wstring(T(L"Restarting OpenRGB: closing…"))
+                : !process                              ? std::wstring(T(L"Restarting OpenRGB: starting again…"))
+                : !st.openrgb_connected                 ? std::wstring(T(L"Starting OpenRGB…"))
+                : count == 0                            ? std::wstring(T(L"OpenRGB is running. Looking for devices…"))
                                                         : TN(L"Initializing: %1 device so far…|Initializing: %1 devices so far…",
                                                              static_cast<long long>(count));
         else if (just_ended && failed)
-            st.openrgb_status = T(L"OpenRGB did not come back. Start it yourself, or try again.");
+            st.openrgb_status = T(L"OpenRGB didn't start. Try again, or start it yourself.");
         else if (just_ended && st.openrgb_connected)
             st.openrgb_status = TN(L"Restart complete: %1 device|Restart complete: %1 devices", static_cast<long long>(count));
         else if (st.openrgb_unresponsive)
@@ -5794,30 +5794,59 @@ bool Engine::Impl::RestartOpenRGB()
         });
         return true;
     }
-    // The copy Lightswitch started: stopped and started again. A copy the user started is left.
-    if (OurOpenRGBRunning())
-        StopOurOpenRGB();
-    else if (ProcessRunning(L"OpenRGB.exe")) {
+    /* The copy Lightswitch started: stopped and started again. A copy the user started is left. On a
+     * thread of its own: a virus scanner can hold up the start for seconds, and the window that asked
+     * would stand still. */
+    std::lock_guard start_lock(restart_mutex);
+    if (restarting_service)
+        return true; // (it is being started already)
+    if (restart_thread.joinable())
+        restart_thread.join();
+    const bool ours = OurOpenRGBRunning();
+    if (!ours && ProcessRunning(L"OpenRGB.exe")) {
         hdrlog::Write("OpenRGB: a copy the user started is running; reconnecting to it");
         std::lock_guard lock(mutex);
         reconnect = true;
         cond.notify_all();
         return true;
     }
-    bool ok = LaunchOpenRGB();
     {
+        // (shown from now on)
         std::lock_guard lock(mutex);
-        reconnect = true;
-        if (ok) {
-            openrgb_restarting = true;
-            restart_started = GetTickCount64();
-            restart_count_since = 0;
-            restart_expected = std::max(orgb_count.load(), orgb_count_peak);
-            restart_saw_down = true; // (Lightswitch's own copy was stopped just now)
-        }
+        openrgb_restarting = true;
+        restart_started = GetTickCount64();
+        restart_count_since = 0;
+        restart_expected = std::max(orgb_count.load(), orgb_count_peak);
+        restart_saw_down = true; // (Lightswitch's own copy is stopped first)
     }
+    restarting_service = true;
+    restart_thread = std::thread([this, ours] {
+        SetThreadDescription(GetCurrentThread(), L"Lightswitch OpenRGB start");
+        auto quitting = [this] {
+            std::lock_guard lock(mutex);
+            return quit;
+        };
+        if (ours)
+            StopOurOpenRGB();
+        const bool ok = !quitting() && LaunchOpenRGB();
+        // (quit meanwhile: whoever stops that copy at the end may have been and gone)
+        if (ok && quitting())
+            StopOurOpenRGB();
+        const bool too_old = !ok && OpenRGBTooOld();
+        {
+            std::lock_guard lock(mutex);
+            reconnect = true;
+            if (!ok) {
+                openrgb_restarting = false;
+                restart_failed = !too_old; // (that has a text of its own)
+                restart_ended = GetTickCount64();
+            }
+        }
+        cond.notify_all();
+        restarting_service = false;
+    });
     cond.notify_all();
-    return ok;
+    return true;
 }
 
 void Engine::EnableOutputs()
