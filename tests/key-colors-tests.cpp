@@ -11,6 +11,8 @@
 #include "lighting/KeyLayout.hpp"
 #include "lighting/OpenRGBClient.hpp"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <set>
@@ -290,6 +292,30 @@ static void MoveInLayoutTests()
     }
     Check(seen.size() == l.cells.size(), "arrow keys reach every key");
     Check(keylayout::Next({}, 0, 1, 0) == -1, "no cells");
+    // Nor is there an LED of a ring, however few it has, that they don't get to
+    for (int count : { 3, 5, 8, 12, 17, 24 })
+        for (float radius : { 1.f, 2.f, 5.f, 8.f }) {
+            Layout ring;
+            for (int i = 0; i < count; i++) {
+                keylayout::Cell c;
+                c.led = i;
+                c.x = radius + radius * std::cos(6.2832f * float(i) / float(count));
+                c.y = radius + radius * std::sin(6.2832f * float(i) / float(count));
+                ring.cells.push_back(c);
+            }
+            std::stable_sort(ring.cells.begin(), ring.cells.end(), [](const auto& p, const auto& q) { return p.y < q.y - 0.01f; });
+            ring.width = ring.height = 2 * radius + 1;
+            seen = { 0 };
+            open = { 0 };
+            while (!open.empty()) {
+                int at = open.back();
+                open.pop_back();
+                for (auto [dx, dy] : { std::pair { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } })
+                    if (int n = keylayout::Next(ring, at, dx, dy); seen.insert(n).second)
+                        open.push_back(n);
+            }
+            Check(seen.size() == size_t(count), "arrow keys reach every LED of a ring");
+        }
 
     auto count = [&](Pick p) {
         size_t n = 0;

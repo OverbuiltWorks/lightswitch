@@ -639,7 +639,7 @@ Layout Part(const Layout& whole, unsigned first, unsigned count)
 
 float CellSize(const Layout& layout, float width, float height)
 {
-    constexpr float smallest = 14.f, readable = 26.f, largest = 46.f;
+    constexpr float smallest = 20.f, readable = 26.f, largest = 46.f;
     if (layout.width <= 0 || layout.height <= 0)
         return largest;
     float size = std::min(largest, width / layout.width);
@@ -675,6 +675,10 @@ int Next(const Layout& layout, int from, int dx, int dy)
             best_score = score;
         }
     }
+    /* LEDs around a ring lie in no common rows: some would be to the left or right of none, and out of the
+     * arrow keys' reach. There the next one in reading order follows (a keyboard's edge holds). */
+    if (best == from && dx && !layout.keys)
+        best = std::clamp(from + dx, 0, int(cells.size()) - 1);
     return best;
 }
 
