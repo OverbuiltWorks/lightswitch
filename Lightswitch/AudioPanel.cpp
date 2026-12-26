@@ -52,6 +52,8 @@ static constexpr float text_left = pad_x + 40.f;
 static constexpr float right_inset = 4.f;
 /// How long a value just set here is shown in place of what Windows reports (it follows a moment later)
 static constexpr ULONGLONG override_ms = 700;
+/// How long a microphone is listened to after its volume was last changed here
+static constexpr ULONGLONG listen_ms = 30000;
 /// A level below this is silence: no bar
 static constexpr float level_floor = 0.01f;
 
@@ -310,7 +312,9 @@ struct AudioPanel::Impl
     /// False while the page is off screen: the levels Windows reported last are stale
     bool levels_live = true;
     /// This page asked the service to listen to the inputs (while it is on screen)
-    bool listening = false;
+    /// The microphone being listened to for its level, and until when (see Hear)
+    std::wstring listening;
+    ULONGLONG listen_until = 0;
     /// Snapshot availability and Nova Lite headset state as last laid out
     bool last_available = false;
     bool last_nova_lite = false;
@@ -368,8 +372,7 @@ struct AudioPanel::Impl
 
     ~Impl()
     {
-        if (listening)
-            service.Listen(false);
+        Hear({});
         DiscardResources();
     }
 
@@ -650,6 +653,23 @@ struct AudioPanel::Impl
         return true;
     }
 
+    /**
+     * The level of the microphone someone is setting shows what it hears, for a while after the last
+     * change. Not of every microphone while the page is open: Windows then says that Lightswitch
+     * uses them, and webcams light their lamps. Empty: none any more.
+     */
+    void Hear(const std::wstring& id)
+    {
+        listen_until = GetTickCount64() + listen_ms;
+        if (listening == id)
+            return;
+        if (!listening.empty())
+            service.Listen(listening, false);
+        listening = id;
+        if (!listening.empty())
+            service.Listen(listening, true);
+    }
+
     void SetVolume(const Element& e, int volume)
     {
         int current = 0;
@@ -663,21 +683,14 @@ struct AudioPanel::Impl
         if (now >= o.until)
             o = Override {};
         o.until = now + override_ms;
-        if (volume != current) {
-            o.volume = volume;
-            if (app)
-                service.SetAppVolume(e.id, volume);
-            else
-                service.SetVolume(e.id, volume);
-        }
+        // (one that Windows refused isn't shown as if it had been set: the slider stays where it is)
+        if (volume != current)
+            o.volume = (app ? service.SetAppVolume(e.id, volume) : service.SetVolume(e.id, volume)) ? volume : -1;
         // Moving the volume up unmutes, as Windows' own volume slider does
-        if (muted && volume > 0 && volume != current) {
-            o.muted = 0;
-            if (app)
-                service.SetAppMute(e.id, false);
-            else
-                service.SetMute(e.id, false);
-        }
+        if (muted && volume > 0 && volume != current && o.volume >= 0)
+            o.muted = (app ? service.SetAppMute(e.id, false) : service.SetMute(e.id, false)) ? 0 : -1;
+        if (const Device* d = app ? nullptr : service.Find(e.id); d && d->flow == Flow::Input)
+            Hear(d->id);
         Invalidate();
     }
 
@@ -692,12 +705,8 @@ struct AudioPanel::Impl
         Override& o = overrides[app ? AppKey(e.id) : DeviceKey(e.id)];
         if (now >= o.until)
             o = Override {};
-        o.muted = muted ? 0 : 1;
         o.until = now + override_ms;
-        if (app)
-            service.SetAppMute(e.id, !muted);
-        else
-            service.SetMute(e.id, !muted);
+        o.muted = !(app ? service.SetAppMute(e.id, !muted) : service.SetMute(e.id, !muted)) ? -1 : muted ? 0 : 1;
         if (!app && GlyphButtonsChanged())
             RelayoutInPlace();
         else
@@ -1829,7 +1838,7 @@ struct AudioPanel::Impl
             const auto& e = elements[level];
             if (e.flow == Flow::Output)
                 return T(L"Sound is going through this device now");
-            return service.Listening(e.id) ? T(L"Microphone input level. Lightswitch listens only while this page is open, and records nothing")
+            return service.Listening(e.id) ? T(L"Microphone input level. Lightswitch listens for 30 seconds after you change its volume, and records nothing")
                                            : T(L"An app is recording from this microphone");
         }
         // The device in use, whole; for a microphone whose level only an app's recording shows,
@@ -1842,7 +1851,7 @@ struct AudioPanel::Impl
             if (const Device* d = service.Find(e.id); d && d->flow == Flow::Input && d->state == State::Active && !service.Listening(e.id))
                 tip = Sentences(tip, d->bluetooth ? T(L"The level shows only while an app uses it. Measuring it here would switch the headset to "
                                                       L"call quality") // lang: a microphone's input level
-                                                  : T(L"The level shows only while an app uses it")); // lang: a microphone's input level
+                                                  : T(L"The level shows while an app uses it, and for 30 seconds after you change its volume here")); // lang: a microphone's input level
             return tip;
         }
         int hit = HitTest(x, y);
@@ -2862,6 +2871,8 @@ struct AudioPanel::Impl
         bool changed = service.Poll(with_apps, relayout);
         // A value set here gives way to Windows' own once its time is up
         ULONGLONG now = GetTickCount64();
+        if (!listening.empty() && now >= listen_until && drag < 0)
+            Hear({});
         bool expired = false;
         for (auto it = overrides.begin(); it != overrides.end();) {
             if (now >= it->second.until) {
@@ -2898,10 +2909,7 @@ struct AudioPanel::Impl
             // (the levels stop being read: what was read last doesn't stay up, frozen)
             levels_live = false;
             // (nor are the microphones listened to)
-            if (listening) {
-                service.Listen(false);
-                listening = false;
-            }
+            Hear({});
             enable_guard_until = 0;
             return;
         }
@@ -2914,12 +2922,6 @@ struct AudioPanel::Impl
         // Windows may not have said anything.
         service.Refresh();
         TakeRefusal();
-        // The microphones' levels show what they hear while the page is on screen, not only
-        // while an app records (after the read, so the streams open on the devices just found)
-        if (!listening) {
-            service.Listen(true);
-            listening = true;
-        }
         bool relayout = false;
         service.Poll(true, relayout);
         levels_live = true;

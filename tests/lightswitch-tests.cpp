@@ -70,6 +70,7 @@ int DarkWindowTests(); // dark-window-tests.cpp
 int MenusTests();        // menus-tests.cpp
 int RemoteTests();       // remote-tests.cpp
 int MonitorSwitchTests(); // monitor-switch-tests.cpp
+int AudioInterfacesTests(); // audio-interfaces-tests.cpp
 
 static int failures = 0;
 int RazerLevelTests();
@@ -2211,6 +2212,7 @@ int main()
     failures += MenusTests();
     failures += RemoteTests();
     failures += MonitorSwitchTests();
+    failures += AudioInterfacesTests();
     ProcessTests();
     SensorTests();
     VendorTests();

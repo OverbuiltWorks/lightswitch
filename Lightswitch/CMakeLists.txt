@@ -44,6 +44,7 @@ add_executable(Lightswitch
                FlyoutPage.hpp
                Audio.hpp
                AudioChoices.hpp
+               AudioInterfaces.hpp
                NovaLite.hpp
                NovaLite.cpp
                PipeWatch.hpp
