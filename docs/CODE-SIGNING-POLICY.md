@@ -85,8 +85,8 @@ What was checked in the source to say so (version 0.12.1):
   the user or the PC (`Lightswitch/UpdateNet.cpp`, `UpdateWatch.cpp`). **Update now** downloads the
   release's files from GitHub. A signed copy then has Windows look up whether the signing certificates
   were revoked, at the authority's own addresses (Microsoft's), unless this PC knows already.
-- **Smart lights** are looked for only when the user presses **Find smart lights** or **Look
-  there**, and when a light the user added and turned on doesn't answer at its address any more.
+- **Smart lights** are looked for only when the user presses **Find smart lights** or
+  **Check**, and when a light the user added and turned on doesn't answer at its address any more.
   After that the program talks only to the lights the user added or is pairing, only on the home
   network: any address that is not private or link-local is refused. What is sent is questions about
   the light and its state, colors, brightness, on and off, and what pairing takes

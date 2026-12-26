@@ -695,6 +695,9 @@ bool IsSystemBrush(LRESULT brush)
     return brush == 0;
 }
 
+/// The settings window or dialog that is active, if one is
+HWND front = nullptr;
+
 LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam, UINT_PTR id, DWORD_PTR state)
 {
     HDC dc = reinterpret_cast<HDC>(wparam);
@@ -704,13 +707,20 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
         break;
     case WM_ACTIVATE:
         // (to a dialog of this window it stays; the taskbar's icon is clicked from another program's window)
-        if (LOWORD(wparam) != WA_INACTIVE)
+        if (LOWORD(wparam) != WA_INACTIVE) {
+            front = window;
             MenusFor(true);
-        else if (!lparam)
+        } else if (!lparam) {
+            front = nullptr;
             MenusFor(false);
+        }
         break;
     case WM_DESTROY:
-        MenusFor(false);
+        // (a dialog goes after the window under it has become active again: that one keeps its mode)
+        if (!front || front == window) {
+            front = nullptr;
+            MenusFor(false);
+        }
         break;
     case WM_SETTINGCHANGE:
     case WM_SYSCOLORCHANGE:
@@ -818,6 +828,6 @@ COLORREF LinkColor()
 }
 
 ProgramsTheme::ProgramsTheme() { MenusFor(true); }
-ProgramsTheme::~ProgramsTheme() { MenusFor(false); }
+ProgramsTheme::~ProgramsTheme() { MenusFor(front != nullptr); }
 
 } // namespace dark_window

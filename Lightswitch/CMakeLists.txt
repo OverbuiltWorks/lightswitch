@@ -57,6 +57,7 @@ add_executable(Lightswitch
                LightingPanel.hpp
                LightingPanel.cpp
                LightingSetup.hpp
+               LightingSetupRules.hpp
                LightingSetup.cpp
                Availability.hpp
                Availability.cpp

@@ -13,6 +13,7 @@
 #include <ctime>
 #include <memory>
 #include <thread>
+#include <utility>
 
 namespace update_window {
 
@@ -85,8 +86,8 @@ std::wstring Say(const Problem& p)
         return T(L"The network's proxy requires a sign-in, which Lightswitch doesn't support. Open the release page in your browser instead.");
     case Error::RateLimited:
         if (std::wstring time = p.detail ? ClockTime(p.detail) : std::wstring(); !time.empty())
-            return Fill(T(L"GitHub is limiting requests from your internet address until %1. The release page still works."), { time });
-        return T(L"GitHub is limiting requests from your internet address. Try again in an hour. The release page still works.");
+            return Fill(T(L"GitHub rate-limited your IP. Try again after %1. The release page still works."), { time });
+        return T(L"GitHub rate-limited your IP. Try again in an hour. The release page still works.");
     case Error::Server:
         return Fill(T(L"GitHub returned an error (%1). Try again later."), { code });
     case Error::Address:
@@ -303,7 +304,11 @@ Page FailedPage(const Version& own, const Problem& problem)
     Page page;
     page.heading = T(L"Lightswitch was not updated");
     page.text = Say(problem) + L"\n\n" + Fill(T(L"You still have version %1, and your settings are unchanged."), { Name(own) });
-    page.buttons = { { BTN_AGAIN, T(L"Try &again") }, { BTN_PAGE, T(L"&Release page") }, { BTN_CLOSE, T(L"Close") } };
+    // (not before the time GitHub named itself)
+    if (update::MayAskAgain(problem, uint64_t(time(nullptr))))
+        page.buttons.push_back({ BTN_AGAIN, T(L"Try &again") });
+    page.buttons.push_back({ BTN_PAGE, T(L"&Release page") });
+    page.buttons.push_back({ BTN_CLOSE, T(L"Close") });
     page.closes = BTN_CLOSE;
     return page;
 }
@@ -394,6 +399,7 @@ private:
         Install,
     } step = Step::Look;
     bool restarted = false;
+    bool cut_before = false; ///< the last download was cut short, too
     bool go_on = false; ///< "Try again" downloads the release that is known; else GitHub is asked first
 
     /// Runs `work` on a thread of its own; Message hears of its end
@@ -532,6 +538,11 @@ private:
         KillTimer(window.Handle(), kTimerProgress);
         Problem p = job->problem;
         go_on = p && step != Step::Look && update::GoesOnWithRelease(p.error);
+        // (cut short twice in a row: it may be smaller than the release that is known says)
+        if (step == Step::Look || p.error != Error::Truncated)
+            cut_before = false;
+        else if (std::exchange(cut_before, true))
+            go_on = false;
         if (p.error == Error::Cancelled)
             return true;
         if (p)

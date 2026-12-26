@@ -115,10 +115,27 @@ public:
 
     bool Scrolls() const { return hwnd && content > view; }
 
+    /// A control into view
+    void Show(HWND child)
+    {
+        if (!child || !Scrolls())
+            return;
+        const RECT rc = Of(child);
+        const int air = std::max(4, int(GetDpiForWindow(hwnd)) / 8);
+        To(Reveal(at, view, content, int(rc.top) + at - air, int(rc.bottom) + at + air));
+    }
+
 private:
     static constexpr UINT_PTR kSubclass = 0x5C;
     HWND hwnd = nullptr;
     int at = 0, view = 0, content = 0, wheel = 0;
+
+    static bool IsClosedList(HWND child)
+    {
+        wchar_t name[16] = {};
+        GetClassNameW(child, name, int(std::size(name)));
+        return _wcsicmp(name, L"ComboBox") == 0 && !SendMessageW(child, CB_GETDROPPEDSTATE, 0, 0);
+    }
 
     RECT Of(HWND child) const
     {
@@ -152,15 +169,15 @@ private:
             RemoveWindowSubclass(child, ChildProc, id);
             return DefSubclassProc(child, message, wparam, lparam);
         }
+        /* A closed list under the pointer would take the wheel and change what is chosen in it: the window is
+         * being scrolled, and the lists only come by. An open one keeps the wheel. */
+        if (message == WM_MOUSEWHEEL)
+            if (auto* self = reinterpret_cast<Scroller*>(self_); self->Scrolls() && IsClosedList(child))
+                return SendMessageW(self->hwnd, message, wparam, lparam);
         LRESULT result = DefSubclassProc(child, message, wparam, lparam);
         // (not under a click: what was clicked must not move away before the button is let go)
         if (message == WM_SETFOCUS && GetFocus() == child && GetKeyState(VK_LBUTTON) >= 0) {
-            auto* self = reinterpret_cast<Scroller*>(self_);
-            if (self->Scrolls()) {
-                const RECT rc = self->Of(child);
-                const int air = std::max(4, int(GetDpiForWindow(self->hwnd)) / 8);
-                self->To(window_scroll::Reveal(self->at, self->view, self->content, int(rc.top) + self->at - air, int(rc.bottom) + self->at + air));
-            }
+            reinterpret_cast<Scroller*>(self_)->Show(child);
         }
         return result;
     }

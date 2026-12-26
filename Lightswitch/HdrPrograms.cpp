@@ -460,6 +460,9 @@ INT_PTR CALLBACK PickerProc(HWND dlg, UINT msg, WPARAM wParam, LPARAM lParam)
         if (p && p->list)
             p->Layout();
         return TRUE;
+    case DM_GETDEFID: // (Enter: the button that has the keyboard, also where it was put there)
+        SetWindowLongPtrW(dlg, DWLP_MSGRESULT, window_parts::DefaultButton(dlg, {}, ID_PICK_ADD));
+        return TRUE;
     case WM_DPICHANGED:
         if (p && p->list) {
             p->Rescale(HIWORD(wParam), *reinterpret_cast<const RECT*>(lParam));
@@ -672,6 +675,9 @@ INT_PTR CALLBACK ListProc(HWND dlg, UINT msg, WPARAM wParam, LPARAM lParam)
     case WM_SIZE:
         if (w && w->list)
             w->Layout();
+        return TRUE;
+    case DM_GETDEFID: // (Enter: the button that has the keyboard, also where it was put there)
+        SetWindowLongPtrW(dlg, DWLP_MSGRESULT, window_parts::DefaultButton(dlg, {}, ID_CLOSE));
         return TRUE;
     case WM_DPICHANGED:
         if (w && w->list) {

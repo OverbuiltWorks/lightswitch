@@ -168,13 +168,18 @@ inline int EnterPresses(int focus, bool focus_is_button, std::initializer_list<s
 }
 /// The answer to DM_GETDEFID, by where the focus is now. (A button that got the focus by a click isn't
 /// drawn as the default one, and IsDialogMessage asks.) One that can't be pressed isn't named: Enter does nothing.
-inline LRESULT DefaultButton(HWND parent, std::initializer_list<std::pair<int, int>> fields, int otherwise)
+/// `decide`: what Enter presses, by the control with the focus and whether that is a button.
+template<typename Decide> LRESULT DefaultButton(HWND parent, Decide decide)
 {
     HWND focus = GetFocus();
     const bool inside = focus && IsChild(parent, focus);
     const LRESULT code = inside ? SendMessageW(focus, WM_GETDLGCODE, 0, 0) : 0;
-    const int id = EnterPresses(inside ? GetDlgCtrlID(focus) : 0, (code & (DLGC_UNDEFPUSHBUTTON | DLGC_DEFPUSHBUTTON)) != 0, fields, otherwise);
+    const int id = decide(inside ? GetDlgCtrlID(focus) : 0, (code & (DLGC_UNDEFPUSHBUTTON | DLGC_DEFPUSHBUTTON)) != 0);
     return IsWindowEnabled(GetDlgItem(parent, id)) ? MAKELRESULT(id, DC_HASDEFID) : 0;
+}
+inline LRESULT DefaultButton(HWND parent, std::initializer_list<std::pair<int, int>> fields, int otherwise)
+{
+    return DefaultButton(parent, [&](int focus, bool is_button) { return EnterPresses(focus, is_button, fields, otherwise); });
 }
 
 inline bool TakesFocus(HWND child) { return child && IsWindowVisible(child) && IsWindowEnabled(child); }

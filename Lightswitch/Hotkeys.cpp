@@ -248,9 +248,12 @@ struct Window
     void ShowSceneRows()
     {
         int used = 0;
-        for (int i = 0; i < kScenes; i++)
+        for (int i = 0; i < kScenes; i++) {
             if (!scene[i].empty())
                 used = i + 1;
+            else if (dropped[i])
+                used = std::max(used, i); // (its shortcut waits for another scene: the row stays, and the keyboard in it)
+        }
         for (int i = 0; i < kScenes; i++) {
             shown[kCount + i] = !scenes.empty() && i <= used;
             // (the keyboard goes to the last row there is, if it was in one that goes)
@@ -389,6 +392,8 @@ struct Window
         note_row = text.empty() ? -1 : row;
         SetDlgItemTextW(hwnd, ID_NOTE, text.empty() ? L"" : lang::Fill(T(L"%1: %2"), { Name(row), text }).c_str());
         Fit();
+        // (where the window scrolls, the note under all rows would be out of sight)
+        scroll.Show(text.empty() ? GetFocus() : GetDlgItem(hwnd, ID_NOTE));
         if (!text.empty())
             spoken::Names::Say(GetDlgItem(hwnd, ID_NOTE));
     }
@@ -467,10 +472,8 @@ struct Window
         MeasureColumns();
         names.Live(Child(L"STATIC", L"", SS_NOPREFIX, ID_NOTE));
         Child(WC_BUTTONW, T(L"Close"), BS_DEFPUSHBUTTON | WS_TABSTOP, ID_CLOSE);
-        std::vector<int> no_key = { ID_CLOSE };
-        for (int i = 0; i < kRows; i++)
-            no_key.push_back(RowId(i, kClear)); // (sixteen of them)
-        window_parts::GiveKeys(hwnd, no_key);
+        // (no access keys here: a shortcut's box takes Alt with a letter as the shortcut, and the letter would
+        // move the keyboard to another row's box at the same time)
         scroll.Attach(hwnd);
         // A stored shortcut another program took first does nothing: the note says so (the
         // program's own are not registered while this window is open)
@@ -869,6 +872,8 @@ void Show(HWND window, unsigned seen, const std::vector<std::wstring>* saved)
         SetForegroundWindow(hwnd);
         // (one row, the microphone's, is always there)
         SetFocus(win.Box(int(std::find(std::begin(win.shown), std::end(win.shown), true) - std::begin(win.shown))));
+        if (win.note_row >= 0)
+            win.scroll.Show(GetDlgItem(hwnd, ID_NOTE));
 
         modal::Scope scope;
         MSG msg;

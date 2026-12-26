@@ -7,6 +7,8 @@
 #include "Modal.hpp"
 #include "LightingSetup.hpp"
 
+#include "LightingSetupRules.hpp"
+
 #include "AppIds.h"
 #include "Lang.hpp"
 #include "Availability.hpp"
@@ -47,30 +49,7 @@ static int ComboWidth(HWND combo, UINT dpi)
     return w + GetSystemMetricsForDpi(SM_CXVSCROLL, dpi) + MulDiv(12, int(dpi), 96);
 }
 
-enum
-{
-    ID_LIST = 100,
-    ID_SWITCH,
-    ID_LEDS,
-    ID_SPIN,
-    ID_APPLY_LEDS,
-    ID_IDENTIFY,
-    ID_OWN_COLOUR,
-    ID_REFRESH,
-    ID_OPEN_LOG,
-    ID_SELFTEST,
-    ID_RECONNECT_SCREEN,
-    ID_START_OPENRGB,
-    ID_CLOSE,
-    ID_STATUS,
-    ID_INTRO,
-    ID_LABEL_LEDS,
-    ID_RAZER_OPENRGB,
-    ID_SPLIT,
-    ID_KEY_COLORS,
-    ID_CLOSE_PROGRAMS,
-    ID_SMART_LIGHTS,
-};
+using enum main_window::Id;
 
 /* ---- Stats page options: a small window beside Lighting setup. Every change applies at once
  * (and is stored); "Default" puts the page back as it always was. */
@@ -560,28 +539,7 @@ namespace split_dialog {
 
 const wchar_t class_name[] = L"LightswitchSplitZone";
 
-enum
-{
-    ID_INTRO = 400,
-    ID_EVEN_LABEL,
-    ID_EVEN,
-    ID_EVEN_LABEL2,
-    ID_EVEN_APPLY,
-    ID_PARTS,
-    ID_NAME_LABEL,
-    ID_NAME,
-    ID_LEDS_LABEL,
-    ID_PART_LEDS,
-    ID_GROUP_LABEL,
-    ID_GROUP,
-    ID_ADD,
-    ID_REMOVE,
-    ID_SUM,
-    ID_WHOLE,
-    ID_IDENTIFY,
-    ID_APPLY,
-    ID_DONE,
-};
+using enum split_window::Id;
 
 struct Window
 {
@@ -997,7 +955,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
             w->Rescale(HIWORD(wParam), *reinterpret_cast<const RECT*>(lParam));
         return 0;
     case DM_GETDEFID: // (Enter, see TakesDialogKeys)
-        return window_parts::DefaultButton(hwnd, { { ID_EVEN, ID_EVEN_APPLY } }, ID_APPLY);
+        return window_parts::DefaultButton(hwnd, split_window::EnterPresses);
     case WM_CLOSE:
         if (w)
             w->OnCommand(ID_DONE, 0);
@@ -1175,19 +1133,17 @@ struct Window
     /// The bottom row's: the buttons that are there, and Close
     Items BottomItems() const
     {
-        Items items;
+        std::vector<main_window::Button> repair;
         for (size_t i = 0; i < std::size(kRepair); i++)
-            if (Shown(kRepair[i]))
-                items.push_back({ RepairWidth(i), items.empty() ? 0 : Scale(kGap) });
-        items.push_back({ window_parts::WidthFor(hwnd, ID_CLOSE, Scale(kCloseW)), Scale(kGroupGap) });
-        return items;
+            repair.push_back({ RepairWidth(i), Shown(kRepair[i]) });
+        return main_window::BottomRow(repair, window_parts::WidthFor(hwnd, ID_CLOSE, Scale(kCloseW)), Scale(kGap), Scale(kGroupGap));
     }
     /// The client width that has every row in one line, in the language in use: of what is there
     int LeastClientWidth() const
     {
         const int option = (show_razer ? razer_box_w : 0) + (show_razer && show_close ? Scale(kGroupGap) : 0)
             + (show_close ? Widest(ID_CLOSE_PROGRAMS, Scale(kCloseProgramsW)) : 0);
-        return 2 * Scale(kMargin) + std::max({ window_parts::RowWidth(ZoneItems()), window_parts::RowWidth(BottomItems()), option });
+        return main_window::ClientWidth(ZoneItems(), BottomItems(), option, Scale(kMargin));
     }
     int IntroHeight(int width) const { return window_parts::HeightFor(hwnd, ID_INTRO, width - 2 * Scale(kMargin), 0); }
 
@@ -1857,7 +1813,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
             w->Rescale(HIWORD(wParam), *reinterpret_cast<const RECT*>(lParam));
         return 0;
     case DM_GETDEFID: // (Enter, see TakesDialogKeys)
-        return window_parts::DefaultButton(hwnd, { { ID_LEDS, ID_APPLY_LEDS } }, ID_CLOSE);
+        return window_parts::DefaultButton(hwnd, main_window::EnterPresses);
     case WM_GETMINMAXINFO:
         {
             auto* mmi = reinterpret_cast<MINMAXINFO*>(lParam);
@@ -1868,7 +1824,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
             RECT frame = { 0, 0, client_w, w && w->status ? w->NeededClientHeight(client_w) : 0 };
             AdjustWindowRectExForDpi(&frame, DWORD(GetWindowLongPtrW(hwnd, GWL_STYLE)) & ~WS_VSCROLL, FALSE,
                                      DWORD(GetWindowLongPtrW(hwnd, GWL_EXSTYLE)), dpi);
-            mmi->ptMinTrackSize = window_parts::LeastSize(hwnd, { frame.right - frame.left, std::max(frame.bottom - frame.top, LONG(MulDiv(540, dpi, 96))) });
+            mmi->ptMinTrackSize = main_window::LeastFrame(window_parts::WorkArea(hwnd), { frame.right - frame.left, frame.bottom - frame.top }, int(dpi));
         }
         return 0;
     case WM_COMMAND:

@@ -318,10 +318,10 @@ struct Window
                 pair += !r.added && r.pair;
             }
             // (an old Windows 10: nobody is to look for the fault at the light)
+            const std::wstring old = T(L"This version of Windows can’t search for WLED, Philips Hue and Nanoleaf lights. Enter the light’s IP address below "
+                                       L"and press Check. Your router’s list of devices, or the light’s own app, shows it.");
             if (!found && p.mdns_unavailable)
-                return T(L"This version of Windows can’t search for WLED, Philips Hue and Nanoleaf lights. Enter the light’s IP address below "
-                         L"and press Check. Your router’s list of devices, or the light’s own app, shows it.")
-                    + port;
+                return old + port;
             if (!found)
                 return T(L"No new smart lights found. Check that they have power and are on the same network as this PC. For Govee, "
                          L"turn on LAN Control for the light in the Govee Home app.")
@@ -329,7 +329,7 @@ struct Window
             return std::wstring(pair == found ? T(L"Select a light and press Pair.")
                                     : pair    ? T(L"Select a light and press Add or Pair.")
                                               : T(L"Select the lights you want (Ctrl+A for all) and press Add."))
-                + port;
+                + (p.mdns_unavailable ? L" " + old : std::wstring()) + port;
         }
         case State::PressHue:
             return T(L"Press the round button on the Hue Bridge within one minute.");
@@ -391,6 +391,8 @@ struct Window
             HWND& at = focus && IsChild(hwnd, focus) ? focus : kept.was; // (looking elsewhere meanwhile: for when the user is back)
             if (at == Item(ID_FIND) || at == Item(ID_BY_ADDRESS) || (found && at == Item(ID_ADDRESS)))
                 if (HWND to = found ? list : progress.mdns_unavailable ? Item(ID_ADDRESS) : nullptr) {
+                    if (found)
+                        SelectFound(progress.about);
                     kept.was = to;
                     if (&at == &focus)
                         SetFocus(to);
@@ -399,6 +401,34 @@ struct Window
         before = progress.state;
         // (a second's delay is fine for what the lights do; what the user waits for shows sooner)
         SetTimer(hwnd, kTimer, Busy(progress.state) ? 300 : 1000, nullptr);
+    }
+
+    /// The light that was just found is what Enter is for, not one added earlier that is still selected.
+    /// `about`: the one an address led to
+    void SelectFound(const std::string& about)
+    {
+        int first = -1, at = -1;
+        bool chosen = false;
+        for (int i = 0; i < int(rows.size()); i++) {
+            const Row& r = rows[size_t(i)];
+            if (r.added)
+                continue;
+            if (first < 0)
+                first = i;
+            if (at < 0 && !about.empty() && (r.key == about || OwnerOf(r.key) == about))
+                at = i;
+            chosen |= (ListView_GetItemState(list, i, LVIS_SELECTED) & LVIS_SELECTED) != 0;
+        }
+        if (at < 0 && !chosen)
+            at = first;
+        if (at < 0)
+            return;
+        filling = true;
+        ListView_SetItemState(list, -1, 0, LVIS_SELECTED);
+        ListView_SetItemState(list, at, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
+        ListView_EnsureVisible(list, at, FALSE);
+        filling = false;
+        UpdateButtons();
     }
 
     void Tell(const std::wstring& text)

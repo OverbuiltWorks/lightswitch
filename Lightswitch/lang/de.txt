@@ -4163,10 +4163,10 @@ de:
 en: The network's proxy requires a sign-in, which Lightswitch doesn't support. Open the release page in your browser instead.
 de:
 
-en: GitHub is limiting requests from your internet address until %1. The release page still works.
+en: GitHub rate-limited your IP. Try again after %1. The release page still works.
 de:
 
-en: GitHub is limiting requests from your internet address. Try again in an hour. The release page still works.
+en: GitHub rate-limited your IP. Try again in an hour. The release page still works.
 de:
 
 en: GitHub returned an error (%1). Try again later.

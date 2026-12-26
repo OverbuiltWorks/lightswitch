@@ -942,6 +942,10 @@ struct Window
             const auto index = at - rules.begin();
             if (!alike && !MayReplace(*at))
                 return;
+            // (renamed from the icon's menu while the question was open: the list still has it chosen)
+            if (!rule.scene.empty())
+                if (const size_t now = picked(ID_SCENE, scenes.size()); now < scenes.size())
+                    rule.scene = scenes[now];
             at = rules.begin() + index;
             *at = rule;
         } else {

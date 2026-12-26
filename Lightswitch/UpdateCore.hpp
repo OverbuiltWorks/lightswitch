@@ -76,6 +76,7 @@ constexpr bool GoesOnWithRelease(Error e)
     case Error::OtherVersion:
     case Error::Signature:
     case Error::Archive:
+    case Error::TooBig: // (larger than the release says)
         return false;
     default:
         return true;

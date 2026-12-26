@@ -5,6 +5,7 @@
 
 #include "Hotkeys.hpp"
 #include "KeyNames.hpp"
+#include "LightingSetupRules.hpp"
 #include "Presets.hpp"
 #include "SmartLightsWindow.hpp"
 #include "UpdateCore.hpp"
@@ -151,6 +152,38 @@ void EnterTests()
     Check(EnterPresses(leds, false, { { leds, set } }, close) == set, "Enter in the number of LEDs sets it, and doesn't close the window");
     Check(EnterPresses(identify, true, { { leds, set } }, close) == identify, "Enter on a button presses that one");
     Check(EnterPresses(100, false, { { leds, set } }, close) == close && EnterPresses(0, false, {}, close) == close, "anywhere else it is the window's own button");
+    {
+        using namespace lighting_setup::main_window;
+        Check(lighting_setup::main_window::EnterPresses(ID_LEDS, false) == ID_APPLY_LEDS, "Lighting setup: Enter in LEDs is Set, not Close");
+        Check(lighting_setup::main_window::EnterPresses(ID_IDENTIFY, true) == ID_IDENTIFY && lighting_setup::main_window::EnterPresses(ID_LIST, false) == ID_CLOSE,
+              "Lighting setup: on a button that one, from the list Close");
+    }
+    {
+        using namespace lighting_setup::split_window;
+        Check(lighting_setup::split_window::EnterPresses(ID_EVEN, false) == ID_EVEN_APPLY, "Split: Enter in the number of even parts makes them");
+        Check(lighting_setup::split_window::EnterPresses(ID_NAME, false) == ID_APPLY, "Split: elsewhere it is the window's own button");
+    }
+}
+
+/// Lighting setup's own least size, from the widths its buttons have in English at 96 DPI
+void SetupSizeTests()
+{
+    using namespace lighting_setup::main_window;
+    for (int dpi : { 96, 120, 144, 192 }) {
+        auto s = [dpi](int v) { return MulDiv(v, dpi, 96); };
+        const std::vector<window_parts::Item> zone = { { s(98), 0 }, { s(80), s(8) }, { s(150), s(8) }, { s(166), s(16) }, { s(80), s(16) }, { s(100), s(8) }, { s(110), s(16) } };
+        const std::vector<Button> all = { { s(90), true }, { s(130), true }, { s(170), true }, { s(170), true }, { s(130), true }, { s(130), true } };
+        std::vector<Button> some = all;
+        some[2].shown = some[3].shown = some[5].shown = false;
+        const auto row = BottomRow(some, s(110), s(8), s(16));
+        Check(row.size() == 4 && window_parts::RowWidth(row) == s(90) + s(8) + s(130) + s(8) + s(130) + s(16) + s(110), "Lighting setup: buttons that aren't there take no room");
+        Check(ClientWidth(zone, row, 0, s(12)) < ClientWidth(zone, BottomRow(all, s(110), s(8), s(16)), 0, s(12)), "and don't make the window wider");
+        for (const RECT& work : kScreens) {
+            const POINT least = LeastFrame(work, { ClientWidth(zone, BottomRow(all, s(110), s(8), s(16)), 0, s(12)) + s(16), s(620) }, dpi);
+            Check(least.x <= work.right - work.left && least.y <= work.bottom - work.top, "Lighting setup: never larger than the screen, wide or high");
+        }
+        Check(LeastFrame({ 0, 0, 5000, 3000 }, { 300, 100 }, dpi).y == s(540), "with room enough it keeps its height");
+    }
 }
 
 void KeyTests()
@@ -190,7 +223,7 @@ void UpdateStepTests()
           "GitHub isn't asked again before the time it named");
     for (Error e : { Error::Offline, Error::TimedOut, Error::Truncated, Error::Disk, Error::InUse, Error::Refused, Error::Installer, Error::RateLimited })
         Check(GoesOnWithRelease(e), "Try again goes on with the release that is known");
-    for (Error e : { Error::NoFiles, Error::Checksum, Error::OtherVersion, Error::Signature, Error::Server })
+    for (Error e : { Error::TooBig, Error::NoFiles, Error::Checksum, Error::OtherVersion, Error::Signature, Error::Server })
         Check(!GoesOnWithRelease(e), "where the files aren't right, the release is asked for anew");
     Check(StageOf(0, 100) == Stage::Connecting && StageOf(1, 100) == Stage::Loading && StageOf(99, 100) == Stage::Loading && StageOf(100, 100) == Stage::Checking,
           "a download says what it does before its first byte and after its last");
@@ -208,6 +241,7 @@ int DialogTests()
     AddressTests();
     ScenesMenuTests();
     EnterTests();
+    SetupSizeTests();
     KeyTests();
     ScrollTests();
     UpdateStepTests();
