@@ -25,8 +25,8 @@ namespace {
 const wchar_t class_name[] = L"LightswitchScreenBackground";
 const wchar_t* DefaultHint()
 {
-    return T(L"Drag the picture to move it and scroll to zoom. The frame marks what the Universal Screen shows, "
-             L"with the readings on top.");
+    return T(L"Drag the picture or press the arrow keys to move it. Scroll or press + and − to zoom. The frame shows the part that appears "
+             L"behind the readings on the Universal Screen.");
 }
 
 enum
@@ -44,6 +44,7 @@ struct Picker
     HFONT font = nullptr;
     bool horizontal = true;
     Result result = Result::Cancelled;
+    window_parts::KeptFocus kept;
     screen::Crop crop;              // in picture pixels
     UINT img_w = 0, img_h = 0;
     bool too_large = false;         // more pixels than the screen takes
@@ -134,6 +135,37 @@ struct Picker
         }
     }
 
+    /// Larger or smaller by `k`, around a point that stays where it is
+    void Zoom(double k, double x, double y)
+    {
+        const double to = std::clamp(scale * k, 0.02, 40.0);
+        k = to / scale;
+        ox = x - (x - ox) * k;
+        oy = y - (y - oy) * k;
+        scale = to;
+        InvalidateRect(hwnd, nullptr, FALSE);
+    }
+
+    /// The keyboard's way to do what the mouse does; false: a key for something else
+    bool Key(WPARAM key)
+    {
+        const double step = S(GetKeyState(VK_SHIFT) < 0 ? 1 : 10);
+        const D2D1_RECT_F f = Frame();
+        switch (key) {
+        case VK_LEFT: ox -= step; break;
+        case VK_RIGHT: ox += step; break;
+        case VK_UP: oy -= step; break;
+        case VK_DOWN: oy += step; break;
+        case VK_ADD:
+        case VK_OEM_PLUS: Zoom(1.1, (f.left + f.right) / 2., (f.top + f.bottom) / 2.); return true;
+        case VK_SUBTRACT:
+        case VK_OEM_MINUS: Zoom(1 / 1.1, (f.left + f.right) / 2., (f.top + f.bottom) / 2.); return true;
+        default: return false;
+        }
+        InvalidateRect(hwnd, nullptr, FALSE);
+        return true;
+    }
+
     void Accept()
     {
         if (!bitmap)
@@ -154,8 +186,8 @@ struct Picker
         if (failed == preview_failed)
             return;
         preview_failed = failed;
-        EnableWindow(GetDlgItem(hwnd, ID_USE), !failed);
-        SetDlgItemTextW(hwnd, ID_HINT, failed ? T(L"That picture couldn't be shown here.") : DefaultHint());
+        window_parts::Enable(hwnd, ID_USE, !failed);
+        SetDlgItemTextW(hwnd, ID_HINT, failed ? T(L"This picture can't be displayed.") : DefaultHint());
     }
 
     void EnsureTarget()
@@ -311,6 +343,7 @@ struct Picker
         child(WC_BUTTONW, T(L"Use"), BS_DEFPUSHBUTTON | WS_TABSTOP, ID_USE); // lang: a button: use this picture
         child(WC_BUTTONW, T(L"No background"), BS_PUSHBUTTON | WS_TABSTOP, ID_REMOVE);
         child(WC_BUTTONW, T(L"Cancel"), BS_PUSHBUTTON | WS_TABSTOP, ID_CANCEL);
+        window_parts::GiveKeys(hwnd, { ID_CANCEL });
         D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, &d2d);
         Layout(); // (the view is what the buttons and the hint leave)
         InitialView();
@@ -339,6 +372,8 @@ Picker* current = nullptr;
 LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 {
     Picker* p = current;
+    if (p && p->hwnd == hwnd && p->kept.Handle(hwnd, msg, wParam))
+        return 0;
     switch (msg) {
     case WM_CREATE:
         p->hwnd = hwnd;
@@ -367,8 +402,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
         if (p) {
             p->dpi = HIWORD(wParam);
             p->font = window_parts::Refont(hwnd, p->font, UINT(p->dpi));
-            const RECT* r = reinterpret_cast<const RECT*>(lParam);
-            SetWindowPos(hwnd, nullptr, r->left, r->top, r->right - r->left, r->bottom - r->top, SWP_NOZORDER | SWP_NOACTIVATE);
+            window_parts::MoveTo(hwnd, *reinterpret_cast<const RECT*>(lParam));
             // (laid out again also where the size stayed: maximised on a monitor as large;
             // minimised, there is no size to lay out: the restore lays it out)
             if (!IsIconic(hwnd)) {
@@ -383,7 +417,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
             UINT dpi = GetDpiForWindow(hwnd);
             if (!dpi)
                 dpi = 96;
-            reinterpret_cast<MINMAXINFO*>(lParam)->ptMinTrackSize = { MulDiv(520, dpi, 96), MulDiv(320, dpi, 96) };
+            reinterpret_cast<MINMAXINFO*>(lParam)->ptMinTrackSize = window_parts::LeastSize(hwnd, { MulDiv(520, dpi, 96), MulDiv(320, dpi, 96) });
         }
         return 0;
     case WM_PAINT:
@@ -427,13 +461,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
         if (p) {
             POINT pt = { GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
             ScreenToClient(hwnd, &pt);
-            double k = std::pow(1.1, GET_WHEEL_DELTA_WPARAM(wParam) / 120.0);
-            double new_scale = std::clamp(p->scale * k, 0.02, 40.0);
-            k = new_scale / p->scale;
-            p->ox = pt.x - (pt.x - p->ox) * k;
-            p->oy = pt.y - (pt.y - p->oy) * k;
-            p->scale = new_scale;
-            InvalidateRect(hwnd, nullptr, FALSE);
+            p->Zoom(std::pow(1.1, GET_WHEEL_DELTA_WPARAM(wParam) / 120.0), pt.x, pt.y);
         }
         return 0;
     case WM_COMMAND:
@@ -479,8 +507,8 @@ Result Pick(HWND owner, const std::wstring& path, bool horizontal, screen::Crop&
     picker.crop = crop;
     if (!picker.Load(path)) {
         MessageBoxW(owner,
-                    picker.too_large ? T(L"That picture is too large. The maximum is 64 megapixels.")
-                                     : T(L"That picture can't be opened."),
+                    picker.too_large ? T(L"This picture is too large. The maximum is 64 megapixels.")
+                                     : T(L"This picture can't be opened."),
                     T(L"Lightswitch — Screen background"), MB_ICONINFORMATION);
         picker.Release();
         return Result::Cancelled;
@@ -532,7 +560,8 @@ Result Pick(HWND owner, const std::wstring& path, bool horizontal, screen::Crop&
                 DestroyWindow(hwnd);
             break;
         }
-        if (!IsDialogMessageW(hwnd, &msg) && !modal::DialogKey(msg)) {
+        const bool moves = msg.message == WM_KEYDOWN && (msg.hwnd == hwnd || IsChild(hwnd, msg.hwnd)) && picker.Key(msg.wParam);
+        if (!moves && !IsDialogMessageW(hwnd, &msg) && !modal::DialogKey(msg)) {
             TranslateMessage(&msg);
             DispatchMessageW(&msg);
         }

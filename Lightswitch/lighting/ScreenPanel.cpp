@@ -2271,6 +2271,8 @@ struct Panel::Impl
         std::vector<unsigned> delays;
         std::wstring error;
         auto t0 = std::chrono::steady_clock::now();
+        // (a long GIF takes a while: until then the page and Lighting setup say so)
+        SetStatus({ TLater(L"Picture: preparing %1…"), file_name(s.picture) }); // lang: %1: a file's name
         if (!gfx.Decode(s.picture, decoded, delays, error, max_frames, &stopping)) {
             // lang: %1: why the picture isn't shown: "file not found"
             SetStatus({ TLater(L"Picture: %1"), error, 0, true });

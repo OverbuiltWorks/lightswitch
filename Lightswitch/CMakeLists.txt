@@ -111,6 +111,8 @@ add_executable(Lightswitch
                DarkWindow.hpp
                DarkWindow.cpp
                WindowParts.hpp
+               WindowScroll.hpp
+               Spoken.hpp
                lighting/Lighting.hpp
                lighting/LookAdoption.hpp
                lighting/SameNames.hpp

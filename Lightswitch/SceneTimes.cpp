@@ -6,10 +6,13 @@
 #include "AppIds.h"
 #include "Lang.hpp"
 #include "DarkWindow.hpp"
+#include "InfoWindow.hpp"
 #include "Modal.hpp"
 #include "Processes.hpp"
 #include "Settings.hpp"
+#include "Spoken.hpp"
 #include "WindowParts.hpp"
+#include "WindowScroll.hpp"
 #include "lighting/Log.hpp"
 #include "lighting/ReadyScenes.hpp"
 
@@ -263,17 +266,18 @@ void Save(const std::vector<Rule>& all)
 }
 
 static HWND open_window = nullptr; // the window below, while it is open
+static void SceneRenamedInWindow(const std::wstring& from, const std::wstring& to);
 
 bool RenameScene(const std::wstring& from, const std::wstring& to)
 {
     std::vector<Rule> rules = Load();
-    if (!RenameIn(rules, from, to))
+    if (!RenameIn(rules, from, to)) {
+        SceneRenamedInWindow(from, to);
         return false;
+    }
     Save(rules);
     // The window has its own copy of the rules, with the old name, and would write that back
-    // (nothing is lost with it: each rule is stored as it is added)
-    if (open_window)
-        PostMessageW(open_window, WM_COMMAND, IDCANCEL, 0);
+    SceneRenamedInWindow(from, to);
     return true;
 }
 
@@ -516,6 +520,8 @@ struct Window
     HFONT font = nullptr;
     UINT dpi = 96;
     HWND list = nullptr;
+    window_scroll::Scroller scroll;
+    spoken::Names names;
     std::vector<Rule> rules;
     std::vector<std::wstring> scenes; ///< as they were when the window opened, then the ready ones
     size_t saved = 0;                 ///< how many of them the user saved
@@ -592,8 +598,10 @@ struct Window
         mi.cbSize = sizeof(mi);
         GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTOPRIMARY), &mi);
         int w = rc.right - rc.left, h = rc.bottom - rc.top;
-        SetWindowPos(hwnd, nullptr, (mi.rcWork.left + mi.rcWork.right - w) / 2, (mi.rcWork.top + mi.rcWork.bottom - h) / 2, w, h,
-                     SWP_NOZORDER | SWP_NOACTIVATE);
+        if (h > mi.rcWork.bottom - mi.rcWork.top)
+            w += GetSystemMetricsForDpi(SM_CXVSCROLL, dpi); // (it will scroll)
+        const RECT at = window_parts::FitInto(mi.rcWork, (mi.rcWork.left + mi.rcWork.right - w) / 2, (mi.rcWork.top + mi.rcWork.bottom - h) / 2, w, h);
+        SetWindowPos(hwnd, nullptr, at.left, at.top, at.right - at.left, at.bottom - at.top, SWP_NOZORDER | SWP_NOACTIVATE);
     }
 
     void Create(HWND dlg)
@@ -602,7 +610,7 @@ struct Window
         bool have_scenes = !scenes.empty();
         bool have_any = have_scenes || !devices.outputs.empty() || !devices.inputs.empty();
         Child(L"STATIC", T(L"Each scene is applied at its time or event, along with the sound device and microphone chosen "
-                           L"for it. Changes you make by hand stay until the next one."),
+                           L"for it. Changes you make yourself stay until the next one."),
               0, ID_INTRO);
         // Created in tab order
         list = Child(WC_LISTVIEWW, L"", LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS | LVS_NOCOLUMNHEADER | WS_TABSTOP, ID_LIST,
@@ -625,18 +633,15 @@ struct Window
         // The programs running now to pick from, or a name typed in
         HWND program = Child(WC_COMBOBOXW, L"", CBS_DROPDOWN | CBS_AUTOHSCROLL | CBS_SORT | WS_VSCROLL | WS_TABSTOP, ID_PROGRAM);
         {
-            std::set<std::wstring> names;
-            HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-            if (snapshot != INVALID_HANDLE_VALUE) {
-                PROCESSENTRY32W entry {};
-                entry.dwSize = sizeof(entry);
-                for (BOOL more = Process32FirstW(snapshot, &entry); more; more = Process32NextW(snapshot, &entry)) {
-                    std::wstring name = entry.szExeFile;
-                    if (name.size() > 4 && _wcsicmp(name.c_str() + name.size() - 4, L".exe") == 0 && entry.th32ProcessID > 4)
-                        names.insert(name);
-                }
-                CloseHandle(snapshot);
-            }
+            auto less = [](const std::wstring& a, const std::wstring& b) { return _wcsicmp(a.c_str(), b.c_str()) < 0; };
+            std::set<std::wstring, decltype(less)> names(less);
+            // (this session's only, which are the ones whose start is noticed: not Windows' services)
+            processes::ForEachOwn([&names](const wchar_t* file) {
+                const std::wstring name = file;
+                if (name.size() > 4 && _wcsicmp(name.c_str() + name.size() - 4, L".exe") == 0)
+                    names.insert(name);
+                return true;
+            });
             for (const auto& n : names)
                 SendMessageW(program, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(n.c_str()));
             SendMessageW(program, CB_SETCUEBANNER, 0, reinterpret_cast<LPARAM>(L"game.exe"));
@@ -678,8 +683,8 @@ struct Window
         Child(L"STATIC",
               !lights     ? T(L"Scenes need a lighting device. Sound and Mic work without one.") // lang: Sound and Mic: the lists above
                   : saved ? L""
-                          : T(L"Save your own scenes with Scenes… on the Lighting page."),
-              SS_CENTERIMAGE, ID_NOTE);
+                          : T(L"To save your own scenes, use Scenes… on the Lighting page."),
+              SS_NOPREFIX, ID_NOTE);
         Child(WC_BUTTONW, T(L"Close"), (have_any ? BS_PUSHBUTTON : BS_DEFPUSHBUTTON) | WS_TABSTOP, ID_CLOSE);
         // Enter adds what was just picked; with nothing to pick it closes
         SendMessageW(hwnd, DM_SETDEFID, have_any ? ID_ADD : ID_CLOSE, 0);
@@ -687,6 +692,13 @@ struct Window
         EnableWindow(output, !devices.outputs.empty());
         EnableWindow(input, !devices.inputs.empty());
         EnableWindow(GetDlgItem(hwnd, ID_ADD), have_any);
+        names.Name(list, T(L"Scenes by time and event")); // lang: for a screen reader: the name of a list
+        names.Name(time, T(L"Time")); // lang: for a screen reader: the name of a field, a time of day
+        names.Name(program, T(L"Program")); // lang: for a screen reader: the name of a field, a program's file name
+        names.Name(device, T(L"Device that connects")); // lang: for a screen reader: the name of a list of sound devices
+        names.Live(GetDlgItem(hwnd, ID_NOTE));
+        window_parts::GiveKeys(hwnd, { ID_CLOSE });
+        scroll.Attach(hwnd);
         rules = Load();
         Layout();
         ShowWhat();
@@ -697,15 +709,19 @@ struct Window
     void Layout()
     {
         dpi = GetDpiForWindow(hwnd);
-        RECT rc;
-        GetClientRect(hwnd, &rc);
-        int w = rc.right, h = rc.bottom, m = Scale(12), row = RowHeight(), gap = Scale(8), bw = Scale(90);
+        int m = Scale(12), row = RowHeight(), gap = Scale(8), bw = Scale(90);
         for (int id : { ID_REMOVE, ID_ADD, ID_CLOSE })
             bw = window_parts::WidthFor(hwnd, id, bw);
+        // (beside Close, in as many lines as it needs)
+        auto note_height = [&](int width) { return std::max(row, window_parts::HeightFor(hwnd, ID_NOTE, width - 3 * m - bw, 0)); };
+        const RECT rc = scroll.Area(hwnd, [&](int width) {
+            return m + window_parts::HeightFor(hwnd, ID_INTRO, width - 2 * m, Scale(36)) + Scale(8) + Scale(80) + 5 * gap + 3 * row + note_height(width) + m;
+        });
+        int w = rc.right, h = rc.bottom, note_h = note_height(w);
         int intro_h = window_parts::HeightFor(hwnd, ID_INTRO, w - 2 * m, Scale(36));
         MoveWindow(GetDlgItem(hwnd, ID_INTRO), m, m, w - 2 * m, intro_h, TRUE);
         int y = m + intro_h + Scale(8);
-        int close_y = h - m - row, audio_y = close_y - 2 * gap - row, add_y = audio_y - gap - row, when_y = add_y - gap - row;
+        int close_y = h - m - row, audio_y = h - m - note_h - 2 * gap - row, add_y = audio_y - gap - row, when_y = add_y - gap - row;
         int list_w = w - 3 * m - bw, list_h = when_y - gap - y;
         MoveWindow(list, m, y, list_w, list_h, TRUE);
         ListView_SetColumnWidth(list, 0, list_w - GetSystemMetricsForDpi(SM_CXVSCROLL, dpi) - Scale(6));
@@ -746,8 +762,10 @@ struct Window
         MoveWindow(GetDlgItem(hwnd, ID_INPUT_LABEL), x, audio_y, label_w, row, TRUE);
         MoveWindow(GetDlgItem(hwnd, ID_INPUT), x + label_w, audio_y, w - 2 * m - bw - x - label_w, Scale(200), TRUE);
 
-        MoveWindow(GetDlgItem(hwnd, ID_NOTE), m, close_y, w - 3 * m - bw, row, TRUE);
+        const int said_h = window_parts::HeightFor(hwnd, ID_NOTE, w - 3 * m - bw, 0);
+        MoveWindow(GetDlgItem(hwnd, ID_NOTE), m, h - m - note_h + (note_h - said_h) / 2, w - 3 * m - bw, said_h, TRUE);
         MoveWindow(GetDlgItem(hwnd, ID_CLOSE), w - m - bw, close_y, bw, row, TRUE);
+        scroll.Place();
     }
 
     /// Moved to a monitor with another scale: the font at that scale for every control, the window
@@ -756,8 +774,7 @@ struct Window
     {
         dpi = new_dpi;
         font = window_parts::Refont(hwnd, font, dpi);
-        SetWindowPos(hwnd, nullptr, suggested.left, suggested.top, suggested.right - suggested.left,
-                     suggested.bottom - suggested.top, SWP_NOZORDER | SWP_NOACTIVATE);
+        window_parts::MoveTo(hwnd, suggested);
         Layout();
     }
 
@@ -797,12 +814,62 @@ struct Window
 
     void UpdateButtons()
     {
-        HWND remove = GetDlgItem(hwnd, ID_REMOVE);
-        bool can_remove = Selected() >= 0;
-        // A button that greys while it has the focus would leave the keyboard nowhere
-        if (!can_remove && GetFocus() == remove)
-            SetFocus(list);
-        EnableWindow(remove, can_remove);
+        // A button that grays while it has the focus would leave the keyboard nowhere
+        window_parts::Enable(hwnd, ID_REMOVE, Selected() >= 0, rules.empty() ? GetDlgItem(hwnd, ID_WHEN) : list);
+        if (rules.empty() && GetFocus() == list)
+            SetFocus(GetDlgItem(hwnd, ID_WHEN));
+    }
+
+    /// Says something in the line beside Close, and to a screen reader
+    void Tell(const wchar_t* text)
+    {
+        HWND note = GetDlgItem(hwnd, ID_NOTE);
+        SetWindowTextW(note, text);
+        Layout();
+        InvalidateRect(hwnd, nullptr, TRUE);
+        spoken::Names::Say(note);
+    }
+    /// What Add needs first, and the keyboard there
+    void Missing(const wchar_t* text, int field)
+    {
+        MessageBeep(MB_OK);
+        Tell(text);
+        SetFocus(GetDlgItem(hwnd, field));
+    }
+
+    /// The choice of scenes, filled anew, with the same one chosen
+    void FillScenes(const std::wstring& chosen)
+    {
+        HWND combo = GetDlgItem(hwnd, ID_SCENE);
+        SendMessageW(combo, CB_RESETCONTENT, 0, 0);
+        SendMessageW(combo, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(T(L"No change")));
+        int at = 0;
+        for (size_t i = 0; i < scenes.size(); i++) {
+            SendMessageW(combo, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(lighting::ready_scenes::Shown(scenes[i]).c_str()));
+            if (scenes[i] == chosen)
+                at = int(i) + 1;
+        }
+        SendMessageW(combo, CB_SETCURSEL, WPARAM(at), 0);
+    }
+
+    /// A scene was given another name in the menu while the window is open
+    void Renamed(const std::wstring& from, const std::wstring& to)
+    {
+        const LRESULT at = SendDlgItemMessageW(hwnd, ID_SCENE, CB_GETCURSEL, 0, 0);
+        std::wstring chosen = at >= 1 && size_t(at) <= scenes.size() ? scenes[size_t(at) - 1] : std::wstring();
+        if (scene_names::Same(chosen, from))
+            chosen = to;
+        // (one that had the new name before was replaced)
+        const size_t before = scenes.size();
+        std::erase_if(scenes, [&](const std::wstring& s) { return scene_names::Same(s, to) && !scene_names::Same(s, from); });
+        saved -= std::min(saved, before - scenes.size());
+        for (std::wstring& s : scenes)
+            if (scene_names::Same(s, from))
+                s = to;
+        FillScenes(chosen);
+        const int selected = Selected();
+        rules = Load();
+        FillList(selected);
     }
 
     /// Every change is stored at once, and the timing follows it
@@ -843,15 +910,14 @@ struct Window
             if (!name.empty() && name.find(L'.') == std::wstring::npos)
                 name += L".exe";
             if (name.empty() || name.find(L'\t') != std::wstring::npos) {
-                MessageBeep(MB_OK);
-                SetFocus(GetDlgItem(hwnd, ID_PROGRAM));
+                Missing(T(L"Choose a program or enter its file name, such as game.exe."), ID_PROGRAM);
                 return;
             }
             rule.what = name;
         } else if (rule.trigger == Trigger::DeviceConnects) {
             LRESULT at = SendDlgItemMessageW(hwnd, ID_DEVICE, CB_GETCURSEL, 0, 0);
             if (at < 0 || size_t(at) >= device_ids.size()) {
-                MessageBeep(MB_OK);
+                Missing(T(L"Choose the sound device that this is for. If none is listed, connect it first."), ID_DEVICE);
                 return;
             }
             rule.what = device_ids[size_t(at)];
@@ -861,7 +927,8 @@ struct Window
         rule.input = input == SIZE_MAX ? L"" : devices.inputs[input].first;
         // Nothing picked: nothing to add
         if (rule.scene.empty() && rule.output.empty() && rule.input.empty()) {
-            MessageBeep(MB_OK);
+            Missing(lights ? T(L"Choose a scene, a sound device or a microphone to switch to.") : T(L"Choose a sound device or a microphone to switch to."),
+                    lights ? ID_SCENE : ID_OUTPUT);
             return;
         }
         // One scene a time, and one an event: a time or event listed already gets the new one.
@@ -871,6 +938,11 @@ struct Window
         };
         auto at = std::find_if(rules.begin(), rules.end(), same);
         if (at != rules.end()) {
+            const bool alike = at->scene == rule.scene && at->output == rule.output && at->input == rule.input;
+            const auto index = at - rules.begin();
+            if (!alike && !MayReplace(*at))
+                return;
+            at = rules.begin() + index;
             *at = rule;
         } else {
             rules.push_back(rule);
@@ -885,6 +957,22 @@ struct Window
         int index = int(at - rules.begin());
         Store();
         FillList(index);
+        Tell(T(L"Added.")); // lang: a scene was added to a list
+    }
+
+    /// A time or event has one line: the one that is there isn't written over unasked. False too when the
+    /// window or its rules changed meanwhile
+    bool MayReplace(const Rule& old)
+    {
+        const HWND window = hwnd;
+        const std::wstring when = WhenText(old, [this](const std::wstring& id) { return DeviceName(id); });
+        const size_t count = rules.size();
+        return info_window::Ask(window, T(L"Lightswitch — Scenes by time and event"),
+                                // lang: a question; %1 is a time or an event in a list: "07:00", "When game.exe starts"
+                                lang::Fill(T(L"“%1” is already in the list. Replace it?"), { when }), { { IDOK, T(L"&Replace") }, { IDCANCEL, T(L"Cancel") } }, IDOK,
+                                IDCANCEL)
+                == IDOK
+            && open_window == window && rules.size() == count;
     }
 
     void Remove()
@@ -899,6 +987,7 @@ struct Window
 
     void End()
     {
+        names.Clear();
         if (font)
             DeleteObject(font);
         font = nullptr;
@@ -908,6 +997,8 @@ struct Window
 INT_PTR CALLBACK WindowProc(HWND dlg, UINT msg, WPARAM wParam, LPARAM lParam)
 {
     auto* w = reinterpret_cast<Window*>(GetWindowLongPtrW(dlg, DWLP_USER));
+    if (w && w->scroll.Handle(msg, wParam))
+        return TRUE;
     switch (msg) {
     case WM_INITDIALOG:
         SetWindowLongPtrW(dlg, DWLP_USER, lParam);
@@ -956,7 +1047,7 @@ INT_PTR CALLBACK WindowProc(HWND dlg, UINT msg, WPARAM wParam, LPARAM lParam)
             if (code == LVN_ITEMCHANGED)
                 w->UpdateButtons();
             else if (code == LVN_GETEMPTYMARKUP) {
-                window_parts::EmptyListText(lParam, T(L"Nothing yet: choose when and what below, then Add"));
+                window_parts::EmptyListText(lParam, T(L"Nothing here yet. Choose when and what below, then press Add."));
                 SetWindowLongPtrW(dlg, DWLP_MSGRESULT, TRUE);
                 return TRUE;
             }
@@ -974,6 +1065,13 @@ INT_PTR CALLBACK WindowProc(HWND dlg, UINT msg, WPARAM wParam, LPARAM lParam)
 }
 
 } // namespace
+
+static void SceneRenamedInWindow(const std::wstring& from, const std::wstring& to)
+{
+    if (open_window)
+        if (auto* w = reinterpret_cast<Window*>(GetWindowLongPtrW(open_window, DWLP_USER)))
+            w->Renamed(from, to);
+}
 
 void Show(HWND owner, const lighting::Engine& engine, const AudioDevices& devices, const std::function<void()>& changed, bool lights)
 {

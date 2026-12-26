@@ -15,7 +15,11 @@
 #include <commctrl.h>
 
 #include <algorithm>
+#include <cwctype>
+#include <initializer_list>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace window_parts {
 
@@ -37,6 +41,18 @@ inline RECT FitInto(const RECT& work, int x, int y, int width, int height)
     return { x, y, x + width, y + height };
 }
 
+/// Moved to a monitor with another scale (WM_DPICHANGED): where Windows puts it, but no larger than there is room there
+inline void MoveTo(HWND hwnd, const RECT& suggested)
+{
+    MONITORINFO mi = { sizeof(mi) };
+    GetMonitorInfoW(MonitorFromRect(&suggested, MONITOR_DEFAULTTONEAREST), &mi);
+    RECT to = suggested;
+    // (only where it is too large: a window dragged half over the edge is where the user wants it)
+    if (to.right - to.left > mi.rcWork.right - mi.rcWork.left || to.bottom - to.top > mi.rcWork.bottom - mi.rcWork.top)
+        to = FitInto(mi.rcWork, to.left, to.top, to.right - to.left, to.bottom - to.top);
+    SetWindowPos(hwnd, nullptr, to.left, to.top, to.right - to.left, to.bottom - to.top, SWP_NOZORDER | SWP_NOACTIVATE);
+}
+
 /// Where a window goes that gets `wider`: as far left as it takes to stay in `work`, and no wider than that
 inline RECT Widened(const RECT& work, const RECT& frame, int wider)
 {
@@ -50,22 +66,217 @@ inline RECT Widened(const RECT& work, const RECT& frame, int wider)
     return at;
 }
 
-/// Makes a window larger, for texts that need the room (see Widened)
+/// The same for one that gets `taller` too: as far up as it takes, and no higher than `work`
+inline RECT Enlarged(const RECT& work, const RECT& frame, int wider, int taller)
+{
+    RECT at = Widened(work, frame, wider);
+    if (taller <= 0)
+        return at;
+    LONG now = frame.bottom - frame.top, height = std::max(now, std::min(now + LONG(taller), work.bottom - work.top));
+    if (frame.top + height > work.bottom)
+        at.top = std::min(frame.top, std::max(work.top, work.bottom - height));
+    at.bottom = at.top + height;
+    return at;
+}
+
+/// Makes a window larger, for texts that need the room (see Enlarged)
 inline void Grow(HWND hwnd, int wider, int taller)
 {
     RECT frame;
     GetWindowRect(hwnd, &frame);
-    RECT at = Widened(WorkArea(hwnd), frame, wider);
-    SetWindowPos(hwnd, nullptr, at.left, at.top, at.right - at.left, at.bottom - at.top + taller, SWP_NOZORDER | SWP_NOACTIVATE);
+    RECT at = Enlarged(WorkArea(hwnd), frame, wider, taller);
+    SetWindowPos(hwnd, nullptr, at.left, at.top, at.right - at.left, at.bottom - at.top, SWP_NOZORDER | SWP_NOACTIVATE);
 }
 
-/// The smallest size a window may be dragged to: `least`, but never more than its monitor has room for
-inline POINT LeastSize(HWND hwnd, POINT least)
+/// The smallest size a window may be dragged to: `least`, but never more than there is room for in `work`
+inline POINT LeastSize(const RECT& work, POINT least)
 {
-    RECT work = WorkArea(hwnd);
     if (work.right <= work.left || work.bottom <= work.top)
         return least;
     return { std::min(least.x, work.right - work.left), std::min(least.y, work.bottom - work.top) };
+}
+inline POINT LeastSize(HWND hwnd, POINT least) { return LeastSize(WorkArea(hwnd), least); }
+
+/// One thing in a row (see Wrap)
+struct Item
+{
+    int width = 0;
+    int before = 0; ///< the gap to the one before it, where that one is in the same row
+};
+struct Spot
+{
+    int row = 0, x = 0;
+};
+/// Where things side by side go that are wrapped into further rows where `room` ends
+inline std::vector<Spot> Wrap(const std::vector<Item>& items, int room)
+{
+    std::vector<Spot> at;
+    int row = 0, x = 0;
+    for (const Item& i : items) {
+        if (x > 0 && x + i.before + i.width > room)
+            row++, x = 0;
+        const int left = x > 0 ? x + i.before : 0;
+        at.push_back({ row, left });
+        x = left + i.width;
+    }
+    return at;
+}
+/// How wide they are in one row
+inline int RowWidth(const std::vector<Item>& items)
+{
+    int w = 0;
+    for (size_t i = 0; i < items.size(); i++)
+        w += items[i].width + (i ? items[i].before : 0);
+    return w;
+}
+
+/**
+ * The columns of a list, of which the last one takes what the others leave: each as wide as its texts
+ * (`needed`), up to `most`. Where the last one would get less than `least_last`, the others that are
+ * wider than `narrow` give way, the widest first; a list too narrow even so scrolls sideways.
+ */
+inline std::vector<int> FitColumns(const std::vector<int>& needed, const std::vector<int>& most, int room, int least_last, int narrow)
+{
+    std::vector<int> w;
+    int sum = 0;
+    for (size_t i = 0; i + 1 < needed.size(); i++) {
+        w.push_back(std::min(needed[i], most[i]));
+        sum += w.back();
+    }
+    while (sum + least_last > room) {
+        auto widest = std::max_element(w.begin(), w.end());
+        if (widest == w.end() || *widest <= narrow)
+            break;
+        const int less = std::min({ *widest - narrow, sum + least_last - room, std::max(1, *widest / 8) });
+        *widest -= less;
+        sum -= less;
+    }
+    w.push_back(std::max(least_last, room - sum));
+    return w;
+}
+
+/// What Enter presses: the button that has the focus; from a field, the button that goes with it
+/// (`fields`: a field, its button); else `otherwise`
+inline int EnterPresses(int focus, bool focus_is_button, std::initializer_list<std::pair<int, int>> fields, int otherwise)
+{
+    if (focus_is_button && focus)
+        return focus;
+    for (const auto& [field, button] : fields)
+        if (field == focus)
+            return button;
+    return otherwise;
+}
+/// The answer to DM_GETDEFID, by where the focus is now. (A button that got the focus by a click isn't
+/// drawn as the default one, and IsDialogMessage asks.) One that can't be pressed isn't named: Enter does nothing.
+inline LRESULT DefaultButton(HWND parent, std::initializer_list<std::pair<int, int>> fields, int otherwise)
+{
+    HWND focus = GetFocus();
+    const bool inside = focus && IsChild(parent, focus);
+    const LRESULT code = inside ? SendMessageW(focus, WM_GETDLGCODE, 0, 0) : 0;
+    const int id = EnterPresses(inside ? GetDlgCtrlID(focus) : 0, (code & (DLGC_UNDEFPUSHBUTTON | DLGC_DEFPUSHBUTTON)) != 0, fields, otherwise);
+    return IsWindowEnabled(GetDlgItem(parent, id)) ? MAKELRESULT(id, DC_HASDEFID) : 0;
+}
+
+inline bool TakesFocus(HWND child) { return child && IsWindowVisible(child) && IsWindowEnabled(child); }
+
+/// The focus goes elsewhere before `child` is grayed or hidden, or the keyboard would be nowhere: to
+/// `instead`, or to the next control that takes it
+inline void PassFocus(HWND parent, HWND child, HWND instead = nullptr)
+{
+    HWND focus = GetFocus();
+    if (!focus || (focus != child && !IsChild(child, focus)))
+        return;
+    HWND to = TakesFocus(instead) && instead != child ? instead : GetNextDlgTabItem(parent, child, FALSE);
+    SetFocus(to && to != child ? to : parent);
+}
+inline void Enable(HWND parent, int id, bool on, HWND instead = nullptr)
+{
+    HWND child = GetDlgItem(parent, id);
+    if ((IsWindowEnabled(child) != 0) == on)
+        return;
+    if (!on)
+        PassFocus(parent, child, instead);
+    EnableWindow(child, on);
+}
+inline void ShowItem(HWND parent, int id, bool on, HWND instead = nullptr)
+{
+    HWND child = GetDlgItem(parent, id);
+    if (!on)
+        PassFocus(parent, child, instead);
+    ShowWindow(child, on ? SW_SHOWNA : SW_HIDE);
+}
+
+/// A plain window doesn't keep its focus as a dialog does: where it was, for when the window is activated
+/// again; what can't take it any more by then passes it to the first control that can
+struct KeptFocus
+{
+    HWND was = nullptr;
+
+    /// To be given every message first; true: it was this one's
+    bool Handle(HWND hwnd, UINT message, WPARAM wparam)
+    {
+        if (message == WM_ACTIVATE && LOWORD(wparam) == WA_INACTIVE) {
+            if (HWND focus = GetFocus(); focus && IsChild(hwnd, focus))
+                was = focus;
+        } else if (message == WM_SETFOCUS) {
+            HWND to = was && IsChild(hwnd, was) && TakesFocus(was) ? was : GetNextDlgTabItem(hwnd, nullptr, FALSE);
+            if (to && to != hwnd)
+                SetFocus(to);
+            return true;
+        }
+        return false;
+    }
+};
+
+/// A text without the "&" of its access key ("&&" stands for one that is shown)
+inline std::wstring WithoutKey(const std::wstring& text)
+{
+    std::wstring out;
+    for (size_t i = 0; i < text.size(); i++) {
+        if (text[i] == L'&' && i + 1 < text.size())
+            i++;
+        out += text[i];
+    }
+    return out;
+}
+/// The letter after its "&", 0: none
+inline wchar_t KeyOf(const std::wstring& text)
+{
+    for (size_t i = 0; i + 1 < text.size(); i++)
+        if (text[i] == L'&') {
+            if (text[i + 1] != L'&')
+                return wchar_t(towupper(text[i + 1]));
+            i++;
+        }
+    return 0;
+}
+/**
+ * Access keys for the texts that have none: a letter no other one has, the first of a word where there
+ * is one. Found here and not written into the texts, so that they are there, and differ, in each language.
+ * A text without letters (Chinese, Japanese, Korean), or whose letters are all taken, stays without.
+ */
+inline std::vector<std::wstring> WithKeys(std::vector<std::wstring> texts)
+{
+    std::wstring taken;
+    for (const auto& text : texts)
+        if (wchar_t key = KeyOf(text))
+            taken += key;
+    for (auto& text : texts) {
+        if (text.find(L'&') != std::wstring::npos)
+            continue;
+        size_t at = std::wstring::npos;
+        for (int pass = 0; pass < 2 && at == std::wstring::npos; pass++)
+            for (size_t i = 0; i < text.size() && at == std::wstring::npos; i++) {
+                const wchar_t c = text[i];
+                if (c < 0x1100 && iswalpha(c) && (pass || !i || !iswalnum(text[i - 1])) && taken.find(wchar_t(towupper(c))) == std::wstring::npos)
+                    at = i;
+            }
+        if (at == std::wstring::npos)
+            continue;
+        taken += wchar_t(towupper(text[at]));
+        text.insert(at, 1, L'&');
+    }
+    return texts;
 }
 
 /// A row with a field in it (see Measure)
@@ -114,6 +325,53 @@ inline Row Measure(HWND parent, HFONT font)
     int centred_top = (row.height - int(tm.tmHeight)) / 2;                       // where a label's does
     row.drop = std::clamp(centred_top - edit_top, 0, row.height / 4);
     return row;
+}
+
+inline std::wstring TextOf(HWND control)
+{
+    std::wstring text(size_t(GetWindowTextLengthW(control)) + 1, L'\0');
+    text.resize(size_t(GetWindowTextW(control, text.data(), int(text.size()))));
+    return text;
+}
+
+/// Another text on a control, only where it is another: nothing flickers, a screen reader isn't told the
+/// same again, and the access key stays (see GiveKeys, which is due after a change)
+inline bool SetText(HWND control, const std::wstring& text)
+{
+    if (WithoutKey(TextOf(control)) == WithoutKey(text))
+        return false;
+    SetWindowTextW(control, text.c_str());
+    return true;
+}
+
+/// Access keys for the window's buttons, and for the labels before fields, that have none (see WithKeys);
+/// not for those in `without` (what Escape does, or the same button in every row)
+inline void GiveKeys(HWND parent, const std::vector<int>& without)
+{
+    std::vector<HWND> controls;
+    std::vector<std::wstring> texts;
+    auto is = [](HWND h, const wchar_t* cls) {
+        wchar_t name[32] = {};
+        return h && GetClassNameW(h, name, int(std::size(name))) && _wcsicmp(name, cls) == 0;
+    };
+    for (HWND child = GetWindow(parent, GW_CHILD); child; child = GetWindow(child, GW_HWNDNEXT)) {
+        const LONG_PTR style = GetWindowLongPtrW(child, GWL_STYLE);
+        if (!is(child, WC_BUTTONW)) {
+            // (a label: Alt and its key go to the field after it)
+            HWND next = GetWindow(child, GW_HWNDNEXT);
+            if (!is(child, WC_STATICW) || (style & SS_NOPREFIX) || !(style & SS_CENTERIMAGE) || !next || is(next, WC_STATICW) || is(next, WC_BUTTONW)
+                || !(GetWindowLongPtrW(next, GWL_STYLE) & WS_TABSTOP))
+                continue;
+        }
+        if (std::find(without.begin(), without.end(), GetDlgCtrlID(child)) != without.end())
+            continue;
+        controls.push_back(child);
+        texts.push_back(TextOf(child));
+    }
+    const std::vector<std::wstring> with = WithKeys(texts);
+    for (size_t i = 0; i < controls.size(); i++)
+        if (with[i] != texts[i])
+            SetWindowTextW(controls[i], with[i].c_str());
 }
 
 /// The width of `text` in one line, "&" for an access key left out (as labels and buttons show it)

@@ -97,7 +97,8 @@ Layout Part(const Layout& whole, unsigned first, unsigned count);
  */
 float CellSize(const Layout& layout, float width, float height);
 
-/// The cell an arrow key goes to from `from`; the same one at the edge. dx, dy: -1, 0 or 1.
+/// The cell an arrow key goes to from `from`; the same one at the edge (where no LED is beside one that is
+/// no key, the next or previous one). dx, dy: -1, 0 or 1.
 int Next(const Layout& layout, int from, int dx, int dy);
 
 /// The ready-made selections

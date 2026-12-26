@@ -7,8 +7,8 @@
 
 #include "WinSdk.h"
 
+#include <algorithm>
 #include <optional>
-
 #include <string>
 #include <vector>
 
@@ -81,6 +81,37 @@ constexpr bool RowApplies(Action action, unsigned seen, bool monitors)
 /// it is open (so pressing one assigns it instead of carrying it out) and registered again after.
 /// `saved`: the user's own scenes, to give shortcuts to besides the ready-made ones; null: no rows for scenes.
 void Show(HWND window, unsigned seen, const std::vector<std::wstring>* saved = nullptr);
+
+/// The width of the Hotkeys window's columns, in pixels: the actions' rows beside the scenes', or above them
+/// where the screen is too narrow for both
+struct Columns
+{
+    int label = 0, scene = 0, box = 0, clear = 0;
+    bool stacked = false;
+    int gap = 0, between = 0; ///< in a row; between the two halves
+
+    int Half(int first) const { return first + gap + box + gap + clear; }
+    int Width() const { return !scene ? Half(label) : stacked ? Half(std::max(label, scene)) : Half(label) + between + Half(scene); }
+};
+/// `label`, `scene`: as wide as their texts need it (`scene` 0: no scenes to choose); `room`: what the screen has
+inline Columns FitColumns(int label, int scene, int clear, int room, int dpi)
+{
+    auto scale = [dpi](int v) { return MulDiv(v, dpi, 96); };
+    Columns c { label, std::min(scene, scale(210)), scale(scene ? 150 : 180), clear, false, scale(8), scale(24) };
+    if (!scene)
+        return c;
+    // Side by side the boxes give way first, then the scenes' names
+    if (int over = c.Width() - room; over > 0)
+        c.box -= std::min((over + 1) / 2, scale(45));
+    if (int over = c.Width() - room; over > 0)
+        c.scene = std::max(c.scene - over, std::min(c.scene, scale(90)));
+    if (c.Width() <= room)
+        return c;
+    c = { label, std::min(scene, scale(210)), scale(180), clear, true, scale(8), scale(24) };
+    if (int over = c.Width() - room; over > 0)
+        c.box = std::max(c.box - over, scale(90));
+    return c;
+}
 
 } // namespace hotkeys
 

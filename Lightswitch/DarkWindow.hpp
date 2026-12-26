@@ -13,6 +13,7 @@
 
 #include "WinBuild.h"
 
+#include <cmath>
 #include <string>
 
 namespace dark_window {
@@ -44,6 +45,25 @@ constexpr COLORREF Turned(COLORREF color, COLORREF back, COLORREF text)
                one(c[2], GetBValue(back), GetBValue(text)));
 }
 
+/// How light a color is to the eye, 0 to 1 (WCAG 2's relative luminance)
+inline double Light(COLORREF color)
+{
+    auto part = [](int v) {
+        const double s = v / 255.;
+        return s <= 0.04045 ? s / 12.92 : std::pow((s + 0.055) / 1.055, 2.4);
+    };
+    return 0.2126 * part(GetRValue(color)) + 0.7152 * part(GetGValue(color)) + 0.0722 * part(GetBValue(color));
+}
+/// A color for words on the dark `back`: itself, or as much lighter as it takes to be read (4.5 to 1)
+inline COLORREF Readable(COLORREF color, COLORREF back)
+{
+    for (int i = 0; i < 20 && (Light(color) + 0.05) / (Light(back) + 0.05) < 4.5; i++) {
+        auto lighter = [](int v) { return BYTE(v + (255 - v + 7) / 8); };
+        color = RGB(lighter(GetRValue(color)), lighter(GetGValue(color)), lighter(GetBValue(color)));
+    }
+    return color;
+}
+
 /// Applies(), for this PC as it is now
 bool Now();
 
@@ -53,6 +73,9 @@ void Follow(HWND window);
 
 /// What a hotkey box says for a key as HKM_GETHOTKEY has it (0: none). The box can't be asked for it
 void SetKeyText(std::wstring (*text)(WORD key));
+/// Has a hotkey box say that in the light theme and in a contrast theme too: Windows' own names leave out
+/// the keys for sound and the like
+void FollowKeyText(HWND box);
 
 /// Only the title bar, for a window that draws all the rest itself
 void TitleBar(HWND window, bool dark);
@@ -61,6 +84,22 @@ void TitleBar(HWND window, bool dark);
 /// for a window that paints a part of itself
 COLORREF Color(int system_color);
 HBRUSH Brush(int system_color); ///< (never deleted by the caller)
+/// The color of a link's words, in either theme and in a contrast theme
+COLORREF LinkColor();
+
+/**
+ * Windows' dialogs (for a file, a color) and the menus of its fields follow one setting of the whole
+ * program, which the tray's menu needs as the taskbar is: where Windows is dark and its programs are
+ * light, or the other way round, they would come in the wrong one. While a window that follows the
+ * theme is the active one the setting is the programs'; for a dialog without such a window, this is.
+ */
+struct ProgramsTheme
+{
+    ProgramsTheme();
+    ~ProgramsTheme();
+    ProgramsTheme(const ProgramsTheme&) = delete;
+    ProgramsTheme& operator=(const ProgramsTheme&) = delete;
+};
 
 } // namespace dark_window
 

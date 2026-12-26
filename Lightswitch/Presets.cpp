@@ -35,14 +35,12 @@ constexpr UINT ready_base = first_id + 0x410;      // + ready scene index
 constexpr UINT ready_copy_base = first_id + 0x430; // + ready scene index: save a copy of it
 constexpr UINT copy_base = first_id + 0x500;       // + preset index: the same
 constexpr size_t max_listed = 0x100, max_ready = 0x20;
-/// With more saved scenes than this, the ready ones go into a submenu: the menu stays on the screen
-constexpr size_t many_saved = 10;
 
 /// The names as the menu was built: the command comes back after the menu has closed
 std::vector<std::wstring> listed;
 
 //---------------------------------------------------------------------------
-// Swatches: a disc in a ready scene's colors, in the tick's column of its item
+// Swatches: a disc in a ready scene's colors, in the check mark's column of its item
 
 /// Kept once made, by their size (one for each scale the menu has opened at): a menu that is still
 /// open shows them
@@ -140,6 +138,7 @@ INT_PTR CALLBACK PromptProc(HWND dlg, UINT msg, WPARAM wParam, LPARAM lParam)
             }
             SendDlgItemMessageW(dlg, id_edit, EM_LIMITTEXT, 60, 0);
             SendDlgItemMessageW(dlg, id_edit, EM_SETSEL, 0, -1);
+            EnableWindow(GetDlgItem(dlg, IDOK), !p->value.empty());
             if (p->checked)
                 CheckDlgButton(dlg, id_check, *p->checked ? BST_CHECKED : BST_UNCHECKED);
             SetForegroundWindow(dlg);
@@ -147,7 +146,12 @@ INT_PTR CALLBACK PromptProc(HWND dlg, UINT msg, WPARAM wParam, LPARAM lParam)
         }
         return FALSE; // focus set above
     case WM_COMMAND:
+        // (no name, no OK: it would close the window and save nothing)
+        if (LOWORD(wParam) == id_edit && HIWORD(wParam) == EN_CHANGE)
+            EnableWindow(GetDlgItem(dlg, IDOK), !lighting::Engine::CleanPresetName(window_parts::TextOf(GetDlgItem(dlg, id_edit))).empty());
         if (LOWORD(wParam) == IDOK) {
+            if (!IsWindowEnabled(GetDlgItem(dlg, IDOK)))
+                return TRUE;
             auto* p = reinterpret_cast<Prompt*>(GetWindowLongPtrW(dlg, DWLP_USER));
             wchar_t buf[128] = {};
             GetDlgItemTextW(dlg, id_edit, buf, 128);
@@ -192,7 +196,7 @@ struct TemplateWriter
     }
 };
 
-/// Asks for a name; with `check_text` there is a box to tick under it, `checked` before and after
+/// Asks for a name; with `check_text` there is a box to check under it, `checked` before and after
 bool AskName(HWND owner, const std::wstring& title, const std::wstring& text, std::wstring& value,
              const wchar_t* check_text = nullptr, bool* checked = nullptr)
 {
@@ -209,7 +213,7 @@ bool AskName(HWND owner, const std::wstring& title, const std::wstring& text, st
     t.String((L"Lightswitch — " + title).c_str());
     t.Word(9);
     t.String(lang::DialogFace());
-    t.Item(SS_LEFT, 8, 8, 224, 20, id_text, 0x0082, L"");
+    t.Item(SS_LEFT | SS_NOPREFIX, 8, 8, 224, 20, id_text, 0x0082, L"");
     t.Item(ES_AUTOHSCROLL | WS_BORDER | WS_TABSTOP, 8, 32, 224, 14, id_edit, 0x0081, L"");
     if (check_text)
         t.Item(BS_AUTOCHECKBOX | WS_TABSTOP, 8, 53, 224, 12, id_check, 0x0080, check_text);
@@ -258,6 +262,13 @@ HMENU BuildMenu(lighting::Engine& engine, UINT dpi)
     if (listed.size() > max_listed)
         listed.resize(max_listed);
     const auto ready = lighting::ready_scenes::All();
+    // How many rows there is room for, on the monitor the menu opens on
+    POINT pointer {};
+    GetCursorPos(&pointer);
+    MONITORINFO monitor = { sizeof(monitor) };
+    GetMonitorInfoW(MonitorFromPoint(pointer, MONITOR_DEFAULTTOPRIMARY), &monitor);
+    const int row = std::max(1, GetSystemMetricsForDpi(SM_CYMENUSIZE, dpi) + MulDiv(4, int(dpi), 96));
+    const MenuFit fit = FitMenu(listed.size(), ready.size(), size_t(std::max(0L, monitor.rcWork.bottom - monitor.rcWork.top) / row));
     static_assert(ready_copy_base - ready_base >= max_ready && ready_copy_base + max_ready <= copy_base);
     HMENU menu = CreatePopupMenu();
     // An ampersand in a name would underline the next letter: doubled for the menu
@@ -273,11 +284,14 @@ HMENU BuildMenu(lighting::Engine& engine, UINT dpi)
     // The user's own, then the ready-made ones, each under its heading
     if (!listed.empty()) {
         heading(menu, T(L"My scenes"));
+        HMENU more = fit.saved < listed.size() ? CreatePopupMenu() : nullptr;
         for (size_t i = 0; i < listed.size(); i++)
-            AppendMenuW(menu, MF_STRING, apply_base + UINT(i), label(listed[i]).c_str());
+            AppendMenuW(more && i >= fit.saved ? more : menu, MF_STRING, apply_base + UINT(i), label(listed[i]).c_str());
+        if (more)
+            AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(more), T(L"More scenes"));
         separator();
     }
-    HMENU for_ready = listed.size() > many_saved ? CreatePopupMenu() : menu;
+    HMENU for_ready = fit.ready_apart ? CreatePopupMenu() : menu;
     if (for_ready == menu)
         heading(menu, T(L"Ready-made scenes (colors only)"));
     const int size = GetSystemMetricsForDpi(SM_CXSMICON, dpi);
@@ -330,7 +344,7 @@ std::wstring NoticeFor(lighting::SceneResult result, const lighting::Engine& eng
         return {};
     if (engine.GetStatus().devices.empty())
         return T(L"The scene's colors are set, but no lighting device has been found. The Lighting page says what to do.");
-    return T(L"The scene's colors are set, but no device is switched on. Switch on the devices you want to light on the Lighting page.");
+    return T(L"The scene's colors are set, but no device is turned on. Turn on the devices you want to light on the Lighting page.");
 }
 
 /// The scene `from` (a saved one's name or a ready one's reference) saved again under another name

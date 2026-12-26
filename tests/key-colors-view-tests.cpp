@@ -36,6 +36,7 @@ struct Pretend final : public Owner
     Colors store;
     UINT pressing = 0, dragging = 0;
     bool captured = false;
+    std::vector<std::wstring> said;
 
     std::optional<KeyZone> Zone() override { return zone; }
     lighting::CustomColors CustomColors() override { return custom; }
@@ -53,6 +54,7 @@ struct Pretend final : public Owner
     void Capture(bool on) override { captured = on; }
     void SetTimer(UINT_PTR id, UINT ms) override { (id == timer_pressing ? pressing : dragging) = ms; }
     void HideTip() override { }
+    void Say(const std::wstring& text) override { said.push_back(text); }
     int RowMenu(const D2D1_RECT_F&, int) override { return row_choice; }
     int SlotMenu(const D2D1_RECT_F&, bool, bool) override { return slot_choice; }
     void Close(bool ask) override { (ask ? asked : closed)++; }
@@ -186,7 +188,7 @@ void MouseTests()
     c.Click(c.KeyAt(esc));
     c.Click(Part::Swatch, 2);
     c.Click(Part::Cancel);
-    Check(c.owner.stored == 0 && c.owner.closed == 1 && c.owner.asked == 0, "Cancel stores nothing and closes");
+    Check(c.owner.stored == 0 && c.owner.closed == 0 && c.owner.asked == 1, "Cancel asks about changes before it closes");
 }
 
 void BarTests()
@@ -312,6 +314,32 @@ void PressTests()
     u.view.Deactivated();
     Check(!u.view.Pressing(), "or with another window");
 
+    // Nobody is held there by the keyboard: Esc twice, or Shift+Esc, ends it, and leaves what was meant selected
+    const unsigned esc = 0x01, shift = 0x2A, a = 0x1E, tab = 0x0F;
+    Used out(Keyboard());
+    out.Click(out.KeyAt(0x10));
+    out.Click(Part::Press);
+    Check(out.owner.said.size() == 1, "a screen reader hears that keys are selected now");
+    out.view.PressedForSelection(VK_ESCAPE, out.Message(esc));
+    Check(out.view.Pressing() && out.view.PressedForSelection(VK_ESCAPE, out.Message(esc)) && !out.view.Pressing(), "Esc twice ends it");
+    Check(out.Selected() == 1 && out.view.Editor().Selected(size_t(out.Cell(0x10))) && out.owner.asked == 0 && out.owner.said.size() == 2,
+          "with what was selected before; the window stays, and the end is said");
+    out.Click(Part::Press);
+    out.view.PressedForSelection('A', out.Message(a));
+    out.view.PressedForSelection(VK_TAB, out.Message(tab));
+    out.view.PressedForSelection(VK_SHIFT, out.Message(shift));
+    Check(out.view.PressedForSelection(VK_ESCAPE, out.Message(esc), true) && !out.view.Pressing(), "Shift+Esc ends it");
+    Check(out.Selected() == 2 && !out.view.Editor().Selected(size_t(out.Cell(shift))) && !out.view.Editor().Selected(size_t(out.Cell(esc))),
+          "and neither of the two is selected");
+    out.Click(Part::Press);
+    out.view.PressedForSelection(VK_ESCAPE, out.Message(esc));
+    out.view.PressedForSelection('A', out.Message(a));
+    out.view.PressedForSelection(VK_ESCAPE, out.Message(esc));
+    Check(out.view.Pressing() && out.Selected() == 2, "two presses of Esc with another key between them are just keys");
+    out.view.PressedForSelection(VK_MENU, out.Message(0x38) | 1 << 29);
+    Check(!out.view.PressedForSelection(VK_F4, out.Message(0x3E) | 1 << 29) && !out.view.Pressing(), "Alt+F4 is left to Windows");
+    Check(!out.view.Editor().Selected(size_t(out.Cell(0x38))), "and Alt isn't selected by it");
+
     // The Enter that turned it on by keyboard, still held down, isn't one of the keys
     Used h(Keyboard());
     while (h.view.AccessFocus() != L"press-a-key")
@@ -368,7 +396,7 @@ void ReaderTests()
     Check(in_window, "every control lies in the window");
     std::wstring key = L"key-" + std::to_wstring(u.Cell(0x149));
     auto page_up = u.Item(key);
-    Check(page_up && page_up->name == L"Page Up" && page_up->value == L"shows the look" && !page_up->on
+    Check(page_up && page_up->name == L"Page Up" && page_up->value == L"follows the lighting" && !page_up->on
               && page_up->role == reader::Role::Switch,
           "a key in words");
     u.view.AccessPress(key);
@@ -383,7 +411,7 @@ void ReaderTests()
     u.view.AccessSetFocus(L"key--1");
     Check(u.owner.closed == 0, "an id that isn't there does nothing");
     u.view.AccessPress(L"cancel");
-    Check(u.owner.closed == 1, "a button");
+    Check(u.owner.asked == 1, "a button");
 }
 
 /// Many keys at once: a box from beside the keys, a second one added, what is colored, and all cleared
@@ -565,10 +593,41 @@ void SizeTests()
             u.view.KeyDown(VK_SPACE);
             Check(u.Selected() == (leds ? 1u : 0u), "and can be selected");
         }
+    // The same with buttons as long as another language has them: what is clicked is what is seen there
+    static lang::Table table;
+    table.code = "xx";
+    for (auto [english, longer] : { std::pair { L"Clear", L"Farbe entfernen" }, { L"Clear all", L"Alle Farben entfernen" }, { L"Undo", L"Rückgängig machen" },
+                                    { L"Redo", L"Wiederherstellen" }, { L"Save", L"Speichern" }, { L"Cancel", L"Abbrechen" }, { L"Letters", L"Buchstabentasten" },
+                                    { L"F keys", L"Funktionstasten" }, { L"Modifiers", L"Umschalttasten" } })
+        table.entries.push_back({ lang::Hash(english), longer });
+    table.Sort();
+    for (bool translated : { false, true }) {
+        lang::current.store(translated ? &table : nullptr);
+        for (auto [w, h] : { std::pair(470.f, 333.f), std::pair(533.f, 330.f), std::pair(599.f, 333.f), std::pair(667.f, 333.f), std::pair(904.f, 541.f) }) {
+            Used u(Keyboard(), w, h);
+            u.Click(Part::Pick, 0);
+            const auto elements = u.view.Elements();
+            bool apart = true;
+            for (size_t i = 0; i < elements.size(); i++)
+                for (size_t j = 0; j < i; j++) {
+                    const auto &a = elements[i].rect, &b = elements[j].rect;
+                    apart &= a.left >= b.right - 0.1f || b.left >= a.right - 0.1f || a.top >= b.bottom - 0.1f || b.top >= a.bottom - 0.1f;
+                }
+            Check(apart, "no two buttons, colors or the keys lie over each other");
+            u.Click(Part::Swatch, 2);
+            Check(u.ColorOf(0x1E) == red && u.Selected() == u.view.Editor().Count(), "a click on a color is a click on that color");
+        }
+        Used wide(Keyboard());
+        const float least = wide.view.LeastWidth();
+        Used fits(Keyboard(), least, 400.f);
+        const auto clear = fits.Find(Part::Clear)->rect, cancel = fits.Find(Part::Cancel)->rect;
+        Check(clear.top == cancel.top && cancel.right <= least - pad + 0.1f, "at the window's least width the buttons are in one row");
+    }
+    lang::current.store(nullptr);
     using lighting::keylayout::CellSize;
     auto keyboard = Keyboard().layout;
     Check(CellSize(keyboard, 870, 400) > 34.f && CellSize(keyboard, 870, 400) * keyboard.width <= 870.5f, "a keyboard fills the width");
-    Check(CellSize(keyboard, 100, 100) == 14.f && CellSize({}, 100, 100) > 0, "never too small to click");
+    Check(CellSize(keyboard, 100, 100) == 20.f && CellSize({}, 100, 100) > 0, "never too small to click");
 }
 
 } // namespace

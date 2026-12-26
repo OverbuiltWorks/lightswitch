@@ -4,6 +4,7 @@
 
 #include "DarkWindow.hpp"
 #include "Modal.hpp"
+#include "Theme.hpp"
 #include "WindowParts.hpp"
 
 #include <commctrl.h>
@@ -125,10 +126,10 @@ void Window::MakeFonts()
         DeleteObject(heading_font);
     NONCLIENTMETRICSW ncm = { sizeof(ncm) };
     SystemParametersInfoForDpi(SPI_GETNONCLIENTMETRICS, sizeof(ncm), &ncm, 0, dpi);
-    font = CreateFontIndirectW(&ncm.lfMessageFont);
+    font = lang::UiFont(ncm.lfMessageFont);
     LOGFONTW large = ncm.lfMessageFont;
     large.lfHeight = MulDiv(large.lfHeight, 4, 3); // (the size of a task dialog's heading)
-    heading_font = CreateFontIndirectW(&large);
+    heading_font = lang::UiFont(large);
 }
 
 HWND Window::Child(const wchar_t* cls, const std::wstring& text, DWORD style, int id, DWORD ex_style)
@@ -194,12 +195,11 @@ void Window::Build(int had_focus)
         Child(L"STATIC", page.small_print, SS_NOPREFIX, ID_SMALL);
     if (!page.link.text.empty()) {
         HWND link = Child(WC_LINK, L"<a>" + page.link.text + L"</a>", WS_TABSTOP, ID_LINK);
-        // (Windows' blue for links can't be read on a dark window: there it is only underlined)
+        // (Windows' blue for links can't be read on a dark window: in the color WM_CTLCOLORSTATIC gives it)
         LITEM item {};
         item.mask = LIF_ITEMINDEX | LIF_STATE;
         item.state = item.stateMask = LIS_DEFAULTCOLORS;
-        if (dark_window::Now())
-            SendMessageW(link, LM_SETITEM, 0, reinterpret_cast<LPARAM>(&item));
+        SendMessageW(link, LM_SETITEM, 0, reinterpret_cast<LPARAM>(&item));
     }
     for (const Page::Choice& c : page.choices) {
         HWND box = Child(L"BUTTON", c.text, BS_AUTOCHECKBOX | BS_MULTILINE | BS_TOP | WS_TABSTOP, c.id);
@@ -210,9 +210,11 @@ void Window::Build(int had_focus)
     HWND first = page.buttons.empty() ? nullptr : GetDlgItem(hwnd, EnterButton());
     HWND same = had_focus ? GetDlgItem(hwnd, had_focus) : nullptr;
     bool was_choice = std::any_of(page.choices.begin(), page.choices.end(), [&](const auto& c) { return c.id == had_focus; });
-    focus = same && was_choice ? same : first;
+    focus = same && (was_choice || rebuilding) ? same : first;
     if (page.percent && *page.percent < 0)
         SendDlgItemMessageW(hwnd, ID_PROGRESS, PBM_SETMARQUEE, TRUE, 0);
+    else if (page.percent)
+        SendDlgItemMessageW(hwnd, ID_PROGRESS, PBM_SETPOS, WPARAM(std::clamp(*page.percent, 0, 100)), 0);
 }
 
 int Window::Layout(int long_height)
@@ -259,8 +261,10 @@ int Window::Layout(int long_height)
         y += high + gap;
     }
     if (GetDlgItem(hwnd, ID_LINK)) {
-        place(ID_LINK, x, y, std::min(inner, TextWidth(page.link.text) + Scale(4)), line + Scale(2));
-        y += line + Scale(2) + gap;
+        const int across = std::min(inner, TextWidth(page.link.text) + Scale(4));
+        const int high = std::max(TextHeight(page.link.text, font, across), line) + Scale(2); // (in two lines where it is that long)
+        place(ID_LINK, x, y, across, high);
+        y += high + gap;
     }
     int box = GetSystemMetricsForDpi(SM_CXMENUCHECK, dpi) + Scale(6);
     for (const Page::Choice& c : page.choices) {
@@ -328,6 +332,8 @@ bool Window::Fit()
 void Window::Set(const Page& next)
 {
     page = next;
+    // An X that does nothing is drawn as one (Escape and Alt+F4 are taken care of in Handle)
+    EnableMenuItem(GetSystemMenu(hwnd, FALSE), SC_CLOSE, MF_BYCOMMAND | (page.closes ? MF_ENABLED : MF_GRAYED));
     // (not for a hidden window: WM_SETREDRAW would show it)
     bool shown = IsWindowVisible(hwnd) != 0, active = GetActiveWindow() == hwnd;
     if (shown)
@@ -346,7 +352,7 @@ void Window::Set(const Page& next)
     }
     if (active)
         SetFocus(focus ? focus : hwnd);
-    if (shown)
+    if (shown && !rebuilding)
         Announce();
 }
 
@@ -360,18 +366,35 @@ void Window::Announce()
 
 void Window::SetProgress(int percent, const std::wstring& text)
 {
-    if (HWND label = GetDlgItem(hwnd, ID_TEXT)) {
-        wchar_t now[256] = {};
-        GetWindowTextW(label, now, 256);
-        if (text != now)
-            SetWindowTextW(label, text.c_str());
+    // (kept: the window is made again on a monitor with another scale)
+    const bool busy = percent < 0, was_busy = page.percent.value_or(0) < 0;
+    page.percent = percent;
+    if (page.text != text) {
+        page.text = text;
+        SetDlgItemTextW(hwnd, ID_TEXT, text.c_str());
+        if (busy != was_busy) // (another step, not another number)
+            Announce();
     }
-    SendDlgItemMessageW(hwnd, ID_PROGRESS, PBM_SETPOS, WPARAM(std::clamp(percent, 0, 100)), 0);
+    HWND bar = GetDlgItem(hwnd, ID_PROGRESS);
+    if (busy != was_busy) {
+        const LONG_PTR style = GetWindowLongPtrW(bar, GWL_STYLE);
+        SetWindowLongPtrW(bar, GWL_STYLE, busy ? style | PBS_MARQUEE : style & ~LONG_PTR(PBS_MARQUEE));
+        SendMessageW(bar, PBM_SETMARQUEE, busy, 0);
+        InvalidateRect(bar, nullptr, TRUE);
+    }
+    if (!busy)
+        SendMessageW(bar, PBM_SETPOS, WPARAM(std::clamp(percent, 0, 100)), 0);
 }
 
 bool Window::Ticked(int id) const { return SendDlgItemMessageW(hwnd, id, BM_GETCHECK, 0, 0) == BST_CHECKED; }
 
-void Window::SetButtonText(int id, const std::wstring& text) { SetDlgItemTextW(hwnd, id, text.c_str()); }
+void Window::SetButtonText(int id, const std::wstring& text)
+{
+    for (Page::Button& b : page.buttons)
+        if (b.id == id)
+            b.text = text;
+    SetDlgItemTextW(hwnd, id, text.c_str());
+}
 
 int Window::EnterButton() const { return page.enter || page.buttons.empty() ? page.enter : page.buttons[0].id; }
 
@@ -413,12 +436,14 @@ LRESULT Window::Handle(UINT message, WPARAM wparam, LPARAM lparam)
         HWND control = reinterpret_cast<HWND>(lparam);
         SetBkColor(dc, dark_window::Color(COLOR_WINDOW));
         COLORREF color = dark_window::Color(COLOR_WINDOWTEXT);
-        if (GetDlgCtrlID(control) == ID_HEADING && !dark_window::Now()) {
-            // The heading's color in this look of Windows (its own in a contrast theme)
+        if (GetDlgCtrlID(control) == ID_HEADING && !dark_window::Now() && !theme::IsHighContrast()) {
+            // The heading's color in this look of Windows
             if (HTHEME theme = OpenThemeData(hwnd, VSCLASS_TEXTSTYLE)) {
                 GetThemeColor(theme, TEXT_MAININSTRUCTION, 0, TMT_TEXTCOLOR, &color);
                 CloseThemeData(theme);
             }
+        } else if (GetDlgCtrlID(control) == ID_LINK) {
+            color = dark_window::LinkColor();
         }
         SetTextColor(dc, color);
         return reinterpret_cast<LRESULT>(dark_window::Brush(COLOR_WINDOW));
@@ -440,7 +465,12 @@ LRESULT Window::Handle(UINT message, WPARAM wparam, LPARAM lparam)
         for (Page::Choice& c : page.choices)
             c.on = Ticked(c.id);
         MakeFonts();
-        Set(page);
+        // The same page at the new scale: its progress, the focus and how far its text is scrolled stay
+        const LRESULT line = SendDlgItemMessageW(hwnd, ID_LONG, EM_GETFIRSTVISIBLELINE, 0, 0);
+        rebuilding = true;
+        Set(Page(page));
+        rebuilding = false;
+        SendDlgItemMessageW(hwnd, ID_LONG, EM_LINESCROLL, 0, line);
         return 0;
     }
     case WM_SETTINGCHANGE:

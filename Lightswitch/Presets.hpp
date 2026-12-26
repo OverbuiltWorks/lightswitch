@@ -18,6 +18,25 @@ namespace presets_ui {
 constexpr UINT first_id = 0x6000;
 constexpr UINT last_id = 0x65FF;
 
+/// What the scenes menu shows by itself, and what goes into menus of their own so that it stays on the screen
+struct MenuFit
+{
+    size_t saved = 0;         ///< so many of the user's scenes; the others are behind "More scenes"
+    bool ready_apart = false; ///< the ready-made ones have a menu of their own
+};
+/// `rows`: how many of a menu's rows the screen has room for
+constexpr MenuFit FitMenu(size_t saved, size_t ready, size_t rows)
+{
+    // Besides the scenes: two headings, three lines between, Undo, Save, and the four menus behind it
+    constexpr size_t others = 11, many = 10, few = 3;
+    MenuFit fit { saved, saved > many || saved + ready + others > rows };
+    if (const size_t with = others + 1; fit.ready_apart && saved + with > rows)
+        fit.saved = rows > with + few ? rows - with : few;
+    if (fit.saved > saved)
+        fit.saved = saved;
+    return fit;
+}
+
 /// A new popup menu with the current presets (the caller destroys it; the swatches belong to this
 /// module). `dpi`: of the display it opens on.
 HMENU BuildMenu(lighting::Engine& engine, UINT dpi);

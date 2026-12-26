@@ -77,36 +77,34 @@ std::wstring Say(const Problem& p)
     case Error::Offline:
         return T(L"GitHub can't be reached. Check your internet connection, then try again.");
     case Error::TimedOut:
-        return T(L"GitHub didn't answer in time. Try again in a moment.");
+        return T(L"GitHub didn't respond in time. Try again in a moment.");
     case Error::Tls:
         return T(L"The secure connection to GitHub was refused, because its certificate isn't valid on this PC. Check that the PC's date "
                  L"is right. A program or network that inspects secure connections can cause this too.");
     case Error::Proxy:
-        return T(L"The network's proxy asks for a sign-in, which Lightswitch doesn't do. Open the release page in your browser instead.");
+        return T(L"The network's proxy requires a sign-in, which Lightswitch doesn't support. Open the release page in your browser instead.");
     case Error::RateLimited:
         if (std::wstring time = p.detail ? ClockTime(p.detail) : std::wstring(); !time.empty())
-            return Fill(T(L"GitHub has had too many questions from your internet address, and answers again after %1. The release page "
-                          L"works meanwhile."),
-                        { time });
-        return T(L"GitHub has had too many questions from your internet address. Try again in an hour. The release page works meanwhile.");
+            return Fill(T(L"GitHub is limiting requests from your internet address until %1. The release page still works."), { time });
+        return T(L"GitHub is limiting requests from your internet address. Try again in an hour. The release page still works.");
     case Error::Server:
-        return Fill(T(L"GitHub answered with an error (%1). Try again later."), { code });
+        return Fill(T(L"GitHub returned an error (%1). Try again later."), { code });
     case Error::Address:
-        return T(L"The answer led to an address that isn't GitHub's, so Lightswitch stopped there.");
+        return T(L"GitHub's answer led to an address that isn't GitHub's, so Lightswitch stopped.");
     case Error::Malformed:
-        return T(L"The answer wasn't what GitHub sends. A network that asks for a sign-in in the browser can cause this.");
+        return T(L"GitHub's answer couldn't be read. A network that asks you to sign in through a browser can cause this.");
     case Error::TooBig:
     case Error::Truncated:
-        return T(L"The download didn't have the size it should have, so it was deleted. Try again.");
+        return T(L"The download was incomplete or had the wrong size, so it was deleted. Try again.");
     case Error::NoFiles:
-        return T(L"The files of this version are not all on GitHub yet. Try again later.");
+        return T(L"Not all files of this version are on GitHub yet. Try again later.");
     case Error::Checksum:
-        return T(L"The download is not the file that was published (its checksum is different), so it was deleted. Try again. If it happens "
+        return T(L"The download doesn't match the published file (its checksum is different), so it was deleted. Try again. If it happens "
                  L"again, don't install that file.");
     case Error::OtherVersion:
-        return T(L"The download is of another version than the release says, so it was not used.");
+        return T(L"The download is a different version than the release says, so it wasn't used.");
     case Error::Signature:
-        return T(L"The download couldn't be shown to come from the same signer as this copy, so it was not used.");
+        return T(L"The download couldn't be verified as coming from the same publisher as this copy, so it wasn't used.");
     case Error::Disk:
         if (p.detail == ERROR_VIRUS_INFECTED || p.detail == ERROR_VIRUS_DELETED)
             return T(L"An antivirus program stopped the download. If you trust Lightswitch, allow it there, then try again.");
@@ -114,21 +112,21 @@ std::wstring Say(const Problem& p)
     case Error::ReadOnly:
         return T(L"The folder Lightswitch runs from can't be changed.");
     case Error::InUse:
-        return Fill(T(L"A program file couldn't be replaced (error %1), so all of them were left as they were. Another program, such as an "
-                      L"antivirus, may be using it."),
+        return Fill(T(L"A program file couldn't be replaced (error %1), so nothing was changed. Another program, such as an antivirus, may be "
+                      L"using it."),
                     { code });
     case Error::Archive:
-        return T(L"The zip couldn't be read, so nothing was changed.");
+        return T(L"The zip file couldn't be read, so nothing was changed.");
     case Error::NotStarted:
         return Fill(T(L"The new version couldn't be started (error %1). An antivirus program may have stopped it."), { code });
     case Error::Refused:
-        return T(L"Administrator rights were not given.");
+        return T(L"Administrator rights weren't granted.");
     case Error::Installer:
         if (p.detail == 5)
             return T(L"Lightswitch is still running, perhaps for another user of this PC. Quit it there, then try again.");
         if (p.detail == 2)
-            return T(L"The installer refused the folder Lightswitch is in. Uninstall Lightswitch, then install the new version from the "
-                     L"release page. Your settings stay.");
+            return T(L"The installer can't update the folder Lightswitch is in. Uninstall Lightswitch, then install the new version from the "
+                     L"release page. Your settings are kept.");
         return Fill(T(L"The installer stopped with code %1."), { code });
     case Error::None:
     case Error::Cancelled:
@@ -199,7 +197,7 @@ ThisCopy LookAtThisCopy()
 Page LookingPage()
 {
     Page page;
-    page.heading = T(L"Looking for a new version");
+    page.heading = T(L"Checking for updates");
     page.text = T(L"Asking GitHub for the latest release.");
     page.percent = -1;
     page.buttons = { { BTN_CANCEL, T(L"Cancel") } };
@@ -210,9 +208,13 @@ Page LookingPage()
 Page LookFailedPage(const Problem& problem)
 {
     Page page;
-    page.heading = T(L"Couldn't look for a new version");
+    page.heading = T(L"Couldn't check for updates");
     page.text = Say(problem);
-    page.buttons = { { BTN_AGAIN, T(L"Try &again") }, { BTN_PAGE, T(L"&Release page") }, { BTN_CLOSE, T(L"Close") } };
+    // (asked again before the time GitHub named, it would only say the same)
+    if (update::MayAskAgain(problem, uint64_t(time(nullptr))))
+        page.buttons.push_back({ BTN_AGAIN, T(L"Try &again") });
+    page.buttons.push_back({ BTN_PAGE, T(L"&Release page") });
+    page.buttons.push_back({ BTN_CLOSE, T(L"Close") });
     page.closes = BTN_CLOSE;
     return page;
 }
@@ -233,14 +235,14 @@ Page UpToDatePage(const Version& own, const Release& latest, bool tell)
 Page FoundPage(const Version& own, const Release& release, const ThisCopy& here, bool tell)
 {
     Page page;
-    page.heading = Fill(T(L"Lightswitch %1 is out"), { Name(release.version) });
+    page.heading = Fill(T(L"Lightswitch %1 is available"), { Name(release.version) });
     page.text = Fill(T(L"You have version %1."), { Name(own) });
     page.long_label = T(L"What's new:");
     page.long_text = release.notes;
     std::optional<update::Files> files = here.copy == Copy::Scoop ? std::nullopt : update::PickFiles(release, here.copy, update::TheSource().rules.allowed);
     if (here.copy == Copy::Scoop) {
         page.text += L"\n\n";
-        page.text += T(L"This copy was installed with Scoop, which updates it. Quit Lightswitch, then run this command:");
+        page.text += T(L"This copy was installed with Scoop, so Scoop updates it. Quit Lightswitch, then run this command:");
         page.command = here.scoop_command;
         page.buttons.push_back({ BTN_COPY, T(L"&Copy command") });
     } else if (here.copy == Copy::Portable && !here.can_replace) {
@@ -253,17 +255,16 @@ Page FoundPage(const Version& own, const Release& release, const ThisCopy& here,
     } else {
         std::wstring size = Megabytes(files->package.size);
         page.small_print = here.copy == Copy::Installed
-            ? Fill(T(L"Update now downloads the installer from GitHub (%1 MB) and checks that it is the file published there, by its size and "
-                     L"its SHA-256 checksum. Windows then asks for administrator rights. Lightswitch closes for a moment and starts again. "
-                     L"Your settings stay."),
+            ? Fill(T(L"Update now downloads the installer from GitHub (%1 MB) and checks its size and SHA-256 checksum. Windows then asks for "
+                     L"administrator rights. Lightswitch closes for a moment and starts again. Your settings are kept."),
                    { size })
-            : Fill(T(L"Update now downloads the zip from GitHub (%1 MB) and checks that it is the file published there, by its size and its "
-                     L"SHA-256 checksum. It then replaces the program's files in this folder and starts Lightswitch again. Your settings stay."),
+            : Fill(T(L"Update now downloads the zip file from GitHub (%1 MB) and checks its size and SHA-256 checksum. It then replaces the "
+                     L"program's files in this folder and restarts Lightswitch. Your settings are kept."),
                    { size });
         page.small_print += L"\n\n";
         page.small_print += here.is_signed
-            ? T(L"It also has to be signed by the same signer as this copy.") // lang: "It" is the new version's file
-            : T(L"This copy isn't signed, so it can't check who made the new version, only that it is the file on GitHub.");
+            ? T(L"The new version must also be signed by the same publisher as this copy.")
+            : T(L"This copy isn't signed, so Lightswitch can only check that the download is the file on GitHub, not who published it.");
         page.buttons.push_back({ BTN_UPDATE, T(L"&Update now") });
     }
     page.choices = { TellChoice(tell) };
@@ -278,8 +279,8 @@ Page DownloadingPage(const Release& release, uint64_t size)
 {
     Page page;
     page.heading = Fill(T(L"Downloading Lightswitch %1"), { Name(release.version) });
-    page.text = Fill(T(L"%1 of %2 MB"), { Megabytes(0), Megabytes(size) });
-    page.percent = 0;
+    page.text = Fill(T(L"Connecting to GitHub… (%1 MB to download)"), { Megabytes(size) });
+    page.percent = -1;
     page.buttons = { { BTN_CANCEL, T(L"Cancel") } };
     page.closes = BTN_CANCEL;
     return page;
@@ -290,7 +291,7 @@ Page InstallingPage(const Release& release, const ThisCopy& here)
     Page page;
     page.heading = Fill(T(L"Updating to Lightswitch %1"), { Name(release.version) });
     page.text = here.copy == Copy::Installed
-        ? T(L"The download was checked. Say yes when Windows asks for administrator rights. Lightswitch then closes, and starts again by "
+        ? T(L"The download was checked. Choose Yes when Windows asks for administrator rights. Lightswitch then closes, and starts again by "
             L"itself within a minute.")
         : T(L"The download was checked. The program's files are being replaced.");
     page.percent = -1;
@@ -301,7 +302,7 @@ Page FailedPage(const Version& own, const Problem& problem)
 {
     Page page;
     page.heading = T(L"Lightswitch was not updated");
-    page.text = Say(problem) + L"\n\n" + Fill(T(L"You still have version %1, and your settings are as they were."), { Name(own) });
+    page.text = Say(problem) + L"\n\n" + Fill(T(L"You still have version %1, and your settings are unchanged."), { Name(own) });
     page.buttons = { { BTN_AGAIN, T(L"Try &again") }, { BTN_PAGE, T(L"&Release page") }, { BTN_CLOSE, T(L"Close") } };
     page.closes = BTN_CLOSE;
     return page;
@@ -316,6 +317,15 @@ namespace {
 /// worker then finds `cancel` set, cleans up and ends.
 struct Job
 {
+    HANDLE ended = CreateEventW(nullptr, TRUE, FALSE, nullptr); ///< the worker has nothing more to do
+    Job() = default;
+    ~Job()
+    {
+        if (ended)
+            CloseHandle(ended);
+    }
+    Job(const Job&) = delete;
+    Job& operator=(const Job&) = delete;
     std::atomic<bool> cancel { false };
     std::atomic<bool> one_done { false }; ///< the worker or the window is done; the other clears up
     HWND window = nullptr;
@@ -347,7 +357,7 @@ public:
 
     bool Run()
     {
-        if (!window.Create(T(L"Lightswitch — New version"), kWidth)) {
+        if (!window.Create(T(L"Lightswitch — Updates"), kWidth)) {
             hdrlog::Write("Update: the window can't be made (error %lu); opening the release page", GetLastError());
             shell_run::OpenAsUser(app_ids::web_releases);
             return false;
@@ -361,8 +371,7 @@ public:
         job->cancel = true;
         // The program quits while its files are being replaced: that comes to an end first (a second or so)
         if (step == Step::Install && here.copy == Copy::Portable)
-            for (int i = 0; i < 500 && !job->one_done; i++)
-                Sleep(20);
+            WaitForSingleObject(job->ended, 10000);
         // Closed just as the download was done, before it was put to use
         if (step == Step::Download && job->one_done.exchange(true))
             ClearAway(*job);
@@ -385,6 +394,7 @@ private:
         Install,
     } step = Step::Look;
     bool restarted = false;
+    bool go_on = false; ///< "Try again" downloads the release that is known; else GitHub is asked first
 
     /// Runs `work` on a thread of its own; Message hears of its end
     template<typename Work>
@@ -402,6 +412,7 @@ private:
             started->problem = work(*started);
             if (started->one_done.exchange(true) && next == Step::Download)
                 ClearAway(*started);
+            SetEvent(started->ended);
             PostMessageW(started->window, kMsgStepDone, WPARAM(started->number), 0);
         }).detach();
     }
@@ -469,7 +480,7 @@ private:
         GetSystemDirectoryW(system32, MAX_PATH);
         hdrlog::Write("Update: checked; asking for administrator rights to run the installer");
         unsigned long exit_code = ~0ul, error = 0;
-        bool ended = shell_run::RunElevated(j.held.path, arguments, system32, true, false, kInstallerWaitMs, &exit_code, &error);
+        bool ended = shell_run::RunElevated(j.held.path, arguments, system32, true, false, kInstallerWaitMs, &exit_code, &error, j.window);
         Problem p;
         if (error == ERROR_CANCELLED)
             p = { Error::Refused };
@@ -507,13 +518,20 @@ private:
         if (message == WM_TIMER) {
             uint64_t done = job->progress.done, total = job->progress.total;
             if (step == Step::Download && total)
-                window.SetProgress(int(done * 100 / total), Fill(T(L"%1 of %2 MB"), { Megabytes(done), Megabytes(total) }));
+                switch (update::StageOf(done, total)) {
+                case update::Stage::Connecting: break; // (the page says so)
+                case update::Stage::Loading:
+                    window.SetProgress(int(done * 100 / total), Fill(T(L"%1 of %2 MB"), { Megabytes(done), Megabytes(total) }));
+                    break;
+                case update::Stage::Checking: window.SetProgress(-1, T(L"Checking the download…")); break;
+                }
             return false;
         }
         if (message != kMsgStepDone || !job || int(wparam) != job->number)
             return false;
         KillTimer(window.Handle(), kTimerProgress);
         Problem p = job->problem;
+        go_on = p && step != Step::Look && update::GoesOnWithRelease(p.error);
         if (p.error == Error::Cancelled)
             return true;
         if (p)
@@ -570,7 +588,7 @@ private:
             Download();
             return false;
         case BTN_AGAIN:
-            Look();
+            go_on ? Download() : Look();
             return false;
         case BTN_PAGE:
             if (!shell_run::OpenAsUser(app_ids::web_releases))

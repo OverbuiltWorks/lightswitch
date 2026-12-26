@@ -135,6 +135,7 @@ struct Progress
     State state = State::Nothing;
     std::string about;       ///< the key of the light it is about
     bool port_taken = false; ///< Govee lights couldn't be looked for
+    bool mdns_unavailable = false; ///< nor any other kind: this Windows can't (see Finder::Available)
 };
 
 class Link;

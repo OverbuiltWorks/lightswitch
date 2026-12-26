@@ -5,23 +5,25 @@
 #include "AppIds.h"
 #include "Lang.hpp"
 #include "DarkWindow.hpp"
+#include "KeyNames.hpp"
 #include "Modal.hpp"
 #include "ResourceIds.h"
 #include "SceneHotkeys.hpp"
 #include "Settings.hpp"
+#include "Spoken.hpp"
 #include "WindowParts.hpp"
+#include "WindowScroll.hpp"
 #include "lighting/Lighting.hpp"
 #include "lighting/Log.hpp"
 #include "lighting/ReadyScenes.hpp"
 
 #include <commctrl.h>
-#include <oleacc.h>
 #include <shellscalingapi.h>
-#include <uiautomation.h>
 
 #include <algorithm>
 #include <iterator>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace hotkeys {
@@ -131,6 +133,8 @@ std::wstring KeyName(WORD key, bool for_log = false)
         s += for_log ? L"Shift + " : T(L"Shift + "); // lang: the key
     if (vk >= VK_F1 && vk <= VK_F24)
         return s + L"F" + std::to_wstring(vk - VK_F1 + 1);
+    if (const wchar_t* special = key_names::Special(vk); special && !for_log)
+        return s + special;
     wchar_t name[64] = {};
     UINT scan = MapVirtualKeyW(vk, MAPVK_VK_TO_VSC);
     LONG param = LONG(scan << 16) | ((mods & HOTKEYF_EXT) ? (1L << 24) : 0L);
@@ -153,6 +157,24 @@ std::wstring BoxText(WORD key)
     if (HIBYTE(key) & HOTKEYF_SHIFT)
         s += T(L"Shift + ");
     return s.empty() ? std::wstring(T(L"None")) : s; // lang: in a hotkey box: no key
+}
+
+/// What a shortcut with Ctrl and Alt types on this keyboard, where it has an AltGr key (which is Ctrl and
+/// Alt to Windows): "€" for Ctrl + Alt + E on a German one. Empty: nothing
+std::wstring TypedWithAltGr(WORD key)
+{
+    const BYTE vk = LOBYTE(key), mods = HIBYTE(key);
+    if (!(mods & HOTKEYF_CONTROL) || !(mods & HOTKEYF_ALT))
+        return {};
+    BYTE state[256] = {};
+    state[VK_CONTROL] = state[VK_LCONTROL] = state[VK_MENU] = state[VK_RMENU] = 0x80;
+    if (mods & HOTKEYF_SHIFT)
+        state[VK_SHIFT] = state[VK_LSHIFT] = 0x80;
+    HKL layout = GetKeyboardLayout(0);
+    wchar_t text[8] = {};
+    // (4: a dead key isn't kept waiting for the letter after it)
+    const int n = ToUnicodeEx(vk, MapVirtualKeyExW(vk, MAPVK_VK_TO_VSC, layout), state, text, int(std::size(text)), 4, layout);
+    return n != 0 && text[0] > L' ' ? std::wstring(text, size_t(std::max(1, n))) : std::wstring();
 }
 
 //---------------------------------------------------------------------------------------------
@@ -188,7 +210,9 @@ int RowId(int row, Part part)
 struct Window
 {
     HWND hwnd = nullptr;
-    HWND focus = nullptr; ///< where the focus goes back to when the window is activated again
+    window_parts::KeptFocus kept;
+    window_scroll::Scroller scroll;
+    spoken::Names names; ///< for the scenes' lists and boxes, which have no label, and every Clear
     HFONT font = nullptr;
     UINT dpi = 96;
     window_parts::Row field; ///< a row: label, box and Clear, their text on one line
@@ -199,15 +223,16 @@ struct Window
      * shortcut already: that one can be seen and cleared */
     unsigned seen = availability::kEverything;
     bool shown[kRows] = {};
-    /// The rows one above the other: the actions' beside the scenes'
+    /// The rows one above the other: the actions' beside the scenes', or all of them
     int Rows() const
     {
-        return int(std::max(std::count(shown, shown + kCount, true), std::count(shown + kCount, shown + kRows, true)));
+        const auto actions = std::count(shown, shown + kCount, true), of_scenes = std::count(shown + kCount, shown + kRows, true);
+        return int(columns.stacked ? actions + of_scenes : std::max(actions, of_scenes));
     }
     /// The scenes to choose from (as they are stored), and each scene row's; no choices: no such rows
     std::vector<std::wstring> scenes;
     std::wstring scene[kScenes];
-    IAccPropServices* spoken = nullptr; ///< names the scenes' lists and boxes, which have no label
+    WORD dropped[kScenes] = {}; ///< the shortcut that went with a row's scene: it comes back with the next one
 
     static bool IsScene(int row) { return row >= kCount; }
     /// What a note calls a row
@@ -228,9 +253,26 @@ struct Window
                 used = i + 1;
         for (int i = 0; i < kScenes; i++) {
             shown[kCount + i] = !scenes.empty() && i <= used;
+            // (the keyboard goes to the last row there is, if it was in one that goes)
             for (int part = 0; part < kParts; part++)
-                ShowWindow(GetDlgItem(hwnd, RowId(kCount + i, Part(part))), shown[kCount + i] ? SW_SHOWNA : SW_HIDE);
+                window_parts::ShowItem(hwnd, RowId(kCount + i, Part(part)), shown[kCount + i], GetDlgItem(hwnd, RowId(kCount + used, kLabel)));
         }
+    }
+    /// Names for screen readers: every row's Clear says what it clears
+    void NameRow(int row)
+    {
+        HWND clear = GetDlgItem(hwnd, RowId(row, kClear));
+        // lang: for a screen reader: a button; %1 is what the shortcut does: "Next scene"
+        names.Name(clear, lang::Fill(T(L"Clear the shortcut for %1"), { Name(row) }));
+        if (!IsScene(row))
+            return;
+        const std::wstring number = std::to_wstring(row - kCount + 1);
+        // lang: for a screen reader; %1 is the row's number
+        names.Name(GetDlgItem(hwnd, RowId(row, kLabel)), lang::Fill(T(L"Scene %1"), { number }));
+        // lang: for a screen reader; %1 is the row's number
+        names.Name(Box(row), lang::Fill(T(L"Shortcut of scene %1"), { number }));
+        if (scene[row - kCount].empty())
+            names.Name(clear, lang::Fill(T(L"Clear the shortcut for %1"), { lang::Fill(T(L"Scene %1"), { number }) }));
     }
     /// Each scene row's list, filled anew, with its scene chosen
     void FillLists()
@@ -278,12 +320,19 @@ struct Window
     {
         const LRESULT chosen = SendMessageW(GetDlgItem(hwnd, RowId(row, kLabel)), CB_GETCURSEL, 0, 0);
         scene[row - kCount] = chosen > 0 && size_t(chosen) <= scenes.size() ? scenes[size_t(chosen) - 1] : std::wstring();
-        if (scene[row - kCount].empty()) {
+        // (the arrow keys go through "No scene" too: the shortcut isn't lost on the way)
+        if (WORD& before = dropped[row - kCount]; scene[row - kCount].empty()) {
+            if (keys[row])
+                before = keys[row];
             keys[row] = 0;
             Put(row, 0);
+        } else if (!keys[row] && before && Problem(row, before).empty()) {
+            keys[row] = std::exchange(before, WORD(0));
+            Put(row, keys[row]);
         }
         Keep(row);
         Note(row, L"");
+        NameRow(row);
         ShowSceneRows();
         Fit();
         Layout();
@@ -305,6 +354,8 @@ struct Window
                 }
             }
         FillLists();
+        for (int i = kCount; i < kRows; i++)
+            NameRow(i);
         ShowSceneRows();
         Fit();
         Layout();
@@ -338,15 +389,36 @@ struct Window
         note_row = text.empty() ? -1 : row;
         SetDlgItemTextW(hwnd, ID_NOTE, text.empty() ? L"" : lang::Fill(T(L"%1: %2"), { Name(row), text }).c_str());
         Fit();
+        if (!text.empty())
+            spoken::Names::Say(GetDlgItem(hwnd, ID_NOTE));
     }
 
-    /// The window's height to what it holds now, its top left corner kept
+    /// The window's size to what it holds now: its top left corner kept, as far as the screen allows. Where
+    /// the screen is too small it scrolls.
     void Fit()
     {
+        RECT now;
+        GetWindowRect(hwnd, &now);
+        FitAt(now.left, now.top);
+        Layout();
+    }
+    void FitAt(int x, int y)
+    {
+        const RECT work = window_parts::WorkArea(hwnd);
+        const SIZE frame = FrameSize();
+        const RECT to = window_parts::FitInto(work, x == CW_USEDEFAULT ? int(work.left + work.right - frame.cx) / 2 : x,
+                                              y == CW_USEDEFAULT ? int(work.top + work.bottom - frame.cy) / 2 : y, frame.cx, frame.cy);
+        SetWindowPos(hwnd, nullptr, to.left, to.top, to.right - to.left, to.bottom - to.top, SWP_NOZORDER | SWP_NOACTIVATE);
+    }
+    /// The window around all of its contents, with room for a scroll bar where it will need one
+    SIZE FrameSize() const
+    {
+        const RECT work = window_parts::WorkArea(hwnd);
         RECT frame = { 0, 0, ClientWidth(), Measure().height };
-        AdjustWindowRectExForDpi(&frame, DWORD(GetWindowLongPtrW(hwnd, GWL_STYLE)), FALSE, 0, dpi);
-        SetWindowPos(hwnd, nullptr, 0, 0, frame.right - frame.left, frame.bottom - frame.top,
-                     SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+        AdjustWindowRectExForDpi(&frame, DWORD(GetWindowLongPtrW(hwnd, GWL_STYLE)) & ~WS_VSCROLL, FALSE, 0, dpi);
+        if (frame.bottom - frame.top > work.bottom - work.top)
+            frame.right += GetSystemMetricsForDpi(SM_CXVSCROLL, dpi);
+        return { frame.right - frame.left, frame.bottom - frame.top };
     }
 
     void Create()
@@ -365,7 +437,7 @@ struct Window
         if (std::count(shown, shown + kCount, true) < kCount - (monitors ? 0 : 1))
             intro += std::wstring(L" ") + T(L"More shortcuts appear here once this PC has an HDR display or a lighting device.");
         if (!scenes.empty())
-            intro += std::wstring(L" ") + T(L"On the right, choose a scene and give it a shortcut of its own.");
+            intro += std::wstring(L" ") + T(L"To give a scene its own shortcut, choose the scene from a list first.");
         Child(L"STATIC", intro.c_str(), 0, ID_INTRO);
         field = window_parts::Measure(hwnd, font);
         // Created in tab order: each row's box, then its Clear button
@@ -376,30 +448,30 @@ struct Window
             Child(HOTKEY_CLASSW, L"", WS_TABSTOP, RowId(i, kBox), WS_EX_CLIENTEDGE);
             Child(WC_BUTTONW, T(L"Clear"), BS_PUSHBUTTON | WS_TABSTOP, RowId(i, kClear));
             Put(i, keys[i]);
+            NameRow(i);
         }
         if (!scenes.empty()) {
-            if (FAILED(CoCreateInstance(CLSID_AccPropServices, nullptr, CLSCTX_INPROC_SERVER, IID_IAccPropServices,
-                                        reinterpret_cast<void**>(&spoken))))
-                spoken = nullptr;
             for (int i = kCount; i < kRows; i++) {
-                HWND list = Child(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, RowId(i, kLabel));
-                HWND box = Child(HOTKEY_CLASSW, L"", WS_TABSTOP, RowId(i, kBox), WS_EX_CLIENTEDGE);
+                Child(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, RowId(i, kLabel));
+                Child(HOTKEY_CLASSW, L"", WS_TABSTOP, RowId(i, kBox), WS_EX_CLIENTEDGE);
                 Child(WC_BUTTONW, T(L"Clear"), BS_PUSHBUTTON | WS_TABSTOP, RowId(i, kClear));
                 Put(i, keys[i]);
-                if (spoken) {
-                    const std::wstring number = std::to_wstring(i - kCount + 1);
-                    // lang: for a screen reader; %1 is the row's number
-                    spoken->SetHwndPropStr(list, DWORD(OBJID_CLIENT), CHILDID_SELF, Name_Property_GUID, lang::Fill(T(L"Scene %1"), { number }).c_str());
-                    // lang: for a screen reader; %1 is the row's number
-                    spoken->SetHwndPropStr(box, DWORD(OBJID_CLIENT), CHILDID_SELF, Name_Property_GUID, lang::Fill(T(L"Shortcut of scene %1"), { number }).c_str());
-                }
+                NameRow(i);
             }
             FillLists();
             ShowSceneRows();
         }
+        for (int i = 0; i < kRows; i++)
+            if (HWND box = Box(i))
+                dark_window::FollowKeyText(box);
         MeasureColumns();
-        Child(L"STATIC", L"", SS_NOPREFIX, ID_NOTE);
+        names.Live(Child(L"STATIC", L"", SS_NOPREFIX, ID_NOTE));
         Child(WC_BUTTONW, T(L"Close"), BS_DEFPUSHBUTTON | WS_TABSTOP, ID_CLOSE);
+        std::vector<int> no_key = { ID_CLOSE };
+        for (int i = 0; i < kRows; i++)
+            no_key.push_back(RowId(i, kClear)); // (sixteen of them)
+        window_parts::GiveKeys(hwnd, no_key);
+        scroll.Attach(hwnd);
         // A stored shortcut another program took first does nothing: the note says so (the
         // program's own are not registered while this window is open)
         for (int i = 0; i < kRows && note_row < 0; i++)
@@ -409,54 +481,35 @@ struct Window
 
     void Destroyed()
     {
-        if (spoken) {
-            for (int i = kCount; i < kRows; i++)
-                for (Part part : { kLabel, kBox })
-                    spoken->ClearHwndProps(GetDlgItem(hwnd, RowId(i, part)), DWORD(OBJID_CLIENT), CHILDID_SELF, &Name_Property_GUID, 1);
-            spoken->Release();
-        }
+        names.Clear();
         DeleteObject(font);
     }
 
     /// The columns, wider where the texts of the language in use need it
-    int label_w = 0, scene_w = 0, box_w = 0, clear_w = 0, close_w = 0;
+    Columns columns;
+    int close_w = 0;
     void MeasureColumns()
     {
-        label_w = Scale(130);
+        int label = Scale(130), scene_w = 0;
         for (const ActionInfo& a : kActions)
-            label_w = std::max(label_w, window_parts::TextWidth(hwnd, font, T(a.label)) + Scale(2));
+            label = std::max(label, window_parts::TextWidth(hwnd, font, T(a.label)) + Scale(2));
         // (a very long scene name is cut in the closed list; open, the list is as wide as it needs)
-        scene_w = 0;
         if (!scenes.empty()) {
-            const int needed = window_parts::ListWidthFor(hwnd, RowId(kCount, kLabel), Scale(130));
-            scene_w = std::min(needed, Scale(210));
+            scene_w = window_parts::ListWidthFor(hwnd, RowId(kCount, kLabel), Scale(130));
             for (int i = kCount; i < kRows; i++)
-                SendMessageW(GetDlgItem(hwnd, RowId(i, kLabel)), CB_SETDROPPEDWIDTH, WPARAM(std::min(needed, Scale(420))), 0);
+                SendMessageW(GetDlgItem(hwnd, RowId(i, kLabel)), CB_SETDROPPEDWIDTH, WPARAM(std::min(scene_w, Scale(420))), 0);
         }
-        clear_w = window_parts::ButtonWidth(hwnd, font, T(L"Clear"), Scale(70), dpi);
-        // (two rows side by side have less room, and on a small screen with a high scale less still)
-        box_w = Scale(scene_w ? 150 : 180);
-        if (scene_w) {
-            RECT frame = { 0, 0, ClientWidth(), 100 };
-            AdjustWindowRectExForDpi(&frame, DWORD(GetWindowLongPtrW(hwnd, GWL_STYLE)), FALSE, 0, dpi);
-            const RECT work = window_parts::WorkArea(hwnd);
-            int over = int((frame.right - frame.left) - (work.right - work.left));
-            if (over > 0) {
-                box_w -= std::min((over + 1) / 2, Scale(45));
-                over -= 2 * (Scale(150) - box_w);
-            }
-            if (over > 0)
-                scene_w = std::max(scene_w - over, std::min(scene_w, Scale(90)));
-        }
+        const int clear = window_parts::ButtonWidth(hwnd, font, T(L"Clear"), Scale(70), dpi);
+        RECT frame = {};
+        AdjustWindowRectExForDpi(&frame, DWORD(GetWindowLongPtrW(hwnd, GWL_STYLE)) & ~WS_VSCROLL, FALSE, 0, dpi);
+        const RECT work = window_parts::WorkArea(hwnd);
+        const int room = int(work.right - work.left) - int(frame.right - frame.left) - GetSystemMetricsForDpi(SM_CXVSCROLL, dpi) - 2 * Scale(12);
+        columns = FitColumns(label, scene_w, clear, room, int(dpi));
         close_w = window_parts::ButtonWidth(hwnd, font, T(L"Close"), Scale(90), dpi);
     }
 
     /// The rows' width: what the window is wide (with its margins)
-    int ContentWidth() const
-    {
-        const int rest = Scale(8) + box_w + Scale(8) + clear_w;
-        return label_w + rest + (scene_w ? Scale(24) + scene_w + rest : 0);
-    }
+    int ContentWidth() const { return columns.Width(); }
     int ClientWidth() const { return ContentWidth() + 2 * Scale(12); }
 
     /// The height `text` takes wrapped to the rows' width
@@ -499,30 +552,31 @@ struct Window
 
     void Layout()
     {
-        RECT rc;
-        GetClientRect(hwnd, &rc);
-        int w = rc.right, m = Scale(12), gap = Scale(8), fh = RowHeight();
         Places at = Measure();
-        MoveWindow(GetDlgItem(hwnd, ID_INTRO), m, m, w - 2 * m, at.intro_h, TRUE);
+        const RECT rc = scroll.Area(hwnd, [&at](int) { return at.height; });
+        int w = rc.right, m = Scale(12), gap = columns.gap, fh = RowHeight();
+        MoveWindow(GetDlgItem(hwnd, ID_INTRO), m, m, ContentWidth(), at.intro_h, TRUE);
         int y = at.rows;
+        const int first_w = columns.stacked ? std::max(columns.label, columns.scene) : 0;
         for (int i = 0; i < kRows; i++) {
-            if (i == kCount)
+            if (i == kCount && !columns.stacked)
                 y = at.rows;
             if (!shown[i])
                 continue;
-            int x = m, first_w = IsScene(i) ? scene_w : label_w;
-            if (IsScene(i))
-                x += label_w + gap + box_w + gap + clear_w + Scale(24);
+            int x = m, own_w = first_w ? first_w : IsScene(i) ? columns.scene : columns.label;
+            if (IsScene(i) && !columns.stacked)
+                x += columns.Half(columns.label) + columns.between;
             // (a drop-down list's height is that of its open list)
-            MoveWindow(GetDlgItem(hwnd, RowId(i, kLabel)), x, y, first_w, IsScene(i) ? fh + Scale(260) : fh, TRUE);
-            x += first_w + gap;
-            MoveWindow(Box(i), x, y + field.drop, box_w, fh - field.drop, TRUE);
-            x += box_w + gap;
-            MoveWindow(GetDlgItem(hwnd, RowId(i, kClear)), x, y, clear_w, fh, TRUE);
+            MoveWindow(GetDlgItem(hwnd, RowId(i, kLabel)), x, y, own_w, IsScene(i) ? fh + Scale(260) : fh, TRUE);
+            x += own_w + gap;
+            MoveWindow(Box(i), x, y + field.drop, columns.box, fh - field.drop, TRUE);
+            x += columns.box + gap;
+            MoveWindow(GetDlgItem(hwnd, RowId(i, kClear)), x, y, columns.clear, fh, TRUE);
             y += fh + Scale(10);
         }
-        MoveWindow(GetDlgItem(hwnd, ID_NOTE), m, at.note, w - 2 * m, at.note_h, TRUE);
+        MoveWindow(GetDlgItem(hwnd, ID_NOTE), m, at.note, ContentWidth(), at.note_h, TRUE);
         MoveWindow(GetDlgItem(hwnd, ID_CLOSE), w - m - close_w, at.close, close_w, fh, TRUE);
+        scroll.Place();
     }
 
     /// Moved to a monitor with another scale: the font and the rows at that scale, the window
@@ -532,11 +586,10 @@ struct Window
         dpi = new_dpi;
         font = window_parts::Refont(hwnd, font, dpi);
         field = window_parts::Measure(hwnd, font);
+        // (moved first: the columns are measured by the room on the monitor the window is on)
+        window_parts::MoveTo(hwnd, suggested);
         MeasureColumns();
-        SetWindowPos(hwnd, nullptr, suggested.left, suggested.top, suggested.right - suggested.left,
-                     suggested.bottom - suggested.top, SWP_NOZORDER | SWP_NOACTIVATE);
         Fit();
-        Layout();
     }
 
     /// Why `key` can't be the shortcut for row `row`, or empty
@@ -553,7 +606,7 @@ struct Window
         if (!RegisterHotKey(hwnd, kTestId, Modifiers(key, !IsScene(row) && kActions[row].repeats), LOBYTE(key))) {
             if (GetLastError() == ERROR_HOTKEY_ALREADY_REGISTERED)
                 return lang::Fill(T(L"Another program already uses %1."), { KeyName(key) }); // lang: %1 is a shortcut, like Ctrl + L
-            return lang::Fill(T(L"Windows refused %1."), { KeyName(key) }); // lang: %1 is a shortcut
+            return lang::Fill(T(L"Windows doesn't allow %1."), { KeyName(key) }); // lang: %1 is a shortcut
         }
         UnregisterHotKey(hwnd, kTestId);
         return {};
@@ -584,6 +637,10 @@ struct Window
         }
         keys[row] = key;
         Keep(row);
+        if (const std::wstring typed = TypedWithAltGr(key); !typed.empty())
+            // lang: %1 is a shortcut, like Ctrl + Alt + E; %2 the character it types: €
+            Note(row, lang::Fill(T(L"Saved. On this keyboard, %1 also types “%2” (as AltGr does). Choose other keys if you need that character."),
+                                 { KeyName(key), typed }));
     }
 
     void Clear(int row)
@@ -623,6 +680,8 @@ Window* instance = nullptr;
 LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 {
     Window* w = instance;
+    if (w && (w->kept.Handle(hwnd, msg, wParam) || w->scroll.Handle(msg, wParam)))
+        return 0;
     switch (msg) {
     case WM_CREATE:
         w->hwnd = hwnd;
@@ -639,15 +698,8 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
         if (w)
             w->Rescale(HIWORD(wParam), *reinterpret_cast<const RECT*>(lParam));
         return 0;
-    case WM_ACTIVATE:
-        // A plain window doesn't keep its focus as a dialog does: it is put back by hand
-        if (w) {
-            if (LOWORD(wParam) == WA_INACTIVE)
-                w->focus = GetFocus();
-            else if (w->focus && IsChild(hwnd, w->focus))
-                SetFocus(w->focus);
-        }
-        return 0;
+    case DM_GETDEFID:
+        return window_parts::DefaultButton(hwnd, {}, ID_CLOSE);
     case WM_COMMAND:
         if (w)
             w->OnCommand(LOWORD(wParam), HIWORD(wParam));
@@ -808,14 +860,11 @@ void Show(HWND window, unsigned seen, const std::vector<std::wstring>* saved)
     // Pressing a shortcut in the window assigns it, so none may be carried out meanwhile
     UnregisterAll(window);
     instance = &win;
-    HWND hwnd = CreateWindowExW(0, class_name, T(L"Lightswitch — Hotkeys"), style, mi.rcWork.left, mi.rcWork.top, win.ClientWidth(),
+    HWND hwnd = CreateWindowExW(0, class_name, T(L"Lightswitch — Hotkeys"), style, mi.rcWork.left, mi.rcWork.top, MulDiv(400, dpi, 96),
                                 MulDiv(400, dpi, 96), nullptr, nullptr, g_module, nullptr);
     if (hwnd) {
-        RECT frame = { 0, 0, win.ClientWidth(), win.Measure().height };
-        AdjustWindowRectExForDpi(&frame, style, FALSE, 0, dpi);
-        int w = frame.right - frame.left, h = frame.bottom - frame.top;
-        SetWindowPos(hwnd, nullptr, (mi.rcWork.left + mi.rcWork.right - w) / 2, (mi.rcWork.top + mi.rcWork.bottom - h) / 2, w, h,
-                     SWP_NOZORDER | SWP_NOACTIVATE);
+        win.FitAt(CW_USEDEFAULT, CW_USEDEFAULT);
+        win.Layout();
         ShowWindow(hwnd, SW_SHOWNORMAL);
         SetForegroundWindow(hwnd);
         // (one row, the microphone's, is always there)

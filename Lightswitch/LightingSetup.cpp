@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Lightswitch contributors
 
 #include "KeyColorsWindow.hpp"
-#include "Lang.hpp"
 #include "DarkWindow.hpp"
 #include "InfoWindow.hpp"
 #include "Modal.hpp"
@@ -15,7 +14,9 @@
 #include "ResourceIds.h"
 #include "ScreenBackground.hpp"
 #include "SmartLightsWindow.hpp"
+#include "Spoken.hpp"
 #include "WindowParts.hpp"
+#include "WindowScroll.hpp"
 
 #include <commctrl.h>
 #include <commdlg.h>
@@ -103,7 +104,11 @@ struct Window
     HBRUSH swatch = nullptr;
     UINT dpi = 96;
     window_parts::Row field; ///< a row with a drop-down list
+    window_parts::KeptFocus kept;
+    window_scroll::Scroller scroll;
+    spoken::Names names;
     bool filling = false;
+    uint32_t last_color = 0x55A3FF; ///< the "One color for all" chosen last, or the one it starts with
     /// Every part in the list's order; the ticked ones are shown
     std::vector<std::pair<screen::StatsTile, bool>> parts;
 
@@ -154,18 +159,18 @@ struct Window
     void UpdateButtons()
     {
         int sel = ListView_GetNextItem(list, -1, LVNI_SELECTED);
-        EnableWindow(GetDlgItem(hwnd, ID_UP), sel > 0);
-        EnableWindow(GetDlgItem(hwnd, ID_DOWN), sel >= 0 && sel + 1 < int(parts.size()));
+        window_parts::Enable(hwnd, ID_UP, sel > 0, list);
+        window_parts::Enable(hwnd, ID_DOWN, sel >= 0 && sel + 1 < int(parts.size()), list);
     }
 
     void UpdateColour(const screen::StatsOptions& opts)
     {
-        EnableWindow(GetDlgItem(hwnd, ID_COLOUR_PICK), opts.accent.has_value());
+        window_parts::Enable(hwnd, ID_COLOUR_PICK, opts.accent.has_value(), GetDlgItem(hwnd, ID_COLOUR_MODE));
         if (swatch)
             DeleteObject(swatch);
         swatch = nullptr;
         if (opts.accent) {
-            uint32_t c = *opts.accent;
+            uint32_t c = last_color = *opts.accent;
             swatch = CreateSolidBrush(RGB((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF));
         }
         HWND sw = GetDlgItem(hwnd, ID_SWATCH);
@@ -199,7 +204,7 @@ struct Window
         SystemParametersInfoForDpi(SPI_GETNONCLIENTMETRICS, sizeof(ncm), &ncm, 0, dpi);
         font = lang::UiFont(ncm.lfMessageFont);
         Child(L"STATIC",
-              T(L"Tick the items to show on the Universal Screen’s stats page and set their order (left to right, or "
+              T(L"Check the items to show on the Universal Screen’s stats page and set their order (left to right, or "
                 L"top to bottom on a vertical screen). Changes apply immediately."),
               0, ID_INTRO);
         field = window_parts::Measure(hwnd, font);
@@ -229,45 +234,58 @@ struct Window
         Child(L"STATIC", L"", 0, ID_SWATCH, WS_EX_CLIENTEDGE);
         Child(WC_BUTTONW, T(L"Default"), BS_PUSHBUTTON | WS_TABSTOP, ID_DEFAULT); // lang: a button: puts the settings back as they were at first
         Child(WC_BUTTONW, T(L"Close"), BS_DEFPUSHBUTTON | WS_TABSTOP, ID_DONE);
+        names.Name(list, T(L"Items on the stats page")); // lang: for a screen reader: the name of a list
+        window_parts::GiveKeys(hwnd, { ID_DONE });
+        scroll.Attach(hwnd);
         Load();
     }
 
-    /// Puts everything in its place; returns the client height the content needs (its bottom
-    /// margin as wide as the side margins)
-    int Layout()
+    void Layout()
     {
-        RECT rc;
-        GetClientRect(hwnd, &rc);
-        int w = rc.right, m = Scale(12), gap = Scale(8);
+        const RECT rc = scroll.Area(hwnd, [this](int width) { return Place(width, false); });
+        Place(rc.right, true);
+        scroll.Place();
+    }
+
+    /// Puts everything in its place (`move`) in a client area `w` wide; returns the height the content
+    /// needs (its bottom margin as wide as the side margins)
+    int Place(int w, bool move)
+    {
+        auto put = [move](HWND child, int x, int y, int width, int height) {
+            if (move)
+                MoveWindow(child, x, y, width, height, TRUE);
+        };
+        int m = Scale(12), gap = Scale(8);
         // A label and its drop-down list, and every button, are one height: their text on one line
         int fh = field.height ? field.height : Scale(26);
         auto wide = [&](int id, int least) { return window_parts::WidthFor(hwnd, id, least); };
         int intro_h = window_parts::HeightFor(hwnd, ID_INTRO, w - 2 * m, Scale(50));
-        MoveWindow(GetDlgItem(hwnd, ID_INTRO), m, m, w - 2 * m, intro_h, TRUE);
+        put(GetDlgItem(hwnd, ID_INTRO), m, m, w - 2 * m, intro_h);
         int y = m + intro_h + Scale(6);
         int move_w = wide(ID_DOWN, wide(ID_UP, Scale(100)));
         int list_w = w - 2 * m - move_w - gap, list_h = Scale(116);
-        MoveWindow(list, m, y, list_w, list_h, TRUE);
-        ListView_SetColumnWidth(list, 0, list_w - Scale(8));
-        MoveWindow(GetDlgItem(hwnd, ID_UP), w - m - move_w, y, move_w, fh, TRUE);
-        MoveWindow(GetDlgItem(hwnd, ID_DOWN), w - m - move_w, y + fh + gap, move_w, fh, TRUE);
+        put(list, m, y, list_w, list_h);
+        if (move)
+            ListView_SetColumnWidth(list, 0, list_w - Scale(8));
+        put(GetDlgItem(hwnd, ID_UP), w - m - move_w, y, move_w, fh);
+        put(GetDlgItem(hwnd, ID_DOWN), w - m - move_w, y + fh + gap, move_w, fh);
         y += list_h + gap * 2;
         int label_w = wide(ID_LABEL_TEMP, wide(ID_LABEL_CLOCK, wide(ID_LABEL_COLOUR, Scale(96)))), field_x = m + label_w + gap, field_w = w - field_x - m;
-        MoveWindow(GetDlgItem(hwnd, ID_LABEL_TEMP), m, y, label_w, fh, TRUE);
-        MoveWindow(GetDlgItem(hwnd, ID_TEMP), field_x, y, field_w, Scale(200), TRUE);
+        put(GetDlgItem(hwnd, ID_LABEL_TEMP), m, y, label_w, fh);
+        put(GetDlgItem(hwnd, ID_TEMP), field_x, y, field_w, Scale(200));
         y += fh + gap;
-        MoveWindow(GetDlgItem(hwnd, ID_LABEL_CLOCK), m, y, label_w, fh, TRUE);
-        MoveWindow(GetDlgItem(hwnd, ID_CLOCK), field_x, y, field_w, Scale(200), TRUE);
+        put(GetDlgItem(hwnd, ID_LABEL_CLOCK), m, y, label_w, fh);
+        put(GetDlgItem(hwnd, ID_CLOCK), field_x, y, field_w, Scale(200));
         y += fh + gap;
-        MoveWindow(GetDlgItem(hwnd, ID_LABEL_COLOUR), m, y, label_w, fh, TRUE);
+        put(GetDlgItem(hwnd, ID_LABEL_COLOUR), m, y, label_w, fh);
         int pick_w = wide(ID_COLOUR_PICK, Scale(80)), combo_w = field_w - pick_w - Scale(30) - 2 * gap;
-        MoveWindow(GetDlgItem(hwnd, ID_COLOUR_MODE), field_x, y, combo_w, Scale(200), TRUE);
-        MoveWindow(GetDlgItem(hwnd, ID_SWATCH), field_x + combo_w + gap, y + Scale(2), Scale(30), fh - Scale(4), TRUE);
-        MoveWindow(GetDlgItem(hwnd, ID_COLOUR_PICK), w - m - pick_w, y, pick_w, fh, TRUE);
+        put(GetDlgItem(hwnd, ID_COLOUR_MODE), field_x, y, combo_w, Scale(200));
+        put(GetDlgItem(hwnd, ID_SWATCH), field_x + combo_w + gap, y + Scale(2), Scale(30), fh - Scale(4));
+        put(GetDlgItem(hwnd, ID_COLOUR_PICK), w - m - pick_w, y, pick_w, fh);
         y += fh + gap * 2;
         int done_w = wide(ID_DEFAULT, wide(ID_DONE, Scale(90)));
-        MoveWindow(GetDlgItem(hwnd, ID_DONE), w - m - done_w, y, done_w, fh, TRUE);
-        MoveWindow(GetDlgItem(hwnd, ID_DEFAULT), w - m - 2 * done_w - gap, y, done_w, fh, TRUE);
+        put(GetDlgItem(hwnd, ID_DONE), w - m - done_w, y, done_w, fh);
+        put(GetDlgItem(hwnd, ID_DEFAULT), w - m - 2 * done_w - gap, y, done_w, fh);
         return y + fh + m;
     }
 
@@ -289,11 +307,16 @@ struct Window
             window_parts::Grow(hwnd, narrow, 0);
             GetClientRect(hwnd, &rc);
         }
-        RECT want = { 0, 0, rc.right, Layout() };
-        AdjustWindowRectExForDpi(&want, DWORD(GetWindowLongPtrW(hwnd, GWL_STYLE)), FALSE,
+        if (scroll.Scrolls()) // (the bar's width comes back, or is taken again)
+            rc.right += GetSystemMetricsForDpi(SM_CXVSCROLL, dpi);
+        RECT want = { 0, 0, rc.right, Place(rc.right, false) };
+        AdjustWindowRectExForDpi(&want, DWORD(GetWindowLongPtrW(hwnd, GWL_STYLE)) & ~WS_VSCROLL, FALSE,
                                  DWORD(GetWindowLongPtrW(hwnd, GWL_EXSTYLE)), dpi);
-        SetWindowPos(hwnd, nullptr, 0, 0, want.right - want.left, want.bottom - want.top,
-                     SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+        RECT now;
+        GetWindowRect(hwnd, &now);
+        const RECT at = window_parts::FitInto(window_parts::WorkArea(hwnd), now.left, now.top, want.right - want.left, want.bottom - want.top);
+        SetWindowPos(hwnd, nullptr, at.left, at.top, at.right - at.left, at.bottom - at.top, SWP_NOZORDER | SWP_NOACTIVATE);
+        Layout();
     }
 
     /// Moved to a monitor with another scale: the font and the rows at that scale, the window
@@ -303,8 +326,7 @@ struct Window
         dpi = new_dpi;
         font = window_parts::Refont(hwnd, font, dpi);
         field = window_parts::Measure(hwnd, font);
-        SetWindowPos(hwnd, nullptr, suggested.left, suggested.top, suggested.right - suggested.left,
-                     suggested.bottom - suggested.top, SWP_NOZORDER | SWP_NOACTIVATE);
+        window_parts::MoveTo(hwnd, suggested);
         FitHeight();
     }
 
@@ -316,7 +338,6 @@ struct Window
             return;
         std::swap(parts[sel], parts[to]);
         FillList(to);
-        SetFocus(list);
         StoreTiles();
     }
 
@@ -372,12 +393,10 @@ struct Window
             if (code == CBN_SELCHANGE) {
                 auto opts = Current();
                 bool one = ComboBox_GetCurSel(GetDlgItem(hwnd, ID_COLOUR_MODE)) == 1;
-                if (one && !opts.accent) {
-                    PickColour();
-                    if (!Current().accent) // cancelled: stay with each part's own color
-                        ComboBox_SetCurSel(GetDlgItem(hwnd, ID_COLOUR_MODE), 0);
-                    break;
-                }
+                // (no window opens from the list: with the arrow keys one only passes through it. Choose… is
+                // beside it)
+                if (one && !opts.accent)
+                    opts.accent = last_color;
                 if (!one)
                     opts.accent.reset();
                 Store(opts);
@@ -428,6 +447,8 @@ Window* instance = nullptr;
 LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 {
     Window* w = instance;
+    if (w && (w->kept.Handle(hwnd, msg, wParam) || w->scroll.Handle(msg, wParam)))
+        return 0;
     switch (msg) {
     case WM_CREATE:
         w->hwnd = hwnd;
@@ -444,7 +465,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
             w->Rescale(HIWORD(wParam), *reinterpret_cast<const RECT*>(lParam));
         return 0;
     case DM_GETDEFID: // (Enter, see TakesDialogKeys)
-        return MAKELRESULT(ID_DONE, DC_HASDEFID);
+        return window_parts::DefaultButton(hwnd, {}, ID_DONE);
     case WM_COMMAND:
         if (w)
             w->OnCommand(LOWORD(wParam), HIWORD(wParam));
@@ -569,6 +590,9 @@ struct Window
     HFONT font = nullptr;
     UINT dpi = 96;
     window_parts::Row field; ///< a row with a field
+    window_parts::KeptFocus kept;
+    window_scroll::Scroller scroll;
+    spoken::Names names;
     bool filling = false;
     std::string key;        ///< the whole zone
     std::wstring name;
@@ -632,11 +656,11 @@ struct Window
         bool valid = sel >= 0 && sel < int(parts.size());
         filling = true;
         for (int id : { ID_NAME, ID_PART_LEDS, ID_GROUP, ID_REMOVE })
-            EnableWindow(GetDlgItem(hwnd, id), valid);
+            window_parts::Enable(hwnd, id, valid, GetDlgItem(hwnd, ID_ADD));
         SetWindowTextW(GetDlgItem(hwnd, ID_NAME), valid ? parts[sel].name.c_str() : L"");
         SetWindowTextW(GetDlgItem(hwnd, ID_PART_LEDS), valid ? std::to_wstring(parts[sel].leds).c_str() : L"");
         ComboBox_SetCurSel(GetDlgItem(hwnd, ID_GROUP), valid ? int(parts[sel].group) : -1);
-        EnableWindow(GetDlgItem(hwnd, ID_ADD), parts.size() < lighting::max_split_parts);
+        window_parts::Enable(hwnd, ID_ADD, parts.size() < lighting::max_split_parts, list);
         filling = false;
     }
 
@@ -654,9 +678,16 @@ struct Window
                               { std::to_wstring(n), total, std::to_wstring(leds - n) });
         else
             // lang: %1 and %2: numbers of LEDs
-            text = lang::Fill(T(L"The parts add up to %1 LEDs, but the zone has %2. LEDs past the end are cut off."),
+            text = lang::Fill(T(L"The parts add up to %1 LEDs, but the zone has %2. The extra ones are left out."),
                               { std::to_wstring(n), total });
-        SetWindowTextW(GetDlgItem(hwnd, ID_SUM), text.c_str());
+        SaySum(text);
+    }
+    void SaySum(const std::wstring& text)
+    {
+        if (window_parts::TextOf(GetDlgItem(hwnd, ID_SUM)) != text) {
+            SetWindowTextW(GetDlgItem(hwnd, ID_SUM), text.c_str());
+            spoken::Names::Say(GetDlgItem(hwnd, ID_SUM));
+        }
         // (a text of more lines than the last one, in a longer language)
         if (sum_h && SumHeight() != sum_h)
             Layout();
@@ -676,7 +707,7 @@ struct Window
                                 L"switch and color under the group you choose. Identify lights each part in a different color so you "
                                 L"can check the order.",
                                 leds, name);
-        Child(L"STATIC", intro.c_str(), 0, ID_INTRO);
+        Child(L"STATIC", intro.c_str(), SS_NOPREFIX, ID_INTRO);
         field = window_parts::Measure(hwnd, font);
         Child(L"STATIC", T(L"Parts of"), SS_CENTERIMAGE, ID_EVEN_LABEL); // lang: before a number field: "Parts of [12] LEDs each"
         // (a fan has 12 LEDs, most often; a zone of 12 or fewer starts as two halves)
@@ -708,11 +739,16 @@ struct Window
             ComboBox_AddString(combo, T(lighting::GroupName(lighting::Group(g))));
         Child(WC_BUTTONW, T(L"Add part"), BS_PUSHBUTTON | WS_TABSTOP, ID_ADD);
         Child(WC_BUTTONW, T(L"Remove"), BS_PUSHBUTTON | WS_TABSTOP, ID_REMOVE);
-        Child(L"STATIC", L"", 0, ID_SUM);
+        Child(L"STATIC", L"", SS_NOPREFIX, ID_SUM);
         Child(WC_BUTTONW, T(L"Don't split"), BS_PUSHBUTTON | WS_TABSTOP, ID_WHOLE);
         Child(WC_BUTTONW, T(L"Identify"), BS_PUSHBUTTON | WS_TABSTOP, ID_IDENTIFY); // lang: a button: lights it up, so you see which one it is
         Child(WC_BUTTONW, T(L"Apply"), BS_DEFPUSHBUTTON | WS_TABSTOP, ID_APPLY);
         Child(WC_BUTTONW, T(L"Close"), BS_PUSHBUTTON | WS_TABSTOP, ID_DONE);
+        names.Name(list, T(L"Parts")); // lang: for a screen reader: the name of a list; the parts of a row of LEDs
+        names.Name(even, T(L"LEDs in each part")); // lang: for a screen reader: the name of a number field
+        names.Live(GetDlgItem(hwnd, ID_SUM));
+        window_parts::GiveKeys(hwnd, { ID_DONE });
+        scroll.Attach(hwnd);
         parts = applied = engine->GetZoneSplit(key);
         FillList(parts.empty() ? -1 : 0);
     }
@@ -748,9 +784,14 @@ struct Window
             if (rc.right != before)
                 return; // (done at the new size, from its WM_SIZE)
         }
-        int w = rc.right, h = rc.bottom, m = Scale(12), gap = Scale(8);
         // Labels, fields and every button one height, their text on one line
-        int fh = field.height ? field.height : Scale(26), drop = field.drop;
+        int m = Scale(12), gap = Scale(8), fh = field.height ? field.height : Scale(26), drop = field.drop;
+        // (what is over the list, a few rows of it, and what is under it)
+        rc = scroll.Area(hwnd, [&](int width) {
+            return m + window_parts::HeightFor(hwnd, ID_INTRO, width - 2 * m, 0) + 6 * gap + 4 * fh + Scale(80)
+                + window_parts::HeightFor(hwnd, ID_SUM, width - 2 * m, Scale(34)) + m + gap;
+        });
+        int w = rc.right, h = rc.bottom;
         auto wide = [&](int id, int least) { return window_parts::WidthFor(hwnd, id, least); };
         int intro_h = window_parts::HeightFor(hwnd, ID_INTRO, w - 2 * m, 0);
         sum_h = SumHeight();
@@ -806,6 +847,7 @@ struct Window
         MoveWindow(GetDlgItem(hwnd, ID_DONE), w - m - bw, y, bw, fh, TRUE);
         MoveWindow(GetDlgItem(hwnd, ID_APPLY), w - m - 2 * bw - gap, y, bw, fh, TRUE);
         MoveWindow(GetDlgItem(hwnd, ID_IDENTIFY), w - m - 3 * bw - 2 * gap, y, bw, fh, TRUE);
+        scroll.Place();
     }
 
     /// Moved to a monitor with another scale: the font, the rows and the list's columns (as wide
@@ -818,8 +860,7 @@ struct Window
         field = window_parts::Measure(hwnd, font);
         for (int i = 0; i < 3; i++)
             ListView_SetColumnWidth(list, i, MulDiv(ListView_GetColumnWidth(list, i), int(dpi), int(old_dpi)));
-        SetWindowPos(hwnd, nullptr, suggested.left, suggested.top, suggested.right - suggested.left,
-                     suggested.bottom - suggested.top, SWP_NOZORDER | SWP_NOACTIVATE);
+        window_parts::MoveTo(hwnd, suggested);
         Layout();
     }
 
@@ -836,7 +877,9 @@ struct Window
         UINT each = GetDlgItemInt(hwnd, ID_EVEN, &ok, FALSE);
         if (!ok || each == 0 || each > leds) {
             MessageBeep(MB_ICONWARNING);
+            SaySum(lang::Fill(T(L"Enter a number from 1 to %1 for the LEDs in each part."), { std::to_wstring(leds) }));
             SetFocus(GetDlgItem(hwnd, ID_EVEN));
+            SendMessageW(GetDlgItem(hwnd, ID_EVEN), EM_SETSEL, 0, -1);
             return;
         }
         size_t count = std::min<size_t>(leds / each, lighting::max_split_parts);
@@ -936,6 +979,8 @@ Window* instance = nullptr;
 LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 {
     Window* w = instance;
+    if (w && (w->kept.Handle(hwnd, msg, wParam) || w->scroll.Handle(msg, wParam)))
+        return 0;
     switch (msg) {
     case WM_CREATE:
         w->hwnd = hwnd;
@@ -952,7 +997,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
             w->Rescale(HIWORD(wParam), *reinterpret_cast<const RECT*>(lParam));
         return 0;
     case DM_GETDEFID: // (Enter, see TakesDialogKeys)
-        return MAKELRESULT(ID_APPLY, DC_HASDEFID);
+        return window_parts::DefaultButton(hwnd, { { ID_EVEN, ID_EVEN_APPLY } }, ID_APPLY);
     case WM_CLOSE:
         if (w)
             w->OnCommand(ID_DONE, 0);
@@ -1066,41 +1111,31 @@ struct Window
     /// This PC has a Universal Screen (its owner didn't say that it is gone): one that dropped off
     /// USB is still named, with the button that brings it back
     bool screen_seen = false;
-    bool razer_offered = false; ///< the Razer option was there: it doesn't go under the pointer that has just ticked it
-    bool OptionRow() const { return show_razer || show_close || smart_low; }
-    /// "Smart lights…" is at the end of the zone row, over Close; on a display too narrow for that row
-    /// (a small one at a high scale, or a language with long words) it is a row lower, at the same end
-    bool smart_low = false;
+    bool razer_offered = false; ///< the Razer option was there: it doesn't go under the pointer that has just checked it
     int status_h = 0;     ///< the status lines' height as last laid out
     int intro_h = 0;      ///< the same for the words above the list
     window_parts::Row field; ///< the zone row: it has a field
+    window_parts::KeptFocus kept;
+    window_scroll::Scroller scroll;
+    spoken::Names names;
+    std::vector<int> columns; ///< the list's, as they were last made to fit; the user's own stay
+    bool columns_by_hand = false;
 
     int Scale(int v) const { return MulDiv(v, dpi, 96); }
     int Selected() const { return ListView_GetNextItem(list, -1, LVNI_SELECTED); }
 
     /* The rows of buttons, left to right (at 96 DPI). Buttons that belong together are `gap`
-     * apart, groups twice that. The repair buttons and Close share the bottom row, so the window
-     * is never narrower than that row (see MinClientWidth). */
+     * apart, groups twice that. The window is as wide as its widest row, where the screen has the
+     * room; on a small or highly scaled one the rows wrap, and the window scrolls. */
     static constexpr int kGap = 8, kGroupGap = 16, kMargin = 12, kCloseW = 110, kCloseProgramsW = 120;
     static constexpr int kRepair[] = { ID_REFRESH, ID_START_OPENRGB, ID_OPEN_LOG, ID_SELFTEST, ID_RECONNECT_SCREEN };
     static constexpr int kRepairW[] = { 90, 130, 110, 130, 160 };
 
-    /// The client width the bottom row needs at `dpi`: the repair buttons, a group's gap, Close
-    /// (each scaled as LayoutChildren scales it)
-    static int MinClientWidth(UINT dpi)
-    {
-        auto scale = [dpi](int v) { return MulDiv(v, int(dpi), 96); };
-        int w = 2 * scale(kMargin) + scale(kGroupGap) + scale(kCloseW);
-        for (size_t i = 0; i < std::size(kRepairW); i++)
-            w += scale(kRepairW[i]) + (i ? scale(kGap) : 0);
-        return w;
-    }
-
     /// The first button of the zone row has room for either of its two texts
     int SwitchWidth() const
     {
-        return std::max(window_parts::ButtonWidth(hwnd, font, T(L"Switch on"), Scale(100), dpi),
-                        window_parts::ButtonWidth(hwnd, font, T(L"Switch off"), Scale(100), dpi));
+        return std::max(window_parts::ButtonWidth(hwnd, font, T(L"Turn on"), Scale(100), dpi),
+                        window_parts::ButtonWidth(hwnd, font, T(L"Turn off"), Scale(100), dpi));
     }
 
     /// The same for the other buttons: room for each text one has in turn
@@ -1120,50 +1155,114 @@ struct Window
         return w;
     }
 
-    /// As MinClientWidth, or more where a row's texts, in the language in use, need it
+    int RepairWidth(size_t i) const { return Widest(kRepair[i], Scale(kRepairW[i])); }
+    bool Shown(int repair) const { return repair == ID_START_OPENRGB ? show_openrgb : repair != ID_RECONNECT_SCREEN || show_reconnect; }
+
+    using Items = std::vector<window_parts::Item>;
+    /// The zone row's: the buttons, "LEDs:" with its field and Set as one, and "Smart lights…"
+    Items ZoneItems() const
+    {
+        auto wide = [&](int id, int least) { return Widest(id, Scale(least)); };
+        const int gap = Scale(kGap), group = Scale(kGroupGap);
+        return { { SwitchWidth(), 0 },
+                 { wide(ID_IDENTIFY, 80), gap },
+                 { wide(ID_OWN_COLOUR, 150), gap },
+                 { leds_label_w + Scale(64) + wide(ID_APPLY_LEDS, 50) + 2 * (gap + 1), group },
+                 { wide(ID_SPLIT, 80), group },
+                 { wide(ID_KEY_COLORS, 100), gap },
+                 { wide(ID_SMART_LIGHTS, kCloseW), group } };
+    }
+    /// The bottom row's: the buttons that are there, and Close
+    Items BottomItems() const
+    {
+        Items items;
+        for (size_t i = 0; i < std::size(kRepair); i++)
+            if (Shown(kRepair[i]))
+                items.push_back({ RepairWidth(i), items.empty() ? 0 : Scale(kGap) });
+        items.push_back({ window_parts::WidthFor(hwnd, ID_CLOSE, Scale(kCloseW)), Scale(kGroupGap) });
+        return items;
+    }
+    /// The client width that has every row in one line, in the language in use: of what is there
     int LeastClientWidth() const
     {
-        auto wide = [&](int id, int least) { return Widest(id, Scale(least)); };
-        int option = 2 * Scale(kMargin) + (show_razer ? razer_box_w : 0) + (show_razer && show_close ? Scale(kGroupGap) : 0)
-            + (show_close ? wide(ID_CLOSE_PROGRAMS, kCloseProgramsW) : 0)
-            + (smart_low ? Scale(kGroupGap) + wide(ID_SMART_LIGHTS, kCloseW) : 0);
-        int w = 2 * Scale(kMargin) + Scale(kGroupGap) + window_parts::WidthFor(hwnd, ID_CLOSE, Scale(kCloseW));
-        for (size_t i = 0; i < std::size(kRepairW); i++)
-            w += RepairWidth(i) + (i ? Scale(kGap) : 0);
-        return std::max({ w, ZoneRowWidth(!smart_low), option });
+        const int option = (show_razer ? razer_box_w : 0) + (show_razer && show_close ? Scale(kGroupGap) : 0)
+            + (show_close ? Widest(ID_CLOSE_PROGRAMS, Scale(kCloseProgramsW)) : 0);
+        return 2 * Scale(kMargin) + std::max({ window_parts::RowWidth(ZoneItems()), window_parts::RowWidth(BottomItems()), option });
     }
-    /// The client width the zone row needs, with "Smart lights…" at its end or without it
-    int ZoneRowWidth(bool smart) const
-    {
-        auto wide = [&](int id, int least) { return Widest(id, Scale(least)); };
-        // (as LayoutChildren places them)
-        return 2 * Scale(kMargin) + SwitchWidth() + wide(ID_IDENTIFY, 80) + wide(ID_OWN_COLOUR, 150) + leds_label_w + Scale(64)
-            + wide(ID_APPLY_LEDS, 50) + wide(ID_SPLIT, 80) + wide(ID_KEY_COLORS, 100)
-            + 5 * Scale(kGap) + 2 + 2 * Scale(kGroupGap) + (smart ? Scale(kGroupGap) + wide(ID_SMART_LIGHTS, kCloseW) : 0);
-    }
-    bool SmartLow() const
-    {
-        RECT work = window_parts::WorkArea(hwnd), frame {};
-        AdjustWindowRectExForDpi(&frame, DWORD(GetWindowLongPtrW(hwnd, GWL_STYLE)), FALSE, DWORD(GetWindowLongPtrW(hwnd, GWL_EXSTYLE)), dpi);
-        return ZoneRowWidth(true) > int(work.right - work.left) - int(frame.right - frame.left);
-    }
-    int RepairWidth(size_t i) const { return Widest(kRepair[i], Scale(kRepairW[i])); }
     int IntroHeight(int width) const { return window_parts::HeightFor(hwnd, ID_INTRO, width - 2 * Scale(kMargin), 0); }
 
     /// The height of every row under the list and of every button: the zone row's, which has a field
     int RowHeight() const { return field.height ? field.height : Scale(26); }
 
-    /// The client height that holds the list's few rows, every status line and the rows under them
-    /// (see LayoutChildren), with the status lines as tall as at `width`
-    int NeededClientHeight(int width) const
+    /// Where everything under the list goes in a client area `width` wide, counted from the first row's top
+    struct Under
     {
-        int m = Scale(kMargin), rows = OptionRow() ? 3 : 2;
-        return m + IntroHeight(width) + Scale(kGap) + Scale(100) + RowHeight() * rows + Scale(kGap) * (rows + 1) + m + StatusHeight(width - 2 * m);
+        std::vector<std::pair<HWND, RECT>> at;
+        int height = 0;
+    };
+    Under PlaceUnder(int width) const
+    {
+        Under u;
+        const int m = Scale(kMargin), gap = Scale(kGap), fh = RowHeight(), room = std::max(1, width - 2 * m);
+        auto put = [&](int id, int x, int y, int w, int h) { u.at.push_back({ GetDlgItem(hwnd, id), { m + x, y, m + x + w, y + h } }); };
+        int y = 0;
+        // The selected zone's buttons, its LED count, and Split; "Smart lights…", which is not about the
+        // selected row, at the right end
+        const Items zone = ZoneItems();
+        std::vector<window_parts::Spot> spots = window_parts::Wrap(zone, room);
+        constexpr int zone_ids[] = { ID_SWITCH, ID_IDENTIFY, ID_OWN_COLOUR, ID_LABEL_LEDS, ID_SPLIT, ID_KEY_COLORS, ID_SMART_LIGHTS };
+        for (size_t i = 0; i < zone.size(); i++) {
+            int x = spots[i].x;
+            const int top = y + spots[i].row * (fh + gap);
+            if (zone_ids[i] == ID_LABEL_LEDS) {
+                // (a button is drawn a pixel inside its rectangle, an edit to its edge: one pixel more
+                // beside the edit keeps what shows of the gaps equal)
+                put(ID_LABEL_LEDS, x, top, leds_label_w, fh);
+                x += leds_label_w + gap + 1;
+                put(ID_LEDS, x, top + field.drop, Scale(64), fh - field.drop);
+                x += Scale(64) + gap + 1;
+                put(ID_APPLY_LEDS, x, top, Widest(ID_APPLY_LEDS, Scale(50)), fh);
+            } else {
+                put(zone_ids[i], zone_ids[i] == ID_SMART_LIGHTS ? room - zone[i].width : x, top, zone[i].width, fh);
+            }
+        }
+        y += (spots.back().row + 1) * (fh + gap);
+        const int said = StatusHeight(room);
+        put(ID_STATUS, 0, y, room, said);
+        y += said + gap;
+        // The Razer option and "Close them" on a line of their own; under it what repairs things, and Close
+        if (show_razer || show_close) {
+            const int razer_w = std::min(razer_box_w, room), close_w = Widest(ID_CLOSE_PROGRAMS, Scale(kCloseProgramsW));
+            // (its text in two lines where one is too long)
+            const int razer_h = razer_w < razer_box_w ? std::max(fh, window_parts::HeightFor(hwnd, ID_RAZER_OPENRGB, razer_w - Scale(20), 0) + Scale(4)) : fh;
+            if (show_razer)
+                put(ID_RAZER_OPENRGB, 0, y, razer_w, razer_h);
+            const bool beside = show_razer && razer_w + Scale(kGroupGap) + close_w <= room;
+            if (show_razer && show_close && !beside)
+                y += razer_h + gap;
+            if (show_close)
+                put(ID_CLOSE_PROGRAMS, beside ? razer_w + Scale(kGroupGap) : 0, y, close_w, fh);
+            y += (show_razer && (beside || !show_close) ? razer_h : fh) + gap;
+        }
+        const Items bottom = BottomItems();
+        spots = window_parts::Wrap(bottom, room);
+        size_t n = 0;
+        for (int id : kRepair)
+            if (Shown(id)) {
+                put(id, spots[n].x, y + spots[n].row * (fh + gap), bottom[n].width, fh);
+                n++;
+            }
+        y += spots[n].row * (fh + gap);
+        put(ID_CLOSE, room - bottom[n].width, y, bottom[n].width, fh);
+        u.height = y + fh;
+        return u;
     }
 
-    /// The smallest client height: the status lines wrap most at the smallest width, so the window
-    /// never cuts off the rows under them when it is made narrower
-    int MinClientHeight() const { return NeededClientHeight(LeastClientWidth()); }
+    /// The client height that holds the list's few rows, every status line and the rows under them
+    int NeededClientHeight(int width) const
+    {
+        return 2 * Scale(kMargin) + IntroHeight(width) + 2 * Scale(kGap) + Scale(100) + PlaceUnder(width).height;
+    }
 
     /// The height the status lines take at `width`, every line whole (a vendor program that holds
     /// devices adds a line each, and a long one wraps)
@@ -1272,6 +1371,7 @@ struct Window
                 index++;
             }
         }
+        FitColumns();
         SendMessageW(list, WM_SETREDRAW, TRUE, 0);
         // (with groups shown the list scrolls by pixels)
         if (!same && scrolled > 0)
@@ -1296,13 +1396,42 @@ struct Window
             ListView_SetItemText(list, row, column, text.data());
     }
 
-    static std::wstring TextOf(HWND h)
+    std::wstring CellText(int row, int column) const
     {
-        int len = GetWindowTextLengthW(h);
-        std::wstring text(size_t(len) + 1, L'\0');
-        GetWindowTextW(h, text.data(), len + 1);
-        text.resize(size_t(len));
+        wchar_t text[600] = {};
+        ListView_GetItemText(list, row, column, text, int(std::size(text)));
         return text;
+    }
+
+    /// The columns as wide as what is in them, and Notes with all the rest; one that the user has made
+    /// wider or narrower stays, and with it the others
+    void FitColumns()
+    {
+        for (size_t i = 0; i < columns.size(); i++)
+            columns_by_hand |= ListView_GetColumnWidth(list, int(i)) != columns[i];
+        if (columns_by_hand)
+            return;
+        constexpr int most[] = { 230, 170, 120, 130, 210, 0 };
+        std::vector<int> needed, at_most;
+        for (int c = 0; c < 6; c++) {
+            wchar_t head[64] = {};
+            LVCOLUMNW col {};
+            col.mask = LVCF_TEXT;
+            col.pszText = head;
+            col.cchTextMax = int(std::size(head));
+            ListView_GetColumn(list, c, &col);
+            int w = window_parts::TextWidth(hwnd, font, head);
+            for (int row = 0; row < ListView_GetItemCount(list); row++)
+                w = std::max(w, window_parts::TextWidth(hwnd, font, CellText(row, c).c_str()));
+            needed.push_back(w + Scale(16));
+            at_most.push_back(std::max(Scale(most[c]), window_parts::TextWidth(hwnd, font, head) + Scale(16)));
+        }
+        RECT rc;
+        GetWindowRect(list, &rc);
+        const int room = int(rc.right - rc.left) - 2 * GetSystemMetricsForDpi(SM_CXEDGE, dpi) - GetSystemMetricsForDpi(SM_CXVSCROLL, dpi);
+        columns = window_parts::FitColumns(needed, at_most, room, std::min(needed.back(), Scale(150)), Scale(90));
+        for (int c = 0; c < 6; c++)
+            ListView_SetColumnWidth(list, c, columns[size_t(c)]);
     }
 
     /// The words above the list: the LED counts only where a zone has one to set, OpenRGB only
@@ -1310,15 +1439,15 @@ struct Window
     static std::wstring IntroText(const lighting::Status& st)
     {
         bool openrgb = st.openrgb_installed || st.openrgb_connected || st.openrgb_service;
-        std::wstring text = T(L"All lighting devices and zones found. Lightswitch doesn't change a device until you switch it on, "
+        std::wstring text = T(L"These are the lighting devices and zones found on this PC. Lightswitch doesn't change a device until you turn it on, "
                               L"here or on the Lighting page.");
         if (st.resizable_zones)
             // lang: header: the plug on the motherboard
             text += std::wstring(L" ") + T(L"Set the LED count for each addressable header (most fans have 12). A header with "
                                            L"several chained fans can be split into one row per fan.");
         // lang: Rescan: the button below
-        text += std::wstring(L" ") + (openrgb ? T(L"If a device is missing or misbehaving, try Rescan or restart OpenRGB.")
-                                              : T(L"If a device is missing or misbehaving, try Rescan."));
+        text += std::wstring(L" ") + (openrgb ? T(L"If a device is missing or doesn't work correctly, try Rescan or restart OpenRGB.")
+                                              : T(L"If a device is missing or doesn't work correctly, try Rescan."));
         return text + L" " + T(L"When asking for help, attach the self-test report.");
     }
 
@@ -1328,7 +1457,7 @@ struct Window
         // A line for each kind of lighting this PC has: none for a maker or a program that isn't here
         std::wstring text = st.master ? T(L"Lighting control: on")
             : st.devices.empty()           ? T(L"Lighting control: off")
-                                           : T(L"Lighting control: off (switched-on devices are dark)");
+                                           : T(L"Lighting control: off (devices that are turned on stay dark)");
         // lang: %1: a program or a maker; %2: how it is: "Connected"
         auto line = [&text](const wchar_t* name, const std::wstring& how) { text += L"\r\n" + lang::Fill(T(L"%1: %2"), { name, how }); };
         if (st.openrgb_installed || st.openrgb_connected || st.openrgb_service || st.openrgb_hint)
@@ -1351,9 +1480,10 @@ struct Window
             text += std::wstring(L"\r\n") + T(L"Closing the other lighting programs…");
         else if (!st.close_result.empty())
             text += L"\r\n" + st.close_result;
-        SetWindowTextW(status, text.c_str());
+        if (window_parts::TextOf(status) != text)
+            SetWindowTextW(status, text.c_str());
         std::wstring intro = IntroText(st);
-        if (TextOf(GetDlgItem(hwnd, ID_INTRO)) != intro)
+        if (window_parts::TextOf(GetDlgItem(hwnd, ID_INTRO)) != intro)
             SetDlgItemTextW(hwnd, ID_INTRO, intro.c_str());
         razer_offered |= st.razer_way_offered;
         bool razer = st.razer_present && razer_offered, closer = st.can_close || st.closing;
@@ -1367,42 +1497,44 @@ struct Window
         show_reconnect = reconnects;
         if (RECT rc; GetClientRect(hwnd, &rc) && (moved || StatusHeight(rc.right - 2 * Scale(kMargin)) != status_h || IntroHeight(rc.right) != intro_h))
             LayoutChildren();
-        ShowWindow(GetDlgItem(hwnd, ID_RAZER_OPENRGB), show_razer ? SW_SHOW : SW_HIDE);
-        ShowWindow(GetDlgItem(hwnd, ID_START_OPENRGB), show_openrgb ? SW_SHOW : SW_HIDE);
+        // (what goes gray or away under the keyboard passes it to the next button)
+        using namespace window_parts;
+        ShowItem(hwnd, ID_RAZER_OPENRGB, show_razer);
+        ShowItem(hwnd, ID_START_OPENRGB, show_openrgb);
         // "Close them": while a program it closes is in the way, and while it works
-        HWND close_programs = GetDlgItem(hwnd, ID_CLOSE_PROGRAMS);
-        ShowWindow(close_programs, show_close ? SW_SHOW : SW_HIDE);
-        EnableWindow(close_programs, !st.closing);
-        SetWindowTextW(close_programs, st.closing ? T(L"Closing…") : T(L"Close them…"));
+        ShowItem(hwnd, ID_CLOSE_PROGRAMS, show_close);
+        Enable(hwnd, ID_CLOSE_PROGRAMS, !st.closing);
+        bool other = SetText(GetDlgItem(hwnd, ID_CLOSE_PROGRAMS), st.closing ? T(L"Closing…") : T(L"Close them…"));
         // (only where there is a Universal Screen)
-        HWND reconnect = GetDlgItem(hwnd, ID_RECONNECT_SCREEN);
-        ShowWindow(reconnect, show_reconnect ? SW_SHOW : SW_HIDE);
-        EnableWindow(reconnect, !st.screen_reconnecting);
-        SetWindowTextW(reconnect, st.screen_reconnecting ? T(L"Reconnecting…") : T(L"Reconnect the screen"));
-        HWND start = GetDlgItem(hwnd, ID_START_OPENRGB);
-        SetWindowTextW(start, st.openrgb_restarting                     ? T(L"Restarting…")
-                                  : st.openrgb_service || st.openrgb_ours ? T(L"Restart OpenRGB")
-                                                                          : T(L"Start OpenRGB"));
-        EnableWindow(start, !st.openrgb_restarting
-                                && (st.OpenRgbRestartable() || (st.openrgb_installed && !st.openrgb_connected && !st.openrgb_too_old)));
+        ShowItem(hwnd, ID_RECONNECT_SCREEN, show_reconnect);
+        Enable(hwnd, ID_RECONNECT_SCREEN, !st.screen_reconnecting);
+        other |= SetText(GetDlgItem(hwnd, ID_RECONNECT_SCREEN), st.screen_reconnecting ? T(L"Reconnecting…") : T(L"Reconnect the screen"));
+        other |= SetText(GetDlgItem(hwnd, ID_START_OPENRGB), st.openrgb_restarting                     ? T(L"Restarting…")
+                             : st.openrgb_service || st.openrgb_ours ? T(L"Restart OpenRGB")
+                                                                     : T(L"Start OpenRGB"));
+        Enable(hwnd, ID_START_OPENRGB,
+               !st.openrgb_restarting && (st.OpenRgbRestartable() || (st.openrgb_installed && !st.openrgb_connected && !st.openrgb_too_old)));
+        if (other)
+            GiveKeys(hwnd, { ID_CLOSE });
     }
 
     void UpdateControls()
     {
+        using namespace window_parts;
         const Row* r = SelectedRow();
-        HWND sw = GetDlgItem(hwnd, ID_SWITCH);
-        EnableWindow(sw, r && r->supported);
-        SetWindowTextW(sw, r && r->device_on && r->zone_on ? T(L"Switch off") : T(L"Switch on"));
-        EnableWindow(GetDlgItem(hwnd, ID_IDENTIFY), r && r->can_identify);
-        EnableWindow(GetDlgItem(hwnd, ID_OWN_COLOUR), r && r->own_look);
+        Enable(hwnd, ID_SWITCH, r && r->supported, list);
+        bool other = SetText(GetDlgItem(hwnd, ID_SWITCH), r && r->device_on && r->zone_on ? T(L"Turn off") : T(L"Turn on"));
+        Enable(hwnd, ID_IDENTIFY, r && r->can_identify, list);
+        Enable(hwnd, ID_OWN_COLOUR, r && r->own_look, list);
         bool resizable = r && r->resizable;
-        EnableWindow(leds, resizable);
-        EnableWindow(spin, resizable);
-        EnableWindow(GetDlgItem(hwnd, ID_APPLY_LEDS), resizable);
-        EnableWindow(GetDlgItem(hwnd, ID_SPLIT), r && r->can_split);
-        HWND keys = GetDlgItem(hwnd, ID_KEY_COLORS);
-        EnableWindow(keys, r && r->key_colors);
-        SetWindowTextW(keys, r && r->key_colors && !r->keys ? T(L"LED colors…") : T(L"Key colors…"));
+        Enable(hwnd, ID_LEDS, resizable, list);
+        Enable(hwnd, ID_SPIN, resizable);
+        Enable(hwnd, ID_APPLY_LEDS, resizable, list);
+        Enable(hwnd, ID_SPLIT, r && r->can_split, list);
+        Enable(hwnd, ID_KEY_COLORS, r && r->key_colors, list);
+        other |= SetText(GetDlgItem(hwnd, ID_KEY_COLORS), r && r->key_colors && !r->keys ? T(L"LED colors…") : T(L"Key colors…"));
+        if (other)
+            GiveKeys(hwnd, { ID_CLOSE });
         // (a number being typed stays while the list is brought up to date)
         const std::pair<std::string, unsigned> field_for { resizable ? r->zone : std::string(), resizable ? r->leds : 0 };
         if (field_for == leds_for)
@@ -1453,8 +1585,8 @@ struct Window
         MeasureRazerBox();
         for (int i = 0; i < 6; i++)
             ListView_SetColumnWidth(list, i, MulDiv(ListView_GetColumnWidth(list, i), int(dpi), int(old_dpi)));
-        SetWindowPos(hwnd, nullptr, suggested.left, suggested.top, suggested.right - suggested.left,
-                     suggested.bottom - suggested.top, SWP_NOZORDER | SWP_NOACTIVATE);
+        columns.clear(); // (made to fit anew, unless they are the user's)
+        window_parts::MoveTo(hwnd, suggested);
         LayoutChildren();
     }
 
@@ -1468,7 +1600,7 @@ struct Window
         Child(L"STATIC", IntroText(engine->GetStatus()).c_str(), 0, ID_INTRO);
         field = window_parts::Measure(hwnd, font);
         list = Child(WC_LISTVIEWW, L"", LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS | WS_TABSTOP, ID_LIST, WS_EX_CLIENTEDGE);
-        ListView_SetExtendedListViewStyle(list, LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER);
+        ListView_SetExtendedListViewStyle(list, LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER | LVS_EX_INFOTIP);
         // lang: the heads of a list's columns
         const wchar_t* headers[] = { T(L"Device"), T(L"Zone"), T(L"Switch"), T(L"LEDs"), T(L"Connection and type"), T(L"Notes") };
         int widths[] = { 210, 150, 90, 130, 190, 260 };
@@ -1476,11 +1608,7 @@ struct Window
             LVCOLUMNW col = {};
             col.mask = LVCF_TEXT | LVCF_WIDTH;
             col.pszText = const_cast<wchar_t*>(headers[i]);
-            col.cx = Scale(widths[i]);
-            // (the Switch column as wide as its longest text in another language)
-            if (i == 2 && lang::current.load())
-                for (const wchar_t* text : Switches())
-                    col.cx = std::max(col.cx, window_parts::TextWidth(hwnd, font, text) + Scale(14));
+            col.cx = Scale(widths[i]); // (until FitColumns has seen what is in them)
             ListView_InsertColumn(list, i, &col);
         }
         ListView_EnableGroupView(list, TRUE);
@@ -1493,7 +1621,7 @@ struct Window
             lg.state = LVGS_COLLAPSIBLE;
             ListView_InsertGroup(list, -1, &lg);
         }
-        Child(WC_BUTTONW, T(L"Switch on"), BS_PUSHBUTTON | WS_TABSTOP, ID_SWITCH); // lang: a button: the selected device or zone
+        Child(WC_BUTTONW, T(L"Turn on"), BS_PUSHBUTTON | WS_TABSTOP, ID_SWITCH); // lang: a button: the selected device or zone
         Child(WC_BUTTONW, T(L"Identify"), BS_PUSHBUTTON | WS_TABSTOP, ID_IDENTIFY); // lang: a button: lights it up, so you see which one it is
         Child(WC_BUTTONW, T(L"Use the group’s color"), BS_PUSHBUTTON | WS_TABSTOP, ID_OWN_COLOUR);
         Child(L"STATIC", T(L"LEDs:"), SS_CENTERIMAGE, ID_LABEL_LEDS); // lang: a number follows
@@ -1508,7 +1636,7 @@ struct Window
         status = Child(L"STATIC", L"", SS_NOPREFIX, ID_STATUS);
         Child(WC_BUTTONW, T(L"Start OpenRGB"), BS_PUSHBUTTON | WS_TABSTOP, ID_START_OPENRGB);
         HWND razer_box = Child(WC_BUTTONW, T(L"Drive Razer devices directly (not through Synapse’s Chroma SDK)"),
-                               BS_AUTOCHECKBOX | WS_TABSTOP, ID_RAZER_OPENRGB);
+                               BS_AUTOCHECKBOX | BS_MULTILINE | WS_TABSTOP, ID_RAZER_OPENRGB);
         Button_SetCheck(razer_box, engine->GetRazerViaOpenRGB() ? BST_CHECKED : BST_UNCHECKED);
         MeasureRazerBox();
         Child(WC_BUTTONW, T(L"Close them…"), BS_PUSHBUTTON | WS_TABSTOP, ID_CLOSE_PROGRAMS); // lang: a button: the other lighting programs
@@ -1517,7 +1645,10 @@ struct Window
         Child(WC_BUTTONW, T(L"Run the self-test"), BS_PUSHBUTTON | WS_TABSTOP, ID_SELFTEST);
         Child(WC_BUTTONW, T(L"Reconnect the screen"), BS_PUSHBUTTON | WS_TABSTOP, ID_RECONNECT_SCREEN);
         Child(WC_BUTTONW, T(L"Close"), BS_DEFPUSHBUTTON | WS_TABSTOP, ID_CLOSE);
+        names.Name(list, T(L"Lighting devices")); // lang: for a screen reader: the name of a list
         Fill();
+        window_parts::GiveKeys(hwnd, { ID_CLOSE });
+        scroll.Attach(hwnd);
     }
 
     void LayoutChildren()
@@ -1525,77 +1656,34 @@ struct Window
         RECT rc;
         GetClientRect(hwnd, &rc);
         // A status line that came or grew since the window was sized (a vendor program that holds
-        // devices) gets its room: the window grows by what is missing, and is laid out at that size
-        // (and the bottom row its width, where another language's buttons are wider)
-        smart_low = SmartLow();
-        int narrow = std::max(0, LeastClientWidth() - int(rc.right));
-        if (int missing = std::max(0, NeededClientHeight(rc.right + narrow) - int(rc.bottom));
-            (missing > 0 || narrow > 0) && !IsZoomed(hwnd) && !IsIconic(hwnd)) {
+        // devices) gets its room: the window grows by what is missing, as far as the screen goes, and
+        // is laid out at that size (and the rows their width, where another language's buttons are wider)
+        const int narrow = std::max(0, LeastClientWidth() - int(rc.right));
+        const int missing = std::max(0, NeededClientHeight(rc.right + narrow) - int(rc.bottom));
+        if ((missing > 0 || narrow > 0) && !IsZoomed(hwnd) && !IsIconic(hwnd)) {
+            const RECT before = rc;
             window_parts::Grow(hwnd, narrow, missing);
             GetClientRect(hwnd, &rc);
-            if (NeededClientHeight(rc.right) <= rc.bottom && LeastClientWidth() <= rc.right)
+            if (rc.right != before.right || rc.bottom != before.bottom)
                 return; // (done at the new size, from its WM_SIZE)
         }
-        int w = rc.right, h = rc.bottom;
-        int m = Scale(kMargin), gap = Scale(kGap), group_gap = Scale(kGroupGap);
-        auto wide = [&](int id, int least) { return Widest(id, least); };
+        if (IsIconic(hwnd))
+            return;
+        // What the screen has no room for is scrolled to
+        rc = scroll.Area(hwnd, [this](int width) { return NeededClientHeight(width); });
+        const int w = rc.right, m = Scale(kMargin), gap = Scale(kGap);
         intro_h = IntroHeight(w);
         MoveWindow(GetDlgItem(hwnd, ID_INTRO), m, m, w - 2 * m, intro_h, TRUE);
-        int list_top = m + intro_h + gap;
-        // The status lines get the room they need; the list what is left (at least a few rows)
         status_h = StatusHeight(w - 2 * m);
-        // Every row under the list is one height: the zone row (its label, field and buttons, their
-        // text on one line), the Razer option and "Close them" (when either is there) and the bottom
-        // row of buttons
-        int fh = RowHeight();
-        int rows = OptionRow() ? 3 : 2;
-        int fixed = fh * rows + gap * (rows + 1) + m;
-        int list_h = std::max(Scale(100), h - list_top - fixed - status_h);
-        MoveWindow(list, m, list_top, w - 2 * m, list_h, TRUE);
-        int y = list_top + list_h + gap;
-        // The selected zone's buttons, its LED count, and Split
-        int x = m;
-        int height = fh;
-        auto place = [&](HWND child, int width, int after) {
-            MoveWindow(child, x, y, width, height, TRUE);
-            x += width + after;
-        };
-        place(GetDlgItem(hwnd, ID_SWITCH), SwitchWidth(), gap);
-        place(GetDlgItem(hwnd, ID_IDENTIFY), wide(ID_IDENTIFY, Scale(80)), gap);
-        place(GetDlgItem(hwnd, ID_OWN_COLOUR), wide(ID_OWN_COLOUR, Scale(150)), group_gap);
-        // (a button is drawn a pixel inside its rectangle, an edit to its edge: one pixel more
-        // beside the edit keeps what shows of the gaps equal)
-        place(GetDlgItem(hwnd, ID_LABEL_LEDS), leds_label_w, gap + 1);
-        MoveWindow(leds, x, y + field.drop, Scale(64), height - field.drop, TRUE);
-        x += Scale(64) + gap + 1;
+        // The rows under the list get the room they need; the list what is left (at least a few rows)
+        const Under under = PlaceUnder(w);
+        const int list_top = m + intro_h + gap, first = rc.bottom - m - under.height;
+        MoveWindow(list, m, list_top, w - 2 * m, std::max(Scale(100), first - gap - list_top), TRUE);
+        for (const auto& [child, at] : under.at)
+            MoveWindow(child, at.left, first + at.top, at.right - at.left, at.bottom - at.top, TRUE);
         SendMessageW(spin, UDM_SETBUDDY, reinterpret_cast<WPARAM>(leds), 0);
-        place(GetDlgItem(hwnd, ID_APPLY_LEDS), wide(ID_APPLY_LEDS, Scale(50)), group_gap);
-        place(GetDlgItem(hwnd, ID_SPLIT), wide(ID_SPLIT, Scale(80)), gap);
-        place(GetDlgItem(hwnd, ID_KEY_COLORS), wide(ID_KEY_COLORS, Scale(100)), 0);
-        // (at the right end, over Close: it is not about the row that is selected)
-        int smart_w = wide(ID_SMART_LIGHTS, Scale(kCloseW));
-        if (!smart_low)
-            MoveWindow(GetDlgItem(hwnd, ID_SMART_LIGHTS), w - m - smart_w, y, smart_w, fh, TRUE);
-        y += fh + gap;
-        MoveWindow(status, m, y, w - 2 * m, status_h, TRUE);
-        y += status_h + gap;
-        // The Razer option and "Close them" on a line of their own; under it what repairs things, and Close
-        if (OptionRow()) {
-            MoveWindow(GetDlgItem(hwnd, ID_RAZER_OPENRGB), m, y, razer_box_w, fh, TRUE);
-            MoveWindow(GetDlgItem(hwnd, ID_CLOSE_PROGRAMS), show_razer ? m + razer_box_w + group_gap : m, y,
-                       wide(ID_CLOSE_PROGRAMS, Scale(kCloseProgramsW)), fh, TRUE);
-            if (smart_low)
-                MoveWindow(GetDlgItem(hwnd, ID_SMART_LIGHTS), w - m - smart_w, y, smart_w, fh, TRUE);
-            y += fh + gap;
-        }
-        // (the buttons that are there, side by side)
-        const bool shown[] = { true, show_openrgb, true, true, show_reconnect };
-        x = m;
-        for (size_t i = 0; i < std::size(kRepair); i++)
-            if (shown[i])
-                place(GetDlgItem(hwnd, kRepair[i]), RepairWidth(i), gap);
-        int close_w = wide(ID_CLOSE, Scale(kCloseW));
-        MoveWindow(GetDlgItem(hwnd, ID_CLOSE), w - m - close_w, y, close_w, fh, TRUE);
+        scroll.Place();
+        FitColumns();
     }
 
     void OnCommand(int id, int code)
@@ -1652,6 +1740,7 @@ struct Window
             break;
         case ID_START_OPENRGB:
             engine->StartOpenRGB();
+            UpdateStatus(); // (which says at once that it is under way)
             SetTimer(hwnd, 1, 6000, nullptr);
             break;
         case ID_CLOSE_PROGRAMS:
@@ -1660,6 +1749,7 @@ struct Window
             break;
         case ID_RECONNECT_SCREEN:
             engine->ReconnectScreen();
+            UpdateStatus();
             SetTimer(hwnd, 1, 8000, nullptr);
             break;
         case ID_SMART_LIGHTS:
@@ -1749,6 +1839,8 @@ bool AskClosePrograms(HWND owner, lighting::Engine& engine, size_t program)
 static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 {
     Window* w = instance;
+    if (w && (w->kept.Handle(hwnd, msg, wParam) || w->scroll.Handle(msg, wParam)))
+        return 0;
     switch (msg) {
     case WM_CREATE:
         w->hwnd = hwnd;
@@ -1765,20 +1857,18 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
             w->Rescale(HIWORD(wParam), *reinterpret_cast<const RECT*>(lParam));
         return 0;
     case DM_GETDEFID: // (Enter, see TakesDialogKeys)
-        return MAKELRESULT(ID_CLOSE, DC_HASDEFID);
+        return window_parts::DefaultButton(hwnd, { { ID_LEDS, ID_APPLY_LEDS } }, ID_CLOSE);
     case WM_GETMINMAXINFO:
         {
             auto* mmi = reinterpret_cast<MINMAXINFO*>(lParam);
             UINT dpi = GetDpiForWindow(hwnd);
-            // Tall enough for a few rows of the list and every status line
-            int client_h = w && w->status ? w->MinClientHeight() : 0;
-            RECT frame = { 0, 0, w && w->status ? w->LeastClientWidth() : Window::MinClientWidth(dpi), client_h };
-            AdjustWindowRectExForDpi(&frame, DWORD(GetWindowLongPtrW(hwnd, GWL_STYLE)), FALSE,
+            // Wide enough for every row and tall enough for a few rows of the list and every status line,
+            // but never more than the screen has room for: there the rows wrap and the window scrolls
+            const int client_w = w && w->status ? w->LeastClientWidth() : 0;
+            RECT frame = { 0, 0, client_w, w && w->status ? w->NeededClientHeight(client_w) : 0 };
+            AdjustWindowRectExForDpi(&frame, DWORD(GetWindowLongPtrW(hwnd, GWL_STYLE)) & ~WS_VSCROLL, FALSE,
                                      DWORD(GetWindowLongPtrW(hwnd, GWL_EXSTYLE)), dpi);
-            // (540 is more than a small or highly scaled display has room for: there the list shrinks
-            // to what the window needs)
-            LONG comfortable = window_parts::LeastSize(hwnd, { 0, MulDiv(540, dpi, 96) }).y;
-            mmi->ptMinTrackSize = { frame.right - frame.left, std::max(frame.bottom - frame.top, comfortable) };
+            mmi->ptMinTrackSize = window_parts::LeastSize(hwnd, { frame.right - frame.left, std::max(frame.bottom - frame.top, LONG(MulDiv(540, dpi, 96))) });
         }
         return 0;
     case WM_COMMAND:
@@ -1793,6 +1883,13 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
             if (hdr->idFrom == ID_LIST && hdr->code == LVN_GETEMPTYMARKUP) {
                 window_parts::EmptyListText(lParam, T(L"No lighting devices found so far"));
                 return TRUE;
+            }
+            // A note that is longer than its column, whole
+            if (w && hdr->idFrom == ID_LIST && hdr->code == LVN_GETINFOTIPW) {
+                auto* tip = reinterpret_cast<NMLVGETINFOTIPW*>(lParam);
+                const std::wstring note = w->CellText(tip->iItem, 5);
+                if (!note.empty() && window_parts::TextWidth(hwnd, w->font, note.c_str()) + w->Scale(12) > ListView_GetColumnWidth(w->list, 5))
+                    lstrcpynW(tip->pszText, note.c_str(), tip->cchTextMax);
             }
         }
         return 0;
@@ -1909,8 +2006,11 @@ bool PickScreenPicture(HWND owner, lighting::Engine& engine)
     ofn.nMaxFile = 1024;
     ofn.lpstrTitle = T(L"Picture or GIF for the Universal Screen");
     ofn.Flags = OFN_FILEMUSTEXIST | OFN_HIDEREADONLY | OFN_NOCHANGEDIR;
-    if (!GetOpenFileNameW(&ofn))
-        return false;
+    {
+        dark_window::ProgramsTheme theme;
+        if (!GetOpenFileNameW(&ofn))
+            return false;
+    }
     // Read again: the Stats page window or the flyout may have changed the screen meanwhile
     scr = engine.GetScreen();
     scr.picture = file;
@@ -1930,15 +2030,24 @@ bool PickScreenBackground(HWND owner, lighting::Engine& engine)
     ofn.lpstrFilter = filter.c_str();
     ofn.lpstrFile = file;
     ofn.nMaxFile = 1024;
-    ofn.lpstrTitle = T(L"Background picture for the stats page (Cancel keeps the current one)");
+    ofn.lpstrTitle = T(L"Background picture for the stats page");
     ofn.Flags = OFN_FILEMUSTEXIST | OFN_HIDEREADONLY | OFN_NOCHANGEDIR;
     std::wstring path = scr.background;
-    if (GetOpenFileNameW(&ofn))
-        path = file;
-    if (modal::QuitRequested())
-        return false; // the dialog was closed for a quit: no picker after it
-    if (path.empty())
+    // One that is there may only be meant to be moved, or taken away: asked first, so that Cancel, here and
+    // in the choice of a file, is just that
+    constexpr int choose = 1000, adjust = 1001;
+    const int what = path.empty() ? choose
+                                  : info_window::Ask(owner, T(L"Lightswitch — Screen background"),
+                                                     T(L"Change the background of the stats page?\n\nChoose another picture, or move, zoom or remove the current one."),
+                                                     { { choose, T(L"&Choose a picture…") }, { adjust, T(L"&Adjust or remove…") }, { IDCANCEL, T(L"Cancel") } }, choose, IDCANCEL);
+    if (what == IDCANCEL || modal::QuitRequested())
         return false;
+    if (what == choose) {
+        dark_window::ProgramsTheme theme;
+        if (!GetOpenFileNameW(&ofn) || modal::QuitRequested())
+            return false; // (closed for a quit: no window after it)
+        path = file;
+    }
     screen::Crop crop = path == scr.background ? scr.background_crop : screen::Crop {};
     bool horizontal = scr.rotation == screen::Rotation::Right || scr.rotation == screen::Rotation::Left;
     auto result = screen_background::Pick(owner, path, horizontal, crop);

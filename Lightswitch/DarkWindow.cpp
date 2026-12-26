@@ -43,6 +43,8 @@ enum class Kind : DWORD_PTR
     List,
     Time,
     Key,
+    Arrows,
+    Progress,
 };
 
 /// What a hotkey box says (see SetKeyText)
@@ -293,6 +295,67 @@ void DrawRow(HWND list, HDC dc, int row)
     }
 }
 
+/// A small arrow: up or down, `size` from its tip to its base
+void DrawChevron(HDC dc, int x, int y, int size, bool up, int thick, COLORREF color)
+{
+    const int by = up ? size / 2 : -(size / 2);
+    const POINT line[] = { { x - size, y + by }, { x, y - (up ? size - size / 2 : size / 2 - size) }, { x + size, y + by } };
+    HGDIOBJ pen = CreatePen(PS_SOLID, thick, color), old = SelectObject(dc, pen);
+    Polyline(dc, line, 3);
+    SetPixelV(dc, line[2].x, line[2].y, color); // (Polyline leaves the last point out)
+    SelectObject(dc, old);
+    DeleteObject(pen);
+}
+
+/// The two arrows beside a number or a time
+void DrawArrows(HWND arrows, HDC dc)
+{
+    RECT rc;
+    GetClientRect(arrows, &rc);
+    const int dpi = int(GetDpiForWindow(arrows)), middle = rc.bottom / 2;
+    const bool enabled = IsWindowEnabled(arrows) != 0, held = GetCapture() == arrows;
+    POINT at {};
+    GetCursorPos(&at);
+    ScreenToClient(arrows, &at);
+    for (int down = 0; down < 2; down++) {
+        const RECT half = { 0, down ? middle : 0, rc.right, down ? rc.bottom : middle };
+        const bool hot = enabled && PtInRect(&half, at);
+        Fill(dc, half, Mix(enabled ? kField : kFace, kText, hot && held ? 20 : hot ? 12 : 5));
+        DrawChevron(dc, rc.right / 2, (half.top + half.bottom) / 2, std::max(2, MulDiv(3, dpi, 96)), !down, std::max(1, dpi / 96), enabled ? kText : kGray);
+    }
+    Fill(dc, { 0, 0, 1, rc.bottom }, kBorder);
+    Fill(dc, { 0, middle, rc.right, middle + 1 }, Mix(kField, kBorder, 60));
+}
+
+constexpr UINT_PTR kMarqueeTimer = 0xDA;
+
+/// A progress bar; one that is busy for it isn't known how long has a piece that wanders through it
+void DrawProgress(HWND bar, HDC dc)
+{
+    RECT rc;
+    GetClientRect(bar, &rc);
+    const RECT whole = rc;
+    if (GetWindowLongPtrW(bar, GWL_STYLE) & PBS_MARQUEE) {
+        const LONG piece = std::max(1L, rc.right / 4), way = rc.right + piece;
+        const LONG at = LONG(GetTickCount64() % 2000 * ULONGLONG(way) / 2000) - piece;
+        rc.left = std::max(0L, at);
+        rc.right = std::min(rc.right, at + piece);
+        SetTimer(bar, kMarqueeTimer, 30, nullptr);
+    } else {
+        PBRANGE range {};
+        SendMessageW(bar, PBM_GETRANGE, FALSE, reinterpret_cast<LPARAM>(&range));
+        const int at = int(SendMessageW(bar, PBM_GETPOS, 0, 0)) - range.iLow;
+        rc.right = MulDiv(rc.right, at, std::max(1, range.iHigh - range.iLow));
+        KillTimer(bar, kMarqueeTimer);
+    }
+    // (each pixel once: painted over the track, it would flicker)
+    rc.right = std::max(rc.left, rc.right);
+    const COLORREF track = Mix(kFace, kText, 12);
+    Fill(dc, { 0, 0, rc.left, whole.bottom }, track);
+    Fill(dc, rc, Accent());
+    Fill(dc, { rc.right, 0, whole.right, whole.bottom }, track);
+}
+
 /// A list's rows, its groups' names, and what it says when it is empty: the dark class shows a
 /// selection only where the keyboard is, and the names in dark blue
 LRESULT DrawList(NMLVCUSTOMDRAW& draw)
@@ -321,8 +384,23 @@ LRESULT DrawList(NMLVCUSTOMDRAW& draw)
         DrawTextW(dc, name, -1, &words, DT_SINGLELINE | DT_CALCRECT | DT_NOPREFIX);
         DrawTextW(dc, name, -1, &rc, DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
         SelectObject(dc, old);
+        OffsetRect(&words, 0, ((rc.bottom - rc.top) - (words.bottom - words.top)) / 2);
         const LONG middle = (rc.top + rc.bottom) / 2 + 1;
-        Fill(dc, { words.right + MulDiv(6, dpi, 96), middle, rc.right - MulDiv(12, dpi, 96), middle + 1 }, Mix(kField, kText, 30));
+        LONG right = rc.right - MulDiv(12, dpi, 96);
+        // A group that can be closed says so, or a click on its name would seem to lose its devices
+        const UINT state = ListView_GetGroupState(list, row, LVGS_COLLAPSIBLE | LVGS_COLLAPSED | LVGS_FOCUSED);
+        if (state & LVGS_COLLAPSIBLE) {
+            const int size = MulDiv(4, dpi, 96);
+            DrawChevron(dc, int(right) - size, int(middle), size, !(state & LVGS_COLLAPSED), std::max(1, MulDiv(3, dpi, 192)), kText);
+            right -= 4 * size;
+        }
+        Fill(dc, { words.right + MulDiv(6, dpi, 96), middle, right, middle + 1 }, Mix(kField, kText, 30));
+        if ((state & LVGS_FOCUSED) && GetFocus() == list && !(SendMessageW(list, WM_QUERYUISTATE, 0, 0) & UISF_HIDEFOCUS)) {
+            InflateRect(&words, MulDiv(3, dpi, 96), 0);
+            SetTextColor(dc, kText);
+            SetBkColor(dc, kField);
+            DrawFocusRect(dc, &words);
+        }
         return CDRF_SKIPDEFAULT;
     }
     switch (draw.nmcd.dwDrawStage) {
@@ -384,9 +462,9 @@ void DrawKey(HWND box, HDC dc)
     RECT rc;
     GetClientRect(box, &rc);
     const bool enabled = IsWindowEnabled(box) != 0;
-    Fill(dc, rc, enabled ? kField : kFace);
+    Fill(dc, rc, Color(enabled ? COLOR_WINDOW : COLOR_BTNFACE));
     HGDIOBJ old = SelectObject(dc, reinterpret_cast<HGDIOBJ>(SendMessageW(box, WM_GETFONT, 0, 0)));
-    SetTextColor(dc, enabled ? kText : kGray);
+    SetTextColor(dc, Color(enabled ? COLOR_WINDOWTEXT : COLOR_GRAYTEXT));
     rc.left += 1;
     const std::wstring words = key_text(WORD(SendMessageW(box, HKM_GETHOTKEY, 0, 0)));
     DrawTextW(dc, words.c_str(), -1, &rc, DT_SINGLELINE | DT_NOPREFIX);
@@ -401,8 +479,15 @@ void DrawKey(HWND box, HDC dc)
 LRESULT CALLBACK ControlProc(HWND control, UINT message, WPARAM wparam, LPARAM lparam, UINT_PTR id, DWORD_PTR kind_)
 {
     const Kind kind = Kind(kind_);
-    const bool drawn = kind == Kind::Time || kind == Kind::Key;
-    auto draw = [&](HDC dc) { kind == Kind::Key ? DrawKey(control, dc) : DrawTurned(control, dc); };
+    const bool drawn = kind == Kind::Time || kind == Kind::Key || kind == Kind::Arrows || kind == Kind::Progress;
+    auto draw = [&](HDC dc) {
+        switch (kind) {
+        case Kind::Key: DrawKey(control, dc); break;
+        case Kind::Arrows: DrawArrows(control, dc); break;
+        case Kind::Progress: DrawProgress(control, dc); break;
+        default: DrawTurned(control, dc); break;
+        }
+    };
     switch (message) {
     case WM_NCDESTROY:
         RemoveWindowSubclass(control, ControlProc, id);
@@ -417,6 +502,26 @@ LRESULT CALLBACK ControlProc(HWND control, UINT message, WPARAM wparam, LPARAM l
             InvalidateRect(control, nullptr, FALSE);
         return result;
     }
+    case WM_TIMER:
+        if (kind == Kind::Progress && wparam == kMarqueeTimer) {
+            InvalidateRect(control, nullptr, FALSE);
+            return 0;
+        }
+        break;
+    case WM_MOUSEMOVE:
+    case WM_MOUSELEAVE:
+    case WM_LBUTTONDOWN:
+    case WM_LBUTTONUP:
+        if (kind == Kind::Arrows) {
+            LRESULT result = DefSubclassProc(control, message, wparam, lparam);
+            if (message == WM_MOUSEMOVE) {
+                TRACKMOUSEEVENT track = { sizeof(track), TME_LEAVE, control, 0 };
+                TrackMouseEvent(&track);
+            }
+            InvalidateRect(control, nullptr, FALSE);
+            return result;
+        }
+        break;
     case WM_KEYDOWN:
     case WM_SYSKEYDOWN:
     case WM_KEYUP:
@@ -470,10 +575,13 @@ LRESULT CALLBACK ControlProc(HWND control, UINT message, WPARAM wparam, LPARAM l
 void Dress(HWND control, bool dark)
 {
     auto subclass = [&](Kind kind) {
-        if (dark)
+        if (dark) {
             SetWindowSubclass(control, ControlProc, kSubclass, DWORD_PTR(kind));
-        else
+        } else {
             RemoveWindowSubclass(control, ControlProc, kSubclass);
+            if (kind == Kind::Progress)
+                KillTimer(control, kMarqueeTimer);
+        }
     };
     auto theme = [&](const wchar_t* name) { SetWindowTheme(control, dark ? name : nullptr, nullptr); };
     if (Is(control, WC_LISTVIEWW)) {
@@ -502,14 +610,46 @@ void Dress(HWND control, bool dark)
         if (HWND arrows = FindWindowExW(control, nullptr, UPDOWN_CLASSW, nullptr))
             Dress(arrows, dark);
     } else if (Is(control, PROGRESS_CLASSW)) {
-        // (without a theme it takes colors)
-        SetWindowTheme(control, dark ? L"" : nullptr, dark ? L"" : nullptr);
-        SendMessageW(control, PBM_SETBARCOLOR, 0, LPARAM(dark ? Accent() : CLR_DEFAULT));
-        SendMessageW(control, PBM_SETBKCOLOR, 0, LPARAM(dark ? kFace : CLR_DEFAULT));
-    } else if (Is(control, WC_BUTTONW) || Is(control, UPDOWN_CLASSW)) {
+        // (Windows has no dark one, and without a theme it would be a sunken bar of Windows 95)
+        subclass(Kind::Progress);
+    } else if (Is(control, UPDOWN_CLASSW)) {
+        subclass(Kind::Arrows); // (their dark class isn't in every Windows 10)
+    } else if (Is(control, WC_BUTTONW)) {
         theme(L"DarkMode_Explorer");
     } else if (Is(control, WC_STATICW)) {
         subclass(Kind::Other);
+    }
+}
+
+/// A hotkey box in the light theme: only its words are drawn here (in the dark one ControlProc sees to all)
+LRESULT CALLBACK KeyTextProc(HWND box, UINT message, WPARAM wparam, LPARAM lparam, UINT_PTR id, DWORD_PTR)
+{
+    if (message == WM_NCDESTROY)
+        RemoveWindowSubclass(box, KeyTextProc, id);
+    if (Now())
+        return DefSubclassProc(box, message, wparam, lparam);
+    switch (message) {
+    case WM_ERASEBKGND: return 1;
+    case WM_PRINTCLIENT: DrawKey(box, reinterpret_cast<HDC>(wparam)); return 0;
+    case WM_PAINT: {
+        PAINTSTRUCT ps;
+        DrawKey(box, BeginPaint(box, &ps));
+        EndPaint(box, &ps);
+        return 0;
+    }
+    case WM_SETFOCUS:
+    case WM_KILLFOCUS:
+    case WM_ENABLE:
+    case WM_KEYDOWN:
+    case WM_SYSKEYDOWN:
+    case WM_KEYUP:
+    case WM_SYSKEYUP:
+    case HKM_SETHOTKEY: {
+        LRESULT result = DefSubclassProc(box, message, wparam, lparam);
+        InvalidateRect(box, nullptr, FALSE);
+        return result;
+    }
+    default: return DefSubclassProc(box, message, wparam, lparam);
     }
 }
 
@@ -523,6 +663,9 @@ void Update(HWND window, DWORD_PTR state)
         return;
     SetWindowSubclass(window, WindowProc, kSubclass, dark ? kDark : kNoLonger);
     TitleBar(window, dark);
+    // (for its scroll bar; only at a change, as Windows answers with WM_THEMECHANGED, which leads here again)
+    if (dark || state == kDark)
+        SetWindowTheme(window, dark ? L"DarkMode_Explorer" : nullptr, nullptr);
     EnumChildWindows(
         window,
         [](HWND child, LPARAM dark_now) -> BOOL {
@@ -531,6 +674,17 @@ void Update(HWND window, DWORD_PTR state)
         },
         dark);
     RedrawWindow(window, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN);
+}
+
+/// The program-wide setting (see ProgramsTheme): as the programs' windows are, or as the taskbar is
+void MenusFor(bool programs)
+{
+    static bool programs_now = false;
+    const bool taskbar = theme::TaskbarNeedsLightIcons();
+    if (theme::AreAppsDark() == taskbar && !programs_now)
+        return; // (both are alike: it is right already)
+    programs_now = programs;
+    theme::MatchMenusToTaskbar(programs ? theme::AreAppsDark() : taskbar);
 }
 
 bool IsSystemBrush(LRESULT brush)
@@ -548,11 +702,23 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
     case WM_NCDESTROY:
         RemoveWindowSubclass(window, WindowProc, id);
         break;
+    case WM_ACTIVATE:
+        // (to a dialog of this window it stays; the taskbar's icon is clicked from another program's window)
+        if (LOWORD(wparam) != WA_INACTIVE)
+            MenusFor(true);
+        else if (!lparam)
+            MenusFor(false);
+        break;
+    case WM_DESTROY:
+        MenusFor(false);
+        break;
     case WM_SETTINGCHANGE:
     case WM_SYSCOLORCHANGE:
     case WM_THEMECHANGED: {
         LRESULT result = DefSubclassProc(window, message, wparam, lparam);
         Update(window, state);
+        if (GetActiveWindow() == window)
+            MenusFor(true);
         return result;
     }
     }
@@ -620,6 +786,12 @@ void SetKeyText(std::wstring (*text)(WORD key))
     key_text = text;
 }
 
+void FollowKeyText(HWND box)
+{
+    if (key_text)
+        SetWindowSubclass(box, KeyTextProc, kSubclass + 1, 0);
+}
+
 void TitleBar(HWND window, bool dark)
 {
     // 20 is DWMWA_USE_IMMERSIVE_DARK_MODE; Windows 10 before 2004 knew the same as 19
@@ -639,5 +811,13 @@ HBRUSH Brush(int system_color)
 {
     return Now() ? Solid(Color(system_color)) : GetSysColorBrush(system_color);
 }
+
+COLORREF LinkColor()
+{
+    return Now() ? Readable(Accent(), kField) : GetSysColor(COLOR_HOTLIGHT);
+}
+
+ProgramsTheme::ProgramsTheme() { MenusFor(true); }
+ProgramsTheme::~ProgramsTheme() { MenusFor(false); }
 
 } // namespace dark_window

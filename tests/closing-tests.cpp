@@ -33,7 +33,7 @@ static void Expect(bool ok, const char* what, const std::wstring& detail = {})
 
 /// The real one is not linked in: this test must not be able to ask for rights
 bool shell_run::RunElevated(const std::wstring&, const std::wstring&, const std::wstring&, bool, bool, uint32_t, unsigned long*,
-                            unsigned long*)
+                            unsigned long*, void*)
 {
     failures++;
     std::printf("FAIL: Close them: the real step with administrator rights was called\n");

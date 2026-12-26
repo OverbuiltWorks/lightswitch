@@ -7,13 +7,13 @@
 #include "InfoWindow.hpp"
 #include "Modal.hpp"
 #include "ResourceIds.h"
+#include "Spoken.hpp"
 #include "WindowParts.hpp"
+#include "WindowScroll.hpp"
 #include "lighting/net/SmartLights.hpp"
 
 #include <commctrl.h>
-#include <oleacc.h>
 #include <shellscalingapi.h>
-#include <uiautomation.h>
 #include <windowsx.h>
 
 #include <algorithm>
@@ -39,6 +39,7 @@ enum
     ID_BY_ADDRESS,
     ID_FIND,
     ID_CLOSE,
+    ID_POWER,
 };
 constexpr int kColumns = 4;
 constexpr int kGroupAdded = 1, kGroupFound = 2;
@@ -53,13 +54,18 @@ struct Row
     std::string key; ///< the light's, or what is to be paired
     net::Kind kind = net::Kind::Wled;
     bool added = false, pair = false, dark = false, needs_pairing = false;
+    bool known = false, on = false; ///< it is in the lighting's list, and its switch there
     std::wstring name, address, status;
     bool operator==(const Row&) const = default;
 };
 
 struct Window
 {
-    HWND hwnd = nullptr, list = nullptr, status = nullptr, had_focus = nullptr;
+    HWND hwnd = nullptr, list = nullptr, status = nullptr;
+    window_parts::KeptFocus kept;
+    window_scroll::Scroller scroll;
+    spoken::Names names;
+    State before = State::Nothing; ///< what the search was doing at the last look
     lighting::Engine* engine = nullptr;
     std::shared_ptr<net::Manager> lights;
     HFONT font = nullptr;
@@ -68,7 +74,6 @@ struct Window
     bool filling = false;
     std::vector<Row> rows;
     std::wstring said, asked_address;
-    IAccPropServices* spoken = nullptr; ///< (see Create)
 
     int Scale(int v) const { return MulDiv(v, dpi, 96); }
     HWND Item(int id) const { return GetDlgItem(hwnd, id); }
@@ -89,10 +94,10 @@ struct Window
         font = lang::UiFont(ncm.lfMessageFont);
         field = window_parts::Measure(hwnd, font);
         Child(L"STATIC",
-              T(L"WLED, Philips Hue, Nanoleaf and Govee lights on your home network. Lightswitch looks for them only when you press "
-                L"“Find smart lights”, only on this network, and afterwards talks only to the lights you add.\n\n"
-                L"Windows may ask whether Lightswitch may use the network. Govee lights need that on private networks; the others "
-                L"work either way."),
+              T(L"Control WLED, Philips Hue, Nanoleaf and Govee lights on your home network. Lightswitch searches for them only when you "
+                L"press “Find smart lights”, only on this network, and then connects only to the lights you add.\n\n"
+                L"Windows may ask whether to allow Lightswitch on the network. Govee lights need that on private networks; the others "
+                L"work without it."),
               SS_NOPREFIX, ID_INTRO);
         list = Child(WC_LISTVIEWW, T(L"Smart lights"), LVS_REPORT | LVS_SHOWSELALWAYS | WS_TABSTOP, ID_LIST, WS_EX_CLIENTEDGE);
         ListView_SetExtendedListViewStyle(list, LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER);
@@ -115,38 +120,31 @@ struct Window
             ListView_InsertGroup(list, -1, &lg);
         }
         Child(WC_BUTTONW, T(L"Add"), BS_PUSHBUTTON | WS_TABSTOP, ID_ADD);
+        Child(WC_BUTTONW, T(L"Turn on"), BS_PUSHBUTTON | WS_TABSTOP, ID_POWER); // lang: a button: the selected light
         Child(WC_BUTTONW, T(L"Forget"), BS_PUSHBUTTON | WS_TABSTOP, ID_FORGET);
-        Child(WC_BUTTONW, T(L"Dark with the PC (locked, asleep, shut down)"), BS_AUTOCHECKBOX | WS_TABSTOP, ID_DARK);
+        Child(WC_BUTTONW, T(L"Off with the PC (when it is locked, asleep or shut down)"), BS_AUTOCHECKBOX | WS_TABSTOP, ID_DARK);
         status = Child(L"STATIC", L"", SS_NOPREFIX, ID_STATUS);
-        Child(L"STATIC", T(L"Not found? Its address:"), SS_CENTERIMAGE, ID_ADDRESS_LABEL);
+        Child(L"STATIC", T(L"Not found? IP address:"), SS_CENTERIMAGE, ID_ADDRESS_LABEL);
         HWND address = Child(WC_EDITW, L"", ES_AUTOHSCROLL | WS_TABSTOP, ID_ADDRESS, WS_EX_CLIENTEDGE);
-        SendMessageW(address, EM_SETLIMITTEXT, 15, 0);
+        SendMessageW(address, EM_SETLIMITTEXT, kAddressLimit, 0);
         SendMessageW(address, EM_SETCUEBANNER, TRUE, reinterpret_cast<LPARAM>(L"192.168.1.20"));
-        Child(WC_BUTTONW, T(L"Look there"), BS_PUSHBUTTON | WS_TABSTOP, ID_BY_ADDRESS);
+        Child(WC_BUTTONW, T(L"Check"), BS_PUSHBUTTON | WS_TABSTOP, ID_BY_ADDRESS); // lang: a button: whether there is a light at that address
         Child(WC_BUTTONW, T(L"Find smart lights"), BS_PUSHBUTTON | WS_TABSTOP, ID_FIND);
         Child(WC_BUTTONW, T(L"Close"), BS_PUSHBUTTON | WS_TABSTOP, ID_CLOSE);
         // A screen reader reads the status line when it changes ("Press the button on the bridge")
-        if (SUCCEEDED(CoCreateInstance(CLSID_AccPropServices, nullptr, CLSCTX_INPROC_SERVER, IID_IAccPropServices,
-                                       reinterpret_cast<void**>(&spoken)))) {
-            VARIANT polite;
-            VariantInit(&polite);
-            polite.vt = VT_I4;
-            polite.lVal = Polite;
-            spoken->SetHwndProp(status, DWORD(OBJID_CLIENT), CHILDID_SELF, LiveSetting_Property_GUID, polite);
-            // (without a name of its own the list would get the text above it for one, all of it)
-            spoken->SetHwndPropStr(list, DWORD(OBJID_CLIENT), CHILDID_SELF, Name_Property_GUID, T(L"Smart lights"));
-        }
+        names.Live(status);
+        // (without a name of its own the list would get the text above it for one, all of it)
+        names.Name(list, T(L"Smart lights"));
+        MeasureButtons();
         Update();
+        window_parts::GiveKeys(hwnd, { ID_CLOSE });
+        scroll.Attach(hwnd);
         SetFocus(Item(ID_FIND));
     }
 
     void Destroyed()
     {
-        if (spoken) {
-            spoken->ClearHwndProps(status, DWORD(OBJID_CLIENT), CHILDID_SELF, &LiveSetting_Property_GUID, 1);
-            spoken->ClearHwndProps(list, DWORD(OBJID_CLIENT), CHILDID_SELF, &Name_Property_GUID, 1);
-            spoken->Release();
-        }
+        names.Clear();
         // (what was asked of the lights themselves goes on)
         lights->Leave();
         DeleteObject(font);
@@ -155,8 +153,7 @@ struct Window
     int TextHeight(int id, int width) const
     {
         HWND item = Item(id);
-        std::wstring text(size_t(GetWindowTextLengthW(item)) + 1, 0);
-        GetWindowTextW(item, text.data(), int(text.size()));
+        const std::wstring text = window_parts::TextOf(item);
         HDC dc = GetDC(item);
         HGDIOBJ old = SelectObject(dc, font);
         RECT rc = { 0, 0, width, 0 };
@@ -166,105 +163,108 @@ struct Window
         return rc.bottom;
     }
 
-    int TextWidth(int id) const
-    {
-        HWND item = Item(id);
-        wchar_t text[200] = {};
-        GetWindowTextW(item, text, int(std::size(text)));
-        HDC dc = GetDC(item);
-        HGDIOBJ old = SelectObject(dc, font);
-        SIZE size = {};
-        GetTextExtentPoint32W(dc, text, int(wcslen(text)), &size);
-        SelectObject(dc, old);
-        ReleaseDC(item, dc);
-        return size.cx;
-    }
+    int TextWidth(int id) const { return window_parts::TextWidth(hwnd, font, window_parts::TextOf(Item(id)).c_str()); }
     int ButtonWidth(int id, int least) const { return std::max(Scale(least), TextWidth(id) + Scale(24)); }
 
-    /// The window's width that the buttons and the option beside them need, in the language in use
+    using Items = std::vector<window_parts::Item>;
+    /// The row for the selected lights: Add, Turn on, Forget and the option
+    Items LightItems() const
+    {
+        return { { add_width, 0 }, { power_width, Scale(kGap) }, { ButtonWidth(ID_FORGET, 84), Scale(kGap) }, { TextWidth(ID_DARK) + Scale(24), 2 * Scale(kGap) } };
+    }
+    /// The row for an address: its label, the field and Check
+    Items AddressItems() const
+    {
+        return { { TextWidth(ID_ADDRESS_LABEL) + Scale(4), 0 }, { Scale(130), Scale(kGap) }, { ButtonWidth(ID_BY_ADDRESS, 90), Scale(kGap) } };
+    }
+
+    /// The window's width that its rows need, in the language in use
     int LeastWidth() const
     {
         // (the frame as it is around an open window: a minimized one has another)
         RECT frame = {};
-        AdjustWindowRectExForDpi(&frame, DWORD(GetWindowLongPtrW(hwnd, GWL_STYLE)) & ~WS_MINIMIZE, FALSE,
+        AdjustWindowRectExForDpi(&frame, DWORD(GetWindowLongPtrW(hwnd, GWL_STYLE)) & ~(WS_MINIMIZE | WS_VSCROLL), FALSE,
                                  DWORD(GetWindowLongPtrW(hwnd, GWL_EXSTYLE)), dpi);
-        int row = add_width + ButtonWidth(ID_FORGET, 84) + 3 * Scale(kGap) + TextWidth(ID_DARK) + Scale(24);
-        return row + 2 * Scale(kMargin) + int(frame.right - frame.left);
+        return std::max(window_parts::RowWidth(LightItems()), window_parts::RowWidth(AddressItems())) + 2 * Scale(kMargin) + int(frame.right - frame.left);
     }
 
-    /// Three lines, the longest thing said there: the list doesn't jump with what is said
-    int StatusHeight(int width) const { return std::max(TextHeight(ID_STATUS, width), Scale(48)); }
-
-    void Layout()
+    /// Three lines, the longest thing said there: the list doesn't jump with what is said. (Two where the
+    /// window is so low that they would push the buttons out of sight)
+    int StatusHeight(int width) const
     {
         RECT rc;
         GetClientRect(hwnd, &rc);
-        int m = Scale(kMargin), gap = Scale(kGap), w = rc.right - 2 * m;
-        int fh = field.height ? field.height : Scale(26);
-        int intro = TextHeight(ID_INTRO, w), said_h = StatusHeight(w);
+        return std::max(TextHeight(ID_STATUS, width), Scale(rc.bottom < Scale(400) ? 32 : 48));
+    }
+    int RowHeight() const { return field.height ? field.height : Scale(26); }
+
+    void Layout()
+    {
+        if (IsIconic(hwnd))
+            return;
+        const int m = Scale(kMargin), gap = Scale(kGap), fh = RowHeight();
+        const Items for_lights = LightItems(), for_address = AddressItems();
+        auto rows_of = [](const std::vector<window_parts::Spot>& spots) { return spots.back().row + 1; };
+        auto below = [&](int width) {
+            const int w = std::max(1, width - 2 * m);
+            return (rows_of(window_parts::Wrap(for_lights, w)) + rows_of(window_parts::Wrap(for_address, w)) + 1) * (fh + gap) + StatusHeight(w) + gap + m;
+        };
+        // (on a screen with too little room for a few lights and all that is under them it scrolls)
+        const RECT rc = scroll.Area(hwnd, [&](int width) { return m + TextHeight(ID_INTRO, width - 2 * m) + gap + Scale(70) + gap + below(width); });
+        const int w = std::max(1, int(rc.right) - 2 * m), intro = TextHeight(ID_INTRO, w), said_h = StatusHeight(w);
         MoveWindow(Item(ID_INTRO), m, m, w, intro, TRUE);
         int y = m + intro + gap;
-        int below = 3 * (fh + gap) + said_h + gap + m;
-        int list_h = std::max(Scale(70), int(rc.bottom) - y - below);
+        const int list_h = std::max(Scale(70), int(rc.bottom) - y - gap - below(rc.right));
         MoveWindow(list, m, y, w, list_h, TRUE);
         y += list_h + gap;
-        int x = m;
-        auto place = [&](int id, int width) {
-            MoveWindow(Item(id), x, y, width, fh, TRUE);
-            x += width + gap;
+        auto place = [&](std::initializer_list<int> ids, const Items& items) {
+            const auto spots = window_parts::Wrap(items, w);
+            size_t i = 0;
+            for (int id : ids) {
+                const int drop = id == ID_ADDRESS ? field.drop : 0;
+                MoveWindow(Item(id), m + spots[i].x, y + spots[i].row * (fh + gap) + drop, std::min(items[i].width, w - spots[i].x), fh - drop, TRUE);
+                i++;
+            }
+            y += rows_of(spots) * (fh + gap);
         };
-        // (as wide as the longest text it takes)
-        place(ID_ADD, add_width);
-        place(ID_FORGET, ButtonWidth(ID_FORGET, 84));
-        x += gap;
-        place(ID_DARK, std::min(TextWidth(ID_DARK) + Scale(24), int(rc.right) - m - x));
-        y += fh + gap;
+        place({ ID_ADD, ID_POWER, ID_FORGET, ID_DARK }, for_lights);
         MoveWindow(status, m, y, w, said_h, TRUE);
         y += said_h + gap;
-        x = m;
-        place(ID_ADDRESS_LABEL, TextWidth(ID_ADDRESS_LABEL) + Scale(4));
-        MoveWindow(Item(ID_ADDRESS), x, y + field.drop, Scale(120), fh - field.drop, TRUE);
-        x += Scale(120) + gap;
-        place(ID_BY_ADDRESS, ButtonWidth(ID_BY_ADDRESS, 90));
-        y += fh + gap;
-        x = m;
-        place(ID_FIND, find_width);
-        int close = ButtonWidth(ID_CLOSE, 84);
-        MoveWindow(Item(ID_CLOSE), rc.right - m - close, y, close, fh, TRUE);
+        place({ ID_ADDRESS_LABEL, ID_ADDRESS, ID_BY_ADDRESS }, for_address);
+        MoveWindow(Item(ID_FIND), m, y, find_width, fh, TRUE);
+        const int close = ButtonWidth(ID_CLOSE, 84);
+        MoveWindow(Item(ID_CLOSE), m + w - close, y, close, fh, TRUE);
+        scroll.Place();
         InvalidateRect(hwnd, nullptr, TRUE);
     }
 
-    int add_width = 0, find_width = 0;
+    int add_width = 0, power_width = 0, find_width = 0;
     /// The buttons whose text changes are as wide as their longest text
     void MeasureButtons()
     {
-        wchar_t now[100] = {};
-        auto widest = [&](int id, std::initializer_list<const wchar_t*> texts, int least) {
-            GetWindowTextW(Item(id), now, int(std::size(now)));
-            int width = 0;
-            for (const wchar_t* text : texts) {
-                SetWindowTextW(Item(id), text);
-                width = std::max(width, ButtonWidth(id, least));
-            }
-            SetWindowTextW(Item(id), now);
+        auto widest = [&](std::initializer_list<const wchar_t*> texts, int least) {
+            int width = Scale(least);
+            for (const wchar_t* text : texts)
+                width = std::max(width, window_parts::TextWidth(hwnd, font, text) + Scale(24));
             return width;
         };
-        add_width = widest(ID_ADD, { T(L"Add"), T(L"Pair"), T(L"Pair again") }, 84);
-        find_width = widest(ID_FIND, { T(L"Find smart lights"), T(L"Stop") }, 130);
+        add_width = widest({ T(L"Add"), T(L"Pair"), T(L"Pair again") }, 84);
+        power_width = widest({ T(L"Turn on"), T(L"Turn off") }, 84);
+        find_width = widest({ T(L"Find smart lights"), T(L"Stop") }, 130);
     }
 
     static std::wstring Condition(const net::LightView& v, bool on)
     {
         switch (v.condition) {
         case net::Condition::Connecting: return T(L"Connecting…");
-        case net::Condition::Lit: return T(L"Lit by Lightswitch");
+        case net::Condition::Lit: return T(L"On");
         case net::Condition::Dark: return T(L"Off with the PC");
-        case net::Condition::NotReachable: return T(L"Doesn’t answer");
-        case net::Condition::NotPaired: return T(L"Has to be paired again");
-        case net::Condition::WrongKey: return T(L"Not the bridge you paired");
-        case net::Condition::NotListening: return T(L"Doesn’t take colors");
-        case net::Condition::PortTaken: return T(L"Can’t be reached");
-        default: return on ? T(L"Has its own colors") : T(L"Off on the Lighting page");
+        case net::Condition::NotReachable: return T(L"Not responding");
+        case net::Condition::NotPaired: return T(L"Needs to be paired again");
+        case net::Condition::WrongKey: return T(L"Not the bridge that was paired");
+        case net::Condition::NotListening: return T(L"Doesn’t accept colors");
+        case net::Condition::PortTaken: return T(L"UDP port 4002 is in use");
+        default: return on ? T(L"On (lighting off)") : T(L"Off");
         }
     }
 
@@ -281,9 +281,10 @@ struct Window
             r.needs_pairing = v.condition == net::Condition::NotPaired || v.condition == net::Condition::WrongKey;
             r.name = v.light.name;
             r.address = Wide(net::AddressText(v.light.ip));
-            bool on = std::any_of(status_now.devices.begin(), status_now.devices.end(),
-                                  [&](const lighting::DeviceView& d) { return d.key == r.key && d.on; });
-            r.status = Condition(v, on);
+            for (const lighting::DeviceView& d : status_now.devices)
+                if (d.key == r.key)
+                    r.known = true, r.on = d.on;
+            r.status = Condition(v, r.on);
             out.push_back(std::move(r));
         }
         for (const auto& c : lights->Candidates()) {
@@ -293,7 +294,7 @@ struct Window
             r.kind = c.light.kind;
             r.name = c.light.name;
             r.address = Wide(net::AddressText(c.light.ip));
-            r.status = c.pair ? T(L"Has to be paired") : T(L"Ready to add");
+            r.status = c.pair ? T(L"Needs to be paired") : T(L"Ready to add");
             out.push_back(std::move(r));
         }
         return out;
@@ -305,17 +306,22 @@ struct Window
     std::wstring Say(const net::Progress& p) const
     {
         std::wstring port = p.port_taken ? std::wstring(L" ")
-                + T(L"Govee lights couldn’t be looked for: another program uses UDP port 4002. Close it and search again.")
+                + T(L"Couldn’t search for Govee lights because another program uses UDP port 4002. Close that program and search again.")
                                          : std::wstring();
         switch (p.state) {
         case State::Searching:
-            return T(L"Looking for smart lights. This takes about ten seconds.");
+            return T(L"Searching for smart lights. This takes about 10 seconds.");
         case State::Searched: {
             size_t found = 0, pair = 0;
             for (const auto& r : rows) {
                 found += !r.added;
                 pair += !r.added && r.pair;
             }
+            // (an old Windows 10: nobody is to look for the fault at the light)
+            if (!found && p.mdns_unavailable)
+                return T(L"This version of Windows can’t search for WLED, Philips Hue and Nanoleaf lights. Enter the light’s IP address below "
+                         L"and press Check. Your router’s list of devices, or the light’s own app, shows it.")
+                    + port;
             if (!found)
                 return T(L"No new smart lights found. Check that they have power and are on the same network as this PC. For Govee, "
                          L"turn on LAN Control for the light in the Govee Home app.")
@@ -326,28 +332,27 @@ struct Window
                 + port;
         }
         case State::PressHue:
-            return T(L"Press the round button on the Hue Bridge now. Lightswitch waits up to a minute for it.");
+            return T(L"Press the round button on the Hue Bridge within one minute.");
         case State::HoldNanoleaf:
-            return T(L"Hold the power button on the Nanoleaf controller for 5 to 7 seconds, until its light flashes. Lightswitch waits "
-                     L"up to a minute for it.");
+            return T(L"Hold the power button on the Nanoleaf controller for 5 to 7 seconds, until its light flashes. You have one minute.");
         case State::Paired:
             return p.about.rfind("net|hue|", 0) == 0
                 ? T(L"Paired. Select the lamps you want (Ctrl+A for all) and press Add.")
-                : T(L"Paired and added. Switch it on under Smart lights on the Lighting page.");
+                : T(L"Paired and added. Press Turn on to light it, here or later on the Lighting page.");
         case State::PairingTimedOut:
             return T(L"The button wasn’t pressed in time. Press Pair to try again.");
         case State::PairingFailed:
-            return T(L"Pairing didn’t work: the light refused, or stopped answering. Try again, or switch it off and on first.");
+            return T(L"Pairing failed: the light refused or stopped responding. Turn the light off and on, then try again.");
         case State::AskingAddress:
-            return lang::Fill(T(L"Asking %1…"), { asked_address });
+            return lang::Fill(T(L"Checking %1…"), { asked_address });
         case State::NoLightThere:
-            return lang::Fill(T(L"No WLED, Hue, Nanoleaf or Govee light answers at %1."), { asked_address }) + port;
+            return lang::Fill(T(L"No WLED, Hue, Nanoleaf or Govee light found at %1. Check the address and that the light has power."), { asked_address }) + port;
         case State::Added:
-            return T(L"Added. Switch on what you added under Smart lights on the Lighting page.");
+            return T(L"Added. Press Turn on to light what you added, here or later on the Lighting page.");
         case State::TooMany:
             return T(L"The list is full. Forget a light you don’t use, then add this one.");
         default:
-            return rows.empty() ? T(L"No smart lights added yet. Switch them on, then press “Find smart lights”.") : L"";
+            return rows.empty() ? T(L"No smart lights added yet. Make sure your lights have power, then press “Find smart lights”.") : L"";
         }
     }
 
@@ -375,8 +380,23 @@ struct Window
         if (text != said)
             Tell(text);
         const wchar_t* find = Busy(progress.state) ? T(L"Stop") : T(L"Find smart lights");
-        SetText(ID_FIND, find);
+        const bool other = window_parts::SetText(Item(ID_FIND), find);
         UpdateButtons();
+        if (other)
+            window_parts::GiveKeys(hwnd, { ID_CLOSE });
+        // A search has ended: Enter goes on with what it found, rather than to search all over again
+        if (Busy(before) && progress.state == State::Searched) {
+            const bool found = std::any_of(rows.begin(), rows.end(), [](const Row& r) { return !r.added; });
+            HWND focus = GetFocus();
+            HWND& at = focus && IsChild(hwnd, focus) ? focus : kept.was; // (looking elsewhere meanwhile: for when the user is back)
+            if (at == Item(ID_FIND) || at == Item(ID_BY_ADDRESS) || (found && at == Item(ID_ADDRESS)))
+                if (HWND to = found ? list : progress.mdns_unavailable ? Item(ID_ADDRESS) : nullptr) {
+                    kept.was = to;
+                    if (&at == &focus)
+                        SetFocus(to);
+                }
+        }
+        before = progress.state;
         // (a second's delay is fine for what the lights do; what the user waits for shows sooner)
         SetTimer(hwnd, kTimer, Busy(progress.state) ? 300 : 1000, nullptr);
     }
@@ -390,15 +410,7 @@ struct Window
         SetWindowTextW(status, text.c_str());
         if (StatusHeight(width) != before)
             Layout();
-        NotifyWinEvent(EVENT_OBJECT_LIVEREGIONCHANGED, status, OBJID_CLIENT, CHILDID_SELF);
-    }
-
-    void SetText(int id, const wchar_t* text)
-    {
-        wchar_t now[100] = {};
-        GetWindowTextW(Item(id), now, int(std::size(now)));
-        if (wcscmp(now, text) != 0)
-            SetWindowTextW(Item(id), text);
+        spoken::Names::Say(status);
     }
 
     void Fill(std::vector<Row> now)
@@ -477,8 +489,16 @@ struct Window
         bool add = std::any_of(chosen.begin(), chosen.end(), [](const Row* r) { return !r->added && !r->pair; });
         bool pair = !add && chosen.size() == 1 && CanPair(*chosen[0]);
         bool forget = std::any_of(chosen.begin(), chosen.end(), [](const Row* r) { return r->added; });
-        SetText(ID_ADD, pair ? (chosen[0]->added ? T(L"Pair again") : T(L"Pair")) : T(L"Add"));
+        // (the light's switch is the Lighting page's; it is here too, as this is where a light is new)
+        const bool power = std::any_of(chosen.begin(), chosen.end(), [](const Row* r) { return r->known; });
+        const bool off = std::any_of(chosen.begin(), chosen.end(), [](const Row* r) { return r->known && !r->on; });
+        bool other = window_parts::SetText(Item(ID_ADD), pair ? (chosen[0]->added ? T(L"Pair again") : T(L"Pair")) : T(L"Add"));
+        other |= window_parts::SetText(Item(ID_POWER), power && !off ? T(L"Turn off") : T(L"Turn on"));
+        if (other)
+            window_parts::GiveKeys(hwnd, { ID_CLOSE });
+        turns_on = off;
         Enable(ID_ADD, add || pair);
+        Enable(ID_POWER, power);
         Enable(ID_FORGET, forget);
         Enable(ID_DARK, forget);
         bool dark = forget && std::all_of(chosen.begin(), chosen.end(), [](const Row* r) { return !r->added || r->dark; });
@@ -486,40 +506,25 @@ struct Window
             Button_SetCheck(Item(ID_DARK), dark ? BST_CHECKED : BST_UNCHECKED);
     }
 
+    bool turns_on = false; ///< what ID_POWER does now
     /// (a button that goes gray under the keyboard passes it to the list)
-    void Enable(int id, bool on)
-    {
-        HWND item = Item(id);
-        if (bool(IsWindowEnabled(item)) == on)
-            return;
-        if (!on && GetFocus() == item)
-            SetFocus(list);
-        EnableWindow(item, on);
-    }
+    void Enable(int id, bool on) { window_parts::Enable(hwnd, id, on, list); }
 
     void ByAddress()
     {
-        wchar_t text[40] = {};
-        GetWindowTextW(Item(ID_ADDRESS), text, int(std::size(text)));
-        std::wstring typed = text;
-        while (!typed.empty() && iswspace(typed.back()))
-            typed.pop_back();
-        while (!typed.empty() && iswspace(typed.front()))
-            typed.erase(typed.begin());
-        std::string ascii;
-        for (wchar_t c : typed)
-            ascii += c < 128 ? char(c) : '?';
+        const std::string ascii = CleanAddress(window_parts::TextOf(Item(ID_ADDRESS)));
         auto ip = net::ReadAddress(ascii);
         if (!ip) {
-            Tell(T(L"That isn’t an address on a home network. It looks like 192.168.1.20; your router’s list of devices, or the "
-                   L"light’s own app, shows it."));
+            Tell(T(L"That isn’t an IP address on a home network. It looks like 192.168.1.20. Your router’s list of devices, or the light’s "
+                   L"own app, shows it."));
             SetFocus(Item(ID_ADDRESS));
             SendMessageW(Item(ID_ADDRESS), EM_SETSEL, 0, -1);
             // (until something else is to be said)
             SetTimer(hwnd, kTimer, 15000, nullptr);
             return;
         }
-        asked_address = typed;
+        asked_address = Wide(ascii);
+        SetWindowTextW(Item(ID_ADDRESS), asked_address.c_str()); // (what is asked is what is seen there)
         lights->AddByAddress(*ip);
         Update();
     }
@@ -531,8 +536,8 @@ struct Window
         const std::wstring text = (count == 1 ? lang::Fill(T(L"Forget “%1”?"), { name }) // lang: a question; %1: a light's name
                                               : TN(L"Forget %1 light?|Forget %1 lights?", static_cast<long long>(count)))
             + L"\n\n"
-            + T(L"Lightswitch gives back what it lit and forgets the switch and colors it had here. Nanoleaf lights, and the last light "
-                L"of a Hue Bridge, have to be paired again if you want them back.");
+            + T(L"What Lightswitch lit goes back to how it was, and its settings here are deleted. Nanoleaf lights, and the last light of a Hue "
+                L"Bridge, must be paired again if you want them back.");
         const HWND window = hwnd;
         return info_window::Ask(window, T(L"Lightswitch — Smart lights"), text, { { IDOK, T(L"&Forget") }, { IDCANCEL, T(L"Cancel") } }, IDCANCEL, IDCANCEL) == IDOK // lang: a button: the light is not Lightswitch's any more
             && IsWindow(window);
@@ -572,6 +577,17 @@ struct Window
                 if (adding ? !r.added && !r.pair : chosen.size() == 1 && CanPair(r))
                     adding ? lights->Add(r.key) : lights->Pair(r.added ? OwnerOf(r.key) : r.key);
             engine->DevicesChanged(); // (the Lighting page shows it at once)
+            Update();
+            break;
+        }
+        case ID_POWER: {
+            std::vector<std::string> keys;
+            for (const Row* r : Selected())
+                if (r->known && r->on != turns_on)
+                    keys.push_back(r->key);
+            const bool on = turns_on;
+            for (const auto& key : keys)
+                engine->SetDeviceOn(key, on);
             Update();
             break;
         }
@@ -625,8 +641,7 @@ struct Window
         MeasureButtons();
         for (int i = 0; i < kColumns; i++)
             ListView_SetColumnWidth(list, i, MulDiv(ListView_GetColumnWidth(list, i), int(dpi), int(old_dpi)));
-        SetWindowPos(hwnd, nullptr, suggested.left, suggested.top, suggested.right - suggested.left, suggested.bottom - suggested.top,
-                     SWP_NOZORDER | SWP_NOACTIVATE);
+        window_parts::MoveTo(hwnd, suggested);
         Layout();
     }
 };
@@ -636,12 +651,13 @@ Window* instance = nullptr;
 LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 {
     Window* w = instance;
+    if (w && (w->kept.Handle(hwnd, msg, wParam) || w->scroll.Handle(msg, wParam)))
+        return 0;
     switch (msg) {
     case WM_CREATE:
         w->hwnd = hwnd;
         dark_window::Follow(hwnd);
         w->Create();
-        w->MeasureButtons();
         w->Layout();
         return 0;
     case WM_SIZE:
@@ -652,23 +668,10 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
         if (w)
             w->Rescale(HIWORD(wParam), *reinterpret_cast<const RECT*>(lParam));
         return 0;
-    case WM_ACTIVATE:
-        // The keyboard comes back to where it was (a plain window would forget it)
-        if (w && LOWORD(wParam) == WA_INACTIVE)
-            w->had_focus = GetFocus();
-        break;
-    case WM_SETFOCUS:
-        if (w)
-            SetFocus(w->had_focus && IsChild(hwnd, w->had_focus) ? w->had_focus : w->Item(ID_FIND));
-        return 0;
     case DM_GETDEFID: // Enter: what the keyboard is at (see TakesDialogKeys)
         if (w) {
-            HWND focus = GetFocus();
-            // (a button that got the keyboard by a click: Enter presses that one, not the search)
-            if (focus && IsChild(hwnd, focus) && SendMessageW(focus, WM_GETDLGCODE, 0, 0) & (DLGC_UNDEFPUSHBUTTON | DLGC_DEFPUSHBUTTON))
-                return MAKELRESULT(GetDlgCtrlID(focus), DC_HASDEFID);
-            int id = focus == w->Item(ID_ADDRESS) ? ID_BY_ADDRESS : focus == w->list && IsWindowEnabled(w->Item(ID_ADD)) ? ID_ADD : ID_FIND;
-            return MAKELRESULT(id, DC_HASDEFID);
+            const int of_list = IsWindowEnabled(w->Item(ID_ADD)) ? ID_ADD : ID_POWER;
+            return window_parts::DefaultButton(hwnd, { { ID_ADDRESS, ID_BY_ADDRESS }, { ID_LIST, of_list } }, ID_FIND);
         }
         return 0;
     case WM_GETMINMAXINFO:

@@ -1097,6 +1097,9 @@ void Manager::SearchJob()
         });
     });
     std::vector<Found> found;
+    const bool able = !options.finder || options.finder->Available();
+    if (!able && options.log)
+        options.log("Smart lights: this Windows can't look for WLED, Hue and Nanoleaf lights; they can be added by address");
     if (options.finder && !Cut())
         options.finder->Find(1u << int(Kind::Wled) | 1u << int(Kind::Hue) | 1u << int(Kind::Nanoleaf), options.second * 10, job_stop,
                              [&](const Found& f) {
@@ -1133,6 +1136,7 @@ void Manager::SearchJob()
     {
         std::lock_guard lock(mutex);
         progress.port_taken = !port;
+        progress.mdns_unavailable = !able;
         n = candidates.size();
     }
     if (options.log && !Cut())

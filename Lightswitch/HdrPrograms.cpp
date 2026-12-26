@@ -9,6 +9,7 @@
 #include "Modal.hpp"
 #include "Processes.hpp"
 #include "Settings.hpp"
+#include "Spoken.hpp"
 #include "WindowParts.hpp"
 #include "lighting/Log.hpp"
 
@@ -242,6 +243,7 @@ struct Frame
     HWND hwnd = nullptr;
     HFONT font = nullptr;
     UINT dpi = 96;
+    spoken::Names said; ///< the lists' names: they have no label
 
     int Scale(int v) const { return MulDiv(v, dpi, 96); }
 
@@ -283,8 +285,8 @@ struct Frame
         mi.cbSize = sizeof(mi);
         GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTOPRIMARY), &mi);
         int w = rc.right - rc.left, h = rc.bottom - rc.top;
-        SetWindowPos(hwnd, nullptr, (mi.rcWork.left + mi.rcWork.right - w) / 2, (mi.rcWork.top + mi.rcWork.bottom - h) / 2, w, h,
-                     SWP_NOZORDER | SWP_NOACTIVATE);
+        const RECT at = window_parts::FitInto(mi.rcWork, (mi.rcWork.left + mi.rcWork.right - w) / 2, (mi.rcWork.top + mi.rcWork.bottom - h) / 2, w, h);
+        SetWindowPos(hwnd, nullptr, at.left, at.top, at.right - at.left, at.bottom - at.top, SWP_NOZORDER | SWP_NOACTIVATE);
     }
 
     /// Moved to a monitor with another scale: the font at that scale for every control, and the
@@ -293,12 +295,12 @@ struct Frame
     {
         dpi = new_dpi;
         font = window_parts::Refont(hwnd, font, dpi);
-        SetWindowPos(hwnd, nullptr, suggested.left, suggested.top, suggested.right - suggested.left,
-                     suggested.bottom - suggested.top, SWP_NOZORDER | SWP_NOACTIVATE);
+        window_parts::MoveTo(hwnd, suggested);
     }
 
     void End()
     {
+        said.Clear();
         if (font)
             DeleteObject(font);
         font = nullptr;
@@ -383,7 +385,7 @@ struct Picker : Frame
     void Create(HWND dlg)
     {
         Begin(dlg, 520, 340);
-        Child(L"STATIC", T(L"Pick a program by one of its windows:"), 0, ID_PICK_INTRO);
+        Child(L"STATIC", T(L"Choose a program by one of its windows:"), 0, ID_PICK_INTRO);
         list = Child(WC_LISTVIEWW, L"", LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS | WS_TABSTOP, ID_PICK_LIST, WS_EX_CLIENTEDGE);
         ListView_SetExtendedListViewStyle(list, LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER);
         const wchar_t* headers[] = { T(L"Window"), T(L"Program") }; // lang: the heading of a column: windows' titles, programs' file names; max 18
@@ -408,9 +410,11 @@ struct Picker : Frame
         }
         if (!windows.empty())
             ListView_SetItemState(list, 0, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
+        said.Name(list, T(L"Programs with an open window")); // lang: for a screen reader: the name of a list
+        window_parts::GiveKeys(hwnd, { IDCANCEL });
         Layout();
         UpdateButtons();
-        SetFocus(list);
+        SetFocus(windows.empty() ? GetDlgItem(hwnd, IDCANCEL) : list);
     }
 
     void Layout()
@@ -432,7 +436,7 @@ struct Picker : Frame
         MoveWindow(GetDlgItem(hwnd, ID_PICK_ADD), w - m - 2 * bw - gap, h - m - row, bw, row, TRUE);
     }
 
-    void UpdateButtons() { EnableWindow(GetDlgItem(hwnd, ID_PICK_ADD), Selected() >= 0); }
+    void UpdateButtons() { window_parts::Enable(hwnd, ID_PICK_ADD, Selected() >= 0, list); }
 
     void Choose()
     {
@@ -479,6 +483,11 @@ INT_PTR CALLBACK PickerProc(HWND dlg, UINT msg, WPARAM wParam, LPARAM lParam)
             UINT code = reinterpret_cast<NMHDR*>(lParam)->code;
             if (code == LVN_ITEMCHANGED)
                 p->UpdateButtons();
+            else if (code == LVN_GETEMPTYMARKUP) {
+                window_parts::EmptyListText(lParam, T(L"No other program has a window open"));
+                SetWindowLongPtrW(dlg, DWLP_MSGRESULT, TRUE);
+                return TRUE;
+            }
             else if (code == NM_DBLCLK && reinterpret_cast<NMITEMACTIVATE*>(lParam)->iItem >= 0)
                 p->Choose();
         }
@@ -515,7 +524,7 @@ struct ListWindow : Frame
     void Create(HWND dlg)
     {
         Begin(dlg, 460, 300);
-        Child(L"STATIC", T(L"HDR turns on while any of these programs is running, and goes back to its previous setting when they all close."),
+        Child(L"STATIC", T(L"HDR turns on while any of these programs is running and returns to its previous setting when they have all closed."),
               0, ID_INTRO);
         list = Child(WC_LISTVIEWW, L"", LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS | LVS_NOCOLUMNHEADER | WS_TABSTOP, ID_LIST,
                      WS_EX_CLIENTEDGE);
@@ -529,6 +538,8 @@ struct ListWindow : Frame
         Child(WC_BUTTONW, T(L"Remove"), BS_PUSHBUTTON | WS_TABSTOP, ID_REMOVE);
         Child(WC_BUTTONW, T(L"Close"), BS_DEFPUSHBUTTON | WS_TABSTOP, ID_CLOSE);
         SendMessageW(hwnd, DM_SETDEFID, ID_CLOSE, 0);
+        said.Name(list, T(L"Programs that turn on HDR")); // lang: for a screen reader: the name of a list
+        window_parts::GiveKeys(hwnd, { ID_CLOSE });
         names = Load();
         std::sort(names.begin(), names.end(), [](const auto& a, const auto& b) { return _wcsicmp(a.c_str(), b.c_str()) < 0; });
         Layout();
@@ -577,12 +588,11 @@ struct ListWindow : Frame
 
     void UpdateButtons()
     {
-        HWND remove = GetDlgItem(hwnd, ID_REMOVE);
-        bool can_remove = Selected() >= 0;
-        // A button that greys while it has the focus would leave the keyboard nowhere
-        if (!can_remove && GetFocus() == remove)
-            SetFocus(list);
-        EnableWindow(remove, can_remove);
+        // (a button that goes gray, or a list with nothing left in it, would leave the keyboard nowhere)
+        HWND to = names.empty() ? GetDlgItem(hwnd, ID_ADD_RUNNING) : list;
+        window_parts::Enable(hwnd, ID_REMOVE, Selected() >= 0, to);
+        if (names.empty() && GetFocus() == list)
+            SetFocus(to);
     }
 
     /// Every change is stored at once, and the watching follows it
