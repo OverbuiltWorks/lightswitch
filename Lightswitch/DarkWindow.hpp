@@ -73,6 +73,9 @@ void Follow(HWND window);
 
 /// What a hotkey box says for a key as HKM_GETHOTKEY has it (0: none). The box can't be asked for it
 void SetKeyText(std::wstring (*text)(WORD key));
+/// Has a hotkey box say that in the light theme and in a contrast theme too: Windows' own names leave out
+/// the keys for sound and the like
+void FollowKeyText(HWND box);
 
 /// Only the title bar, for a window that draws all the rest itself
 void TitleBar(HWND window, bool dark);

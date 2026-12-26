@@ -458,9 +458,9 @@ void DrawKey(HWND box, HDC dc)
     RECT rc;
     GetClientRect(box, &rc);
     const bool enabled = IsWindowEnabled(box) != 0;
-    Fill(dc, rc, enabled ? kField : kFace);
+    Fill(dc, rc, Color(enabled ? COLOR_WINDOW : COLOR_BTNFACE));
     HGDIOBJ old = SelectObject(dc, reinterpret_cast<HGDIOBJ>(SendMessageW(box, WM_GETFONT, 0, 0)));
-    SetTextColor(dc, enabled ? kText : kGray);
+    SetTextColor(dc, Color(enabled ? COLOR_WINDOWTEXT : COLOR_GRAYTEXT));
     rc.left += 1;
     const std::wstring words = key_text(WORD(SendMessageW(box, HKM_GETHOTKEY, 0, 0)));
     DrawTextW(dc, words.c_str(), -1, &rc, DT_SINGLELINE | DT_NOPREFIX);
@@ -617,6 +617,38 @@ void Dress(HWND control, bool dark)
     }
 }
 
+/// A hotkey box in the light theme: only its words are drawn here (in the dark one ControlProc sees to all)
+LRESULT CALLBACK KeyTextProc(HWND box, UINT message, WPARAM wparam, LPARAM lparam, UINT_PTR id, DWORD_PTR)
+{
+    if (message == WM_NCDESTROY)
+        RemoveWindowSubclass(box, KeyTextProc, id);
+    if (Now())
+        return DefSubclassProc(box, message, wparam, lparam);
+    switch (message) {
+    case WM_ERASEBKGND: return 1;
+    case WM_PRINTCLIENT: DrawKey(box, reinterpret_cast<HDC>(wparam)); return 0;
+    case WM_PAINT: {
+        PAINTSTRUCT ps;
+        DrawKey(box, BeginPaint(box, &ps));
+        EndPaint(box, &ps);
+        return 0;
+    }
+    case WM_SETFOCUS:
+    case WM_KILLFOCUS:
+    case WM_ENABLE:
+    case WM_KEYDOWN:
+    case WM_SYSKEYDOWN:
+    case WM_KEYUP:
+    case WM_SYSKEYUP:
+    case HKM_SETHOTKEY: {
+        LRESULT result = DefSubclassProc(box, message, wparam, lparam);
+        InvalidateRect(box, nullptr, FALSE);
+        return result;
+    }
+    default: return DefSubclassProc(box, message, wparam, lparam);
+    }
+}
+
 LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam, UINT_PTR id, DWORD_PTR state);
 
 /// The window as the theme is now
@@ -746,6 +778,12 @@ void Follow(HWND window)
 void SetKeyText(std::wstring (*text)(WORD key))
 {
     key_text = text;
+}
+
+void FollowKeyText(HWND box)
+{
+    if (key_text)
+        SetWindowSubclass(box, KeyTextProc, kSubclass + 1, 0);
 }
 
 void TitleBar(HWND window, bool dark)

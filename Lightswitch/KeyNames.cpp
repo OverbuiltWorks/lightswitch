@@ -166,6 +166,37 @@ std::wstring Wasd(HKL keyboard)
     return s.size() == 4 ? s : L"WASD";
 }
 
+const wchar_t* Special(BYTE virtual_key)
+{
+    switch (virtual_key) {
+    case VK_CANCEL:
+    case VK_PAUSE: return T(L"Pause");
+    case VK_SNAPSHOT: return T(L"Print Screen");
+    case VK_NUMLOCK: return T(L"Num Lock");
+    case VK_APPS: return T(L"Menu");
+    case VK_SLEEP: return T(L"Sleep");
+    case VK_BROWSER_BACK: return T(L"Browser back");
+    case VK_BROWSER_FORWARD: return T(L"Browser forward");
+    case VK_BROWSER_REFRESH: return T(L"Browser refresh");
+    case VK_BROWSER_STOP: return T(L"Browser stop");
+    case VK_BROWSER_SEARCH: return T(L"Browser search");
+    case VK_BROWSER_FAVORITES: return T(L"Browser favorites");
+    case VK_BROWSER_HOME: return T(L"Browser home");
+    case VK_VOLUME_MUTE: return T(L"Mute");
+    case VK_VOLUME_DOWN: return T(L"Volume down");
+    case VK_VOLUME_UP: return T(L"Volume up");
+    case VK_MEDIA_NEXT_TRACK: return T(L"Next track");
+    case VK_MEDIA_PREV_TRACK: return T(L"Previous track");
+    case VK_MEDIA_STOP: return T(L"Stop");
+    case VK_MEDIA_PLAY_PAUSE: return T(L"Play or pause");
+    case VK_LAUNCH_MAIL: return T(L"Mail");
+    case VK_LAUNCH_MEDIA_SELECT: return T(L"Media player");
+    case VK_LAUNCH_APP1: return T(L"This PC"); // lang: a key that opens Windows' "This PC"
+    case VK_LAUNCH_APP2: return T(L"Calculator"); // lang: a key that opens the calculator
+    default: return nullptr;
+    }
+}
+
 unsigned ScanOfMessage(WPARAM key, LPARAM info)
 {
     switch (key) {

@@ -334,7 +334,7 @@ inline bool SetText(HWND control, const std::wstring& text)
 
 /// Access keys for the window's buttons, and for the labels before fields, that have none (see WithKeys);
 /// not for those in `without` (what Escape does, or the same button in every row)
-inline void GiveKeys(HWND parent, std::initializer_list<int> without)
+inline void GiveKeys(HWND parent, const std::vector<int>& without)
 {
     std::vector<HWND> controls;
     std::vector<std::wstring> texts;

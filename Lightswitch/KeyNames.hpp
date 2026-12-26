@@ -23,6 +23,10 @@ std::wstring Full(const lighting::keylayout::Cell& cell, int number, HKL keyboar
 /// The four keys games are played with, as they are printed: WASD, or ZQSD on a French keyboard
 std::wstring Wasd(HKL keyboard);
 
+/// The keys for sound, a browser and the like, by their virtual key: Windows has no names for them, or
+/// those of others in the same places. Null: Windows' own name is the right one
+const wchar_t* Special(BYTE virtual_key);
+
 /// Which key a WM_KEYDOWN or WM_KEYUP is about (keylayout::Key::scan), 0: can't be told
 unsigned ScanOfMessage(WPARAM key, LPARAM info);
 

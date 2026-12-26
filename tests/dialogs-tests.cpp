@@ -3,6 +3,9 @@
 /* What the settings windows and dialogs decide: which size they take and what wraps or scrolls on a small
  * screen, what Enter presses, which letters go with Alt, and what an update does next. No window is opened. */
 
+#include "Hotkeys.hpp"
+#include "KeyNames.hpp"
+#include "SmartLightsWindow.hpp"
 #include "UpdateCore.hpp"
 #include "WindowParts.hpp"
 #include "WindowScroll.hpp"
@@ -88,6 +91,43 @@ void ColumnTests()
     Check(w[5] == 160 && w[0] == 100, "with too little none gets too narrow to read");
 }
 
+/// The Hotkeys window: its columns fit the screen, side by side or one above the other
+void HotkeyTests()
+{
+    for (const RECT& work : kScreens)
+        for (int dpi : { 96, 120, 144, 192 })
+            for (int longer : { 100, 170 }) // (percent: a language with longer words)
+                for (int scene : { 0, 130, 400 }) {
+                    const int label = 150 * longer / 100 * dpi / 96, clear = 70 * longer / 100 * dpi / 96, room = int(work.right - work.left) - 90;
+                    const auto c = hotkeys::FitColumns(label, scene * dpi / 96, clear, room, dpi);
+                    Check(c.Width() <= room, "the Hotkeys window is never wider than its screen");
+                    Check(c.box >= 90 * dpi / 96 && c.label == label && (!scene || c.scene >= 90 * dpi / 96), "and every column can still be read");
+                }
+    const auto wide = hotkeys::FitColumns(150, 300, 70, 1800, 96);
+    Check(!wide.stacked && wide.scene == 210 && wide.box == 150, "with room enough the scenes are beside the actions");
+    Check(hotkeys::FitColumns(500, 420, 238, 1276, 192).stacked, "with too little they are below them");
+    Check(key_names::Special(VK_MEDIA_PLAY_PAUSE) && key_names::Special(VK_VOLUME_UP) && !key_names::Special('E') && !key_names::Special(VK_UP),
+          "the keys for sound have names");
+}
+
+/// Smart lights: the address that is asked is the one that was meant
+void AddressTests()
+{
+    using smart_lights_window::CleanAddress;
+    for (const wchar_t* typed : { L"192.168.100.120", L" 192.168.100.120", L"192.168.100.120 \r\n", L"\x200E" L"192.168.100.120\xA0", L"http://192.168.100.120",
+                                  L"https://192.168.100.120/", L"HTTP://192.168.100.120:80/index.html?x=1", L"192.168.100.120:16021", L"192.168.100.120/settings" })
+        Check(CleanAddress(typed) == "192.168.100.120", "an address with what surrounds it");
+    for (const wchar_t* typed : { L"192.168.1.12 0", L"192.168.1", L"192.168.1.20.5", L"wled.local" }) {
+        const std::string clean = CleanAddress(typed);
+        Check(clean != "192.168.1.120" && clean != "192.168.1.20" && clean != "192.168.1.12", "a wrong one doesn't become another, valid one");
+    }
+    // (39: the longest an address of the new kind is; the whole of it is seen, and so refused as one)
+    const std::wstring longest = L"fe80:1234:5678:9abc:def0:1234:5678:9abc";
+    Check(longest.size() == 39 && CleanAddress(longest) == std::string(longest.begin(), longest.end()) && smart_lights_window::kAddressLimit >= 39 + 20,
+          "nothing is cut off at the end");
+    Check(CleanAddress(L"").empty() && CleanAddress(L"  http://  ").empty(), "nothing typed");
+}
+
 void EnterTests()
 {
     using window_parts::EnterPresses;
@@ -148,6 +188,8 @@ int DialogTests()
     SizeTests();
     WrapTests();
     ColumnTests();
+    HotkeyTests();
+    AddressTests();
     EnterTests();
     KeyTests();
     ScrollTests();
