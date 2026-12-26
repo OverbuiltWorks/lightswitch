@@ -67,6 +67,7 @@ int SceneHotkeysTests(); // scene-hotkeys-tests.cpp
 int ReadyScenesTests();  // ready-scenes-tests.cpp
 int AvailabilityTests(); // availability-tests.cpp
 int DarkWindowTests(); // dark-window-tests.cpp
+int DialogTests();     // dialogs-tests.cpp
 int MenusTests();        // menus-tests.cpp
 int RemoteTests();       // remote-tests.cpp
 int MonitorSwitchTests(); // monitor-switch-tests.cpp
@@ -2208,6 +2209,7 @@ int main()
     failures += SceneHotkeysTests();
     failures += AvailabilityTests();
     failures += DarkWindowTests();
+    failures += DialogTests();
     failures += MenusTests();
     failures += RemoteTests();
     failures += MonitorSwitchTests();
