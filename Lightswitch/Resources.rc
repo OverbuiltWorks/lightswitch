@@ -40,8 +40,8 @@ BEGIN
             MENUITEM "Monitor &backlight while HDR is on", CMD_BACKLIGHT_IN_HDR
             POPUP "Li&ghting options"
             BEGIN
-                MENUITEM "Lighting off &when locked or asleep", CMD_AUTO_DARK
-                MENUITEM "Lighting off when the &monitors are off", CMD_MONITOR_DARK
+                MENUITEM "Turn off lighting &when locked or asleep", CMD_AUTO_DARK
+                MENUITEM "Turn off lighting when the &monitors are off", CMD_MONITOR_DARK
                 MENUITEM "Lighting in its own notification i&con", CMD_LIGHTING_TRAY
                 MENUITEM "Memory &temperatures and CPU fan", CMD_MEMORY_TEMPS // lang: place temperatures
             END
@@ -57,14 +57,14 @@ BEGIN
             END
             POPUP "E&xperimental"
             BEGIN
-                MENUITEM "Switch the &monitors off while a virtual display is used", CMD_EXPERIMENTAL_MONITORS
+                MENUITEM "Turn off &monitors while using a virtual display", CMD_EXPERIMENTAL_MONITORS
             END
         END
         POPUP "Help and &troubleshooting"
         BEGIN
             MENUITEM "Quick &guide…",                 CMD_GUIDE
-            MENUITEM "&Full guide (opens your browser)", CMD_WEB_GUIDE
-            MENUITEM "Look for a new &version…", CMD_WEB_RELEASES // lang: place version
+            MENUITEM "&Full guide (opens in browser)", CMD_WEB_GUIDE
+            MENUITEM "Check for &updates…", CMD_WEB_RELEASES // lang: place version
             MENUITEM "&Run the self-test",            CMD_SELFTEST
             MENUITEM "Open &diagnostics log",         CMD_OPEN_LOG
             MENUITEM "&About Lightswitch…",           CMD_ABOUT
@@ -83,7 +83,7 @@ BEGIN
     TXT_TIP_HDR_OFF             "HDR off"
     TXT_TIP_NO_HDR              "No HDR display"
     TXT_TIP_BRIGHTNESS_UNKNOWN  "Brightness"
-    TXT_HDR_SWITCH_FAILED       "Windows did not switch HDR."
+    TXT_HDR_SWITCH_FAILED       "Windows couldn't switch HDR. Try again."
     TXT_TIP_SDR_NITS            "SDR %d nits" // lang: the brightness of ordinary (not HDR) content; %d is a number, nits its unit
     TXT_TIP_BACKLIGHT           "backlight %d%%" // lang: after a display's name; the monitor's own brightness; %% is a percent sign
 
@@ -96,7 +96,7 @@ BEGIN
     TXT_DDC_OFF                 "Not adjustable: turn on DDC/CI in the monitor's menu" // lang: DDC/CI is what the setting is called in monitors' own menus
     TXT_DDC_OFF_ALL             "Not adjustable: turn on DDC/CI in the monitors' menus"
     TXT_DUPLICATED              "Not adjustable while displays are duplicated"
-    TXT_VIRTUAL                 "Not adjustable: a virtual display"
+    TXT_VIRTUAL                 "Not adjustable: virtual display"
     TXT_VIRTUAL_ALL             "Not adjustable: virtual displays"
     TXT_DETECTING               "Detecting displays…"
     TXT_NO_DISPLAYS             "No adjustable displays found"

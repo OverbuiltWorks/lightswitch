@@ -28,11 +28,11 @@ info_window::Page GuidePage(bool first_time, bool starts_at_sign_in, bool tells_
     page.icon = true;
     page.heading = first_time ? T(L"Welcome to Lightswitch") : T(L"Lightswitch quick guide");
     page.text = GuideText(hdr);
-    page.small_print = T(L"To see this again: right-click the icon, then Help and troubleshooting, Quick guide."); // lang: the names are those in the menu
-    // Offered, never pre-ticked: ticked only when they are on already
+    page.small_print = T(L"To see this again, right-click the icon and select Help and troubleshooting > Quick guide."); // lang: the names are those in the menu
+    // Offered, never pre-checked: checked only when they are on already
     page.choices = {
         { CHK_AUTOSTART, T(L"&Start Lightswitch when I sign in"), starts_at_sign_in }, // lang: menu welcome
-        { CHK_TELL, T(L"&Tell me about new versions (asks GitHub once a week)"), tells_of_versions }, // lang: menu welcome
+        { CHK_TELL, T(L"&Tell me about new versions (checks GitHub once a week)"), tells_of_versions }, // lang: menu welcome
     };
     page.buttons = {
         { BTN_OPEN, T(L"&Open Lightswitch") },   // lang: a button; menu welcome

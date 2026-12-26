@@ -25,19 +25,19 @@ enum class Choice
 /// `hdr`: this PC has, or has had, an HDR display
 inline std::wstring GuideText(bool hdr = true)
 {
-    std::wstring text = T(L"Lightswitch is the small sun next to the clock. If you don't see it, it is behind the ^ arrow: drag it "
-                          L"onto the taskbar to keep it in sight.");
+    std::wstring text = T(L"Look for the small sun icon next to the clock. If you don't see it, select the ^ arrow and drag the icon "
+                          L"onto the taskbar.");
     // lang: a line of a list, after a dot; "it" is the icon; the tabs' names are those in the program
-    text += std::wstring(L"\n\n•  ") + (hdr ? T(L"Click it for the tabs: Display (HDR and brightness), Lighting and Audio.")
-                                            : T(L"Click it for the tabs: Display (brightness), Lighting and Audio."));
-    text += std::wstring(L"\n•  ") + T(L"Turn the mouse wheel over it to set the brightness of all displays at once."); // lang: "it" is the icon
-    text += std::wstring(L"\n•  ") + T(L"Right-click it for scenes, hotkeys and the other settings."); // lang: "it" is the icon
+    text += std::wstring(L"\n\n•  ") + (hdr ? T(L"Click it to open the Display (HDR and brightness), Lighting, and Audio tabs.")
+                                            : T(L"Click it to open the Display (brightness), Lighting, and Audio tabs."));
+    text += std::wstring(L"\n•  ") + T(L"Scroll over it to change the brightness of all displays at once."); // lang: "it" is the icon
+    text += std::wstring(L"\n•  ") + T(L"Right-click it for scenes, hotkeys, and other settings."); // lang: "it" is the icon
     if (hdr)
-        text += std::wstring(L"\n•  ") + T(L"Middle-click it to switch HDR."); // lang: "it" is the icon
+        text += std::wstring(L"\n•  ") + T(L"Middle-click it to turn HDR on or off."); // lang: "it" is the icon
     text += std::wstring(L"\n\n")
-        + T(L"Your lights stay as they are. Lightswitch only controls the ones you switch on, on the Lighting tab, and "
-            L"gives them back to their own software when you quit.");
-    text += std::wstring(L"\n\n") + T(L"No account and no tracking, and it never runs with administrator rights.");
+        + T(L"Your lights stay as they are until you turn them on in the Lighting tab. When you quit, they return to their "
+            L"own software.");
+    text += std::wstring(L"\n\n") + T(L"No account, no tracking, and no administrator rights needed for everyday use.");
     return text;
 }
 

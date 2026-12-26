@@ -95,7 +95,7 @@ void Fit(HMENU menu, const Shape& shape)
         drop(CMD_HDR_PROGRAMS);
         drop(CMD_BACKLIGHT_IN_HDR);
     } else if (shape.hdr == State::Away) {
-        SetItem(menu, CMD_HDR, T(L"Use &HDR: the HDR display is off or not connected"), MFS_DISABLED); // lang: menu tray; place hdr
+        SetItem(menu, CMD_HDR, T(L"Use &HDR: display off or not connected"), MFS_DISABLED); // lang: menu tray; place hdr
     } else {
         CheckMenuItem(menu, CMD_HDR, MF_BYCOMMAND | (shape.hdr_on ? MF_CHECKED : MF_UNCHECKED));
         EnableMenuItem(menu, CMD_HDR, MF_BYCOMMAND | (shape.hdr_switching ? MF_GRAYED : MF_ENABLED));
@@ -150,71 +150,70 @@ std::vector<Missing> NotAvailable(const Shape& shape)
     std::vector<Missing> list;
     if (shape.hdr == State::Never)
         // lang: menu not available
-        list.push_back({ CMD_MISSING_HDR, T(L"&HDR: no display with HDR found (some have it switched off in their own menu)"),
+        list.push_back({ CMD_MISSING_HDR, T(L"&HDR: no HDR display found (it may be off in the monitor's menu)"),
                          T(L"Windows hasn't reported a display with HDR on this PC.\n\n"
-                           L"Many monitors have HDR switched off in their own menu. Switch it on there, then choose Redetect on the "
+                           L"Many monitors have HDR turned off in their own menu. Turn it on there, then select Redetect on the "
                            L"Display page.\n\n"
-                           L"Use HDR, HDR for programs and Monitor backlight while HDR is on then appear in the menu, and the HDR switch "
-                           L"in the window.") });
+                           L"The HDR switch and the HDR menu items then appear.") });
     if (!shape.night_light)
         // lang: menu not available
-        list.push_back({ CMD_MISSING_NIGHT, T(L"&Night light: Windows' setting can't be read"),
-                         T(L"Lightswitch couldn't read Windows' Night light setting, so its switch is left out.\n\n"
-                           L"If Night light was never used on this PC, switch it on once in Windows' Settings, under System, Display. The "
-                           L"switch then appears in the window. If it doesn't, Windows can't use Night light with this display or "
-                           L"graphics driver, or keeps the setting in a way this version of Lightswitch doesn't know.") });
+        list.push_back({ CMD_MISSING_NIGHT, T(L"&Night light: Windows setting not available"),
+                         T(L"Lightswitch couldn't read the Windows Night light setting, so its switch is hidden.\n\n"
+                           L"If you've never used Night light on this PC, turn it on once in Windows Settings, under System > Display. The "
+                           L"switch then appears. If it doesn't, this display or graphics driver doesn't support Night light, or this "
+                           L"version of Windows stores the setting in a format Lightswitch doesn't support.") });
     if (shape.lighting && shape.lights == State::Never)
         // lang: menu not available
         list.push_back({ CMD_MISSING_LIGHTS, T(L"&Lighting: no lighting device found (connect one, or install OpenRGB)"),
                          T(L"Lightswitch hasn't found a lighting device on this PC.\n\n"
-                           L"Connect one, or install OpenRGB, which adds support for many mainboards, graphics cards and memory. The "
-                           L"Lighting page finds new devices by itself and says what to do.\n\n"
-                           L"The lighting switch, colors, scenes and lighting options then appear.") });
+                           L"Connect one, or install OpenRGB, which adds support for many motherboards, graphics cards, and memory. "
+                           L"The Lighting page detects new devices automatically.\n\n"
+                           L"The lighting switch, colors, scenes, and options then appear.") });
     if (shape.lighting && shape.screen == State::Never)
         // lang: menu not available
         list.push_back({ CMD_MISSING_SCREEN, T(L"&Stats page: needs a Lian Li Universal Screen on USB"),
-                         T(L"The stats page is shown on a Lian Li Universal Screen (8.8 inch), and none has been found on USB.\n\n"
+                         T(L"The stats page needs a Lian Li Universal Screen (8.8 inch), and none was found on USB.\n\n"
                            L"When one is connected, the Screen tab and the Stats page item appear.") });
     if (shape.sensors_missing && !(shape.lights == State::Never && shape.screen == State::Never))
         list.push_back({ CMD_MISSING_SENSORS,
-                         shape.sensors_untrusted ? T(L"&Memory temperatures and CPU fan: the program folder isn't protected") // lang: menu not available; place sensors
-                                                 : T(L"&Memory temperatures and CPU fan: needs the installed version"), // lang: menu not available; place sensors
+                         shape.sensors_untrusted ? T(L"&Memory temperatures and CPU fan: program folder isn't protected") // lang: menu not available; place sensors
+                                                 : T(L"&Memory temperatures and CPU fan: requires the installed version"), // lang: menu not available; place sensors
                          shape.sensors_untrusted
-                             ? T(L"Reading them needs a helper with administrator rights. It is only used from a folder that other users "
-                                 L"and programs can't change, and this one can be changed.\n\n"
-                                 L"Install Lightswitch with its installer, for all users, to use it.")
-                             : T(L"Reading them needs a helper that comes with the installed version of Lightswitch, not with the "
-                                 L"portable one.") });
-    // What was there and isn't now stays where it was, greyed. A program can't tell whether it is only
+                             ? T(L"This feature uses a helper with administrator rights. For your security, it only runs from a folder that "
+                                 L"standard users can't modify.\n\n"
+                                 L"To use it, install Lightswitch for all users with the installer.")
+                             : T(L"This feature uses a helper that is included with the installed version of Lightswitch, not the "
+                                 L"portable version.") });
+    // What was there and isn't now stays where it was, grayed. A program can't tell whether it is only
     // away: that can be said here
     if (shape.hdr == State::Away)
         // lang: menu not available
-        list.push_back({ CMD_MISSING_HDR, T(L"&HDR display: away for now, or gone for good?"),
-                         T(L"The HDR display is off or not connected. Its controls stay, greyed, until it is back.\n\n"
-                           L"If you don't have it any more, they can go. They come back by themselves once an HDR display is connected.\n\n"
-                           L"Do you want them to go?"),
+        list.push_back({ CMD_MISSING_HDR, T(L"&HDR display not connected…"),
+                         T(L"Your HDR display is off or not connected, so its controls are grayed out.\n\n"
+                           L"If you no longer use it, you can hide them. They reappear when you connect an HDR display.\n\n"
+                           L"Hide the HDR controls?"),
                          availability::Hdr });
     if (shape.displays == State::Away)
         // lang: menu not available
-        list.push_back({ CMD_MISSING_DISPLAYS, T(L"Second &display: away for now, or gone for good?"),
-                         T(L"Only one display is connected now. Link displays stays on the Display page until there is a second one.\n\n"
-                           L"If you don't have it any more, the switch can go. It comes back by itself once a second display is connected.\n\n"
-                           L"Do you want it to go?"),
+        list.push_back({ CMD_MISSING_DISPLAYS, T(L"Second &display not connected…"),
+                         T(L"Only one display is connected, so Link displays is grayed out.\n\n"
+                           L"If you no longer use a second display, you can hide the switch. It reappears when you connect one.\n\n"
+                           L"Hide Link displays?"),
                          availability::SeveralDisplays });
     if (shape.lighting && shape.lights == State::Away)
         // lang: menu not available
-        list.push_back({ CMD_MISSING_LIGHTS, T(L"&Lighting: away for now, or gone for good?"),
-                         T(L"No lighting device is connected now. The lighting switch, scenes and options stay until there is one.\n\n"
-                           L"If you don't have any more, they can go. They come back by themselves once a lighting device is found, and "
-                           L"your colors and scenes are kept.\n\n"
-                           L"Do you want them to go?"),
+        list.push_back({ CMD_MISSING_LIGHTS, T(L"&Lighting devices not connected…"),
+                         T(L"No lighting device is connected.\n\n"
+                           L"If you no longer use any, you can hide the lighting switch, scenes, and options. They reappear when a "
+                           L"lighting device is found. Your colors and scenes are kept.\n\n"
+                           L"Hide the lighting controls?"),
                          availability::Lights });
     if (shape.lighting && shape.screen == State::Away)
         // lang: menu not available
-        list.push_back({ CMD_MISSING_SCREEN, T(L"&Universal Screen: away for now, or gone for good?"),
-                         T(L"The Universal Screen isn't connected on USB. The Stats page item stays, greyed, until it is back.\n\n"
-                           L"If you don't have it any more, the item can go. It comes back by itself once a Universal Screen is connected.\n\n"
-                           L"Do you want it to go?"),
+        list.push_back({ CMD_MISSING_SCREEN, T(L"&Universal Screen not connected…"),
+                         T(L"The Universal Screen isn't connected on USB, so the Stats page item is grayed out.\n\n"
+                           L"If you no longer use it, you can hide the item. It reappears when you connect a Universal Screen.\n\n"
+                           L"Hide the Stats page item?"),
                          availability::Screen });
     return list;
 }
