@@ -1,17 +1,17 @@
 name: Bug report
-description: Something in Lightswitch does not work right (not a specific device)
+description: Something in Lightswitch doesn't work right (not a specific device)
 title: "[Bug] "
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        For a device that is not found or not driven, please use the Device report form instead. For a security problem, do not open an issue: see SECURITY.md.
+        If Lightswitch doesn't find or control a device, please use the Device report form instead. For a security problem, don't open an issue. See SECURITY.md.
   - type: textarea
     id: steps
     attributes:
       label: What did you do?
-      description: The steps, one per line, so someone else can do the same.
+      description: List the steps, one per line, so someone else can repeat them.
     validations:
       required: true
   - type: textarea
@@ -48,4 +48,4 @@ body:
     attributes:
       label: Log or self-test report
       description: |
-        The end of the log ("Open diagnostics log" in the menu, or %LOCALAPPDATA%\Lightswitch\Lightswitch.log), or a self-test report (see the README). Both are written without your account, computer and folder names, serial numbers or MAC addresses, but read it before you attach it.
+        The end of the log ("Open diagnostics log" in the menu, or %LOCALAPPDATA%\Lightswitch\Lightswitch.log), or a self-test report (see the README). Both leave out your account, computer and folder names, serial numbers and MAC addresses, but read the file before you attach it.

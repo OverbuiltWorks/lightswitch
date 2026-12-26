@@ -1,16 +1,16 @@
 name: Device report
-description: A lighting device or display that does not work as expected (or that works, so we can list it)
+description: A lighting device or display that doesn't work as expected (or one that works, so we can list it)
 title: "[Device] "
 labels: ["device"]
 body:
   - type: markdown
     attributes:
       value: |
-        Thank you. A self-test report is the most useful thing you can send. The self-test only reads: it sends nothing to any device and changes no setting.
+        Thank you. A self-test report is the most useful thing you can send. The self-test only reads. It sends nothing to any device and changes no settings.
 
-        The easy way: right-click the Lightswitch icon, then Help and troubleshooting › Run the self-test. After about half a minute the report opens; it is `selftest.txt` in `%LOCALAPPDATA%\Lightswitch` (or in `%TEMP%\Lightswitch` when that folder can't be written). Read it before you attach it.
+        The easy way is to right-click the Lightswitch icon and choose Help and troubleshooting > Run the self-test. After about half a minute the report opens. It's saved as `selftest.txt` in `%LOCALAPPDATA%\Lightswitch` (or in `%TEMP%\Lightswitch` if that folder can't be written). Read it before you attach it.
 
-        Or, in a Command Prompt, run (installed copy):
+        You can also run it from a Command Prompt. For the installed copy:
 
         ```
         "C:\Program Files\Lightswitch\Lightswitch.exe" --selftest "%USERPROFILE%\Desktop"
@@ -18,13 +18,13 @@ body:
 
         For the portable copy, run `Lightswitch.exe --selftest "%USERPROFILE%\Desktop"` in its folder. After about half a minute, `selftest.txt` appears on your desktop. Read it before you attach it.
 
-        If the device goes through OpenRGB, please check it in OpenRGB's own window first (quit Lightswitch). If it does not work there either, report it to OpenRGB: https://gitlab.com/CalcProgrammer1/OpenRGB/-/work_items
+        If the device goes through OpenRGB, please quit Lightswitch and check the device in OpenRGB's own window first. If it doesn't work there either, report it to OpenRGB: https://gitlab.com/CalcProgrammer1/OpenRGB/-/work_items
   - type: dropdown
     id: result
     attributes:
       label: Does it work?
       options:
-        - It does not work
+        - It doesn't work
         - It partly works
         - It works (a report for the tested list)
     validations:
@@ -54,8 +54,8 @@ body:
   - type: dropdown
     id: route
     attributes:
-      label: Which route does Lightswitch show for it?
-      description: In Lighting setup, the "Connection and type" column. Choose "Not listed" if the device does not appear.
+      label: What connection does Lightswitch show for it?
+      description: Look in the "Connection and type" column in Lighting setup. Choose "Not listed" if the device isn't there.
       options:
         - OpenRGB
         - Windows Dynamic Lighting device
@@ -78,7 +78,7 @@ body:
     id: happened
     attributes:
       label: What happened?
-      description: For example "listed, but stays on its own effect when switched on" or "not listed at all".
+      description: For example "listed, but stays on its own effect when turned on" or "not listed at all".
     validations:
       required: true
   - type: textarea

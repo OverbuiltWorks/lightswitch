@@ -1,7 +1,7 @@
 # Credits
 
 Lightswitch is free software under the GNU General Public License, version 3 or (at your
-option) any later version. It stands on the work of the projects below. The license texts of
+option) any later version. It builds on the projects below. The license texts of
 the components shipped with the program are in `THIRD-PARTY-NOTICES.txt`.
 
 Lightswitch is not affiliated with or endorsed by any of these projects or by the makers of the
@@ -26,29 +26,28 @@ hardware it supports.
 
 ## Protocol references
 
-No code was copied from these. They document how the hardware or software talks.
+No code was copied from these. They document how the hardware or software communicates.
 
 | Project | What it documents | License |
 |---|---|---|
 | [OpenRazer](https://github.com/openrazer/openrazer) | The Razer USB report layout, its checksum, the command classes and identifiers. | GPL-2.0-or-later |
-| [OpenRGB](https://gitlab.com/CalcProgrammer1/OpenRGB) | Its network protocol (the SDK documentation), which Lightswitch speaks to a running OpenRGB, its Razer and Alienware controllers, and the names of keys. | GPL-2.0-or-later |
+| [OpenRGB](https://gitlab.com/CalcProgrammer1/OpenRGB) | Its network protocol (the SDK documentation), which Lightswitch uses to talk to a running OpenRGB, its Razer and Alienware controllers, and the names of keys. | GPL-2.0-or-later |
 | [lian-li-linux](https://github.com/sgtaziz/lian-li-linux) by sgtaziz | The Lian Li Universal Screen's LCD and LED ring commands; the wireless fans' types and LED counts, a receiver's own address, and the Vision 9.2's commands. | MIT |
-| [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) | How the sensor helper finds an ITE Super I/O chip and reads its fan tachometers: chip ids, the configuration key and exit, the environment controller's port, the tachometer registers and the RPM formula, the fan control and temperature registers, how an ITE fan control is set and given back, Nuvoton's registers, and the ISA bus mutex (its board tables are listed above). | MPL-2.0 |
-| [Linux's it87 driver](https://github.com/torvalds/linux/blob/master/drivers/hwmon/it87.c) | The same ITE registers, as a second source, and how the chip says what feeds each temperature input. | GPL-2.0 |
+| [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) | How the sensor helper finds an ITE Super I/O chip and reads its fan tachometers: chip ids, the configuration key and exit, the environment controller's port, the tachometer registers and the RPM formula, the fan control and temperature registers, how an ITE fan control is set and restored, Nuvoton's registers, and the ISA bus mutex (its board tables are listed above). | MPL-2.0 |
+| [Linux's it87 driver](https://github.com/torvalds/linux/blob/master/drivers/hwmon/it87.c) | The same ITE registers, as a second source, and how the chip reports what feeds each temperature input. | GPL-2.0 |
 | Linux's `nct6775`, `nct6683`, `jc42`, `spd5118`, `k10temp` and `coretemp` [drivers](https://github.com/torvalds/linux/tree/master/drivers/hwmon) | The registers of Nuvoton chips, of memory modules' temperature sensors and of the CPUs' own sensors. | GPL-2.0-or-later |
 | [PawnIO.Modules](https://github.com/namazso/PawnIO.Modules) by namazso | The ioctls of the modules the sensor helper calls (`SmbusPIIX4`, `SmbusI801`, `LpcIO`, `AMDFamily17`, `IntelMSR`). | LGPL-2.1-or-later |
-| [WLED](https://kno.wled.ge)'s documentation and source | How a WLED light is read and sent colors. | EUPL-1.2 (source) |
+| [WLED](https://kno.wled.ge)'s documentation and source | How to read a WLED light and send it colors. | EUPL-1.2 (source) |
 | The Philips Hue developer documentation, Nanoleaf's OpenAPI documentation and Govee's LAN API guide | The local interfaces of those lights. | Public documentation |
 | The public Razer Chroma SDK headers | The key positions of Razer keyboards. | MIT |
-| [GitHub's REST documentation](https://docs.github.com/rest/releases/releases), PKWARE's APPNOTE.TXT and RFC 1951 | GitHub's answer about a release, and the zip format, for updating. | Public documentation |
+| [GitHub's REST documentation](https://docs.github.com/rest/releases/releases), PKWARE's APPNOTE.TXT and RFC 1951 | GitHub's release information and the zip format, both used for updates. | Public documentation |
 | Microsoft's HID Usage Tables | The LampArray usages behind Windows Dynamic Lighting. | Public specification |
 
 ## Device support through OpenRGB
 
-For most hardware, Lightswitch's device support is OpenRGB's work: Lightswitch drives those
-devices through a running OpenRGB. The coverage figures in `docs/DEVICES.md` come from OpenRGB's
-published device list. If Lightswitch is useful to you, please consider supporting
-[OpenRGB](https://openrgb.org).
+For most hardware, the device support is OpenRGB's work. Lightswitch controls those devices through a
+running OpenRGB. The coverage figures in `docs/DEVICES.md` come from OpenRGB's published device list.
+If you find Lightswitch useful, please consider supporting [OpenRGB](https://openrgb.org).
 
 ## Used at run time when installed, not shipped
 

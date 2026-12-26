@@ -41,7 +41,7 @@ ${Text} StoppedText "Nothing on your PC was changed. You can run this installer 
 ; the last page; the sun is the program's icon
 ${Text} FinishText "${NAME} ${VERSION} is installed. Look for its sun icon next to the clock. If you don't see it, click the small arrow beside the clock.$\r$\n$\r$\nClick the sun for brightness, HDR, sound and lighting. Right-click it for the menu."
 
-; a box to tick on the last page
+; a check box on the last page
 ${Text} FinishStart "Start ${NAME} now"
 
 ; the uninstaller's first page
