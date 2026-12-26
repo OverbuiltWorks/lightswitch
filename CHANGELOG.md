@@ -1,5 +1,29 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- **Keyboard:** opened from the keyboard, the flyout starts on its first control. The arrow keys choose a tab,
+  **Page Up**, **Page Down**, **Home** and **End** scroll a long page, and its scroll bar can be dragged.
+- **Audio:** **Alt+Up** and **Alt+Down** move a sound device in its list, and each app in the volume mixer has a **…**
+  button for the devices it plays through and records from.
+
+### Changed
+
+- Texts are plainer, in US English throughout. **Look for a new version** is now **Check for updates**.
+- Moving a sound device up or down in its menu only changes the order, as dragging does. The sound stays where it is.
+- **Tab** goes through the flyout from top to bottom: the page, the tabs, then the bottom bar.
+
+### Fixed
+
+- Screen readers heard nothing when the flyout opened, and were flooded with news while something moved in it.
+- Opened by **Open Lightswitch** in the quick guide, the flyout came up in the middle of the screen on Windows 11.
+- A sound device dragged while the pointer was far to the left, with several displays side by side, went back to its old place.
+- Contrast themes: the tray icons could be invisible, and the selected tab and buttons couldn't be told apart.
+- The name of a group on the Lighting page ran into its **follow** button.
+- The window no longer stands still while OpenRGB is started.
+
 ## 0.12.1 (beta) - 2026-12-25
 
 Lightswitch has moved: it is now by **Overbuilt Works**, at

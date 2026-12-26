@@ -9,7 +9,7 @@
 ${Text} WelcomeTitle "Welcome to ${NAME} ${VERSION}"
 
 ; the first page; at most 500 characters
-${Text} WelcomeNew "${NAME} puts brightness, HDR, sound devices and your PC's lighting in the notification area, next to the clock.$\r$\n$\r$\nNothing about your lighting changes until you switch a device on. The program never runs with administrator rights; only this installer needs them."
+${Text} WelcomeNew "${NAME} puts brightness, HDR, sound devices and your PC's lighting in the notification area, next to the clock.$\r$\n$\r$\nYour lighting stays as it is until you turn a device on. ${NAME} itself never runs with administrator rights; only this installer needs them."
 
 ${Text} WelcomeSame "${NAME} ${VERSION} is installed already. This installs it again in the same folder.$\r$\n$\r$\nYour settings and scenes stay as they are."
 
@@ -19,10 +19,10 @@ ${Text} WelcomeUpdate "${NAME} version $0 is installed. This replaces it with ve
 ; below one of the three above; at most 350 characters
 ${Text} WelcomeUnsigned "This file is not code-signed yet, so Windows shows its publisher as unknown. To check it, compare its SHA-256 with the one on the release page: github.com/OverbuiltWorks/lightswitch/releases"
 
-${Text} ComponentsTop "Tick the shortcuts you want. ${NAME} itself is always installed."
+${Text} ComponentsTop "Select the shortcuts you want. ${NAME} itself is always installed."
 
 ; instead of the one above when a version is installed; "Install" is the button below, as NSIS names it in your language (InstallBtn in its .nlf file)
-${Text} ComponentsTopUpdate "Tick the shortcuts you want. Click Install to start: ${NAME} is closed first if it is running."
+${Text} ComponentsTopUpdate "Select the shortcuts you want. Click Install to start: ${NAME} is closed first if it is running."
 
 ; the three boxes on that page
 ${Text} SectionMain "${NAME} (required)"
@@ -39,7 +39,7 @@ ${Text} StoppedTitle "Nothing was installed"
 ${Text} StoppedText "Everything is as it was before. You can run this installer again."
 
 ; the last page; the sun is the program's icon
-${Text} FinishText "${NAME} ${VERSION} is installed. It lives next to the clock; if its sun isn't there, click the small arrow beside the clock.$\r$\n$\r$\nClick the sun for brightness, HDR, sound and lighting. Right-click it for the menu."
+${Text} FinishText "${NAME} ${VERSION} is installed. Look for its sun icon next to the clock. If you don't see it, click the small arrow beside the clock.$\r$\n$\r$\nClick the sun for brightness, HDR, sound and lighting. Right-click it for the menu."
 
 ; a box to tick on the last page
 ${Text} FinishStart "Start ${NAME} now"
@@ -99,7 +99,7 @@ ${Text} NotRegistered "${NAME} is not registered as installed, and this uninstal
 ; the name in brackets and the command stay as they are; at most 1000 characters
 ${Text} TaskNotRemoved "The sensor helper's scheduled task (Lightswitch memory sensors) could not be removed, so ${NAME} was not uninstalled: its files and its entry in Settings > Apps are kept.$\r$\n$\r$\nRun the uninstall again. If it fails again, remove the task in a command prompt run as administrator with$\r$\n  schtasks /Delete /TN $\"Lightswitch memory sensors$\" /F$\r$\nand then uninstall."
 
-${Text} FansMayStay "The mainboard's fan chip did not answer, so some fans may still run at the speed ${NAME} set.$\r$\n$\r$\nRestart the PC to give them back to the mainboard."
+${Text} FansMayStay "The motherboard's fan chip didn't respond, so some fans may still run at the speed ${NAME} set.$\r$\n$\r$\nRestart the PC to return control to the motherboard."
 
 ; at most 1000 characters
 ${Text} Removed "${NAME} has been removed.$\r$\n$\r$\nYour settings and the log were left in place. To remove them as well, delete:$\r$\n  - the registry key HKEY_CURRENT_USER\Software\Lightswitch$\r$\n  - the folder %LOCALAPPDATA%\Lightswitch$\r$\n  - if they exist, the folders %APPDATA%\Lightswitch (an Alienware key file you copied) and %TEMP%\Lightswitch (a self-test report)$\r$\n(for each account that used ${NAME})."
