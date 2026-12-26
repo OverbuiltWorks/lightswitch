@@ -47,6 +47,10 @@ inline UiColors MakeColors(bool dark, bool high_contrast, bool backdrop)
         c.knob_off = UiSysColor(COLOR_WINDOWTEXT);
         c.toggle_on = UiSysColor(COLOR_HIGHLIGHT);
         c.toggle_on_edge = UiSysColor(COLOR_HIGHLIGHT);
+        c.contrast = true;
+        c.chosen_fill = UiSysColor(COLOR_HIGHLIGHT);
+        c.chosen_text = c.chosen_icon = UiSysColor(COLOR_HIGHLIGHTTEXT);
+        c.accent_ink = UiSysColor(COLOR_HOTLIGHT);
     } else if (dark) {
         c.fill_background = !backdrop;
         c.background = UiRGB(0x2C2C2C);
@@ -101,6 +105,11 @@ inline UiColors MakeColors(bool dark, bool high_contrast, bool backdrop)
         c.knob_off = UiRGB(0x000000, 0.5f);
         c.toggle_on = UiRGB(0x1E8C4E);
         c.toggle_on_edge = UiRGB(0x0B5C2F, 0.35f);
+    }
+    if (!high_contrast) {
+        c.chosen_fill = c.thumb;
+        c.chosen_text = c.text;
+        c.chosen_icon = c.accent_ink = c.accent;
     }
     return c;
 }

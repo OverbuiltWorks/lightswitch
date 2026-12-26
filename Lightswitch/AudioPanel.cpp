@@ -37,7 +37,7 @@ static constexpr float card_gap = 10.f;
 static constexpr float heading_h = 34.f;
 static constexpr float master_h = 36.f;
 /// The most a master row gives the name of the device in use (longer ones are trimmed)
-static constexpr float master_name_max = 150.f;
+static constexpr float master_name_max = 112.f;
 static constexpr float effect_h = 36.f;
 static constexpr float chip_h = 24.f;
 static constexpr float chip_radius = 6.f;
@@ -167,6 +167,7 @@ enum class Kind
     AppMute,      ///< the app's icon: a button
     AppSlider,
     AppValue,
+    AppMore,      ///< ... its menu: the devices it plays through and records from
     Card,         ///< a section's background: Output, Input, the mixer
     HeadsetInfo,  ///< Nova Lite's headset: a line of text (a row's name; "Headset off")
     Battery,      ///< ... a battery: its icon filled to `index` percent, then `text` ("Headset 88%"); `on` charging
@@ -547,6 +548,12 @@ struct AudioPanel::Impl
         return a.system_sounds ? std::wstring(T(L"System sounds")) : a.name; // lang: Windows' own sounds, as the volume mixer calls them
     }
 
+    std::wstring AppNameOf(const std::wstring& key) const
+    {
+        const audio::App* a = FindApp(key);
+        return a ? AppName(*a) : std::wstring();
+    }
+
     /// An app and the device it plays on, whole: "Spotify on Speakers (Steam Streaming Speakers)"
     std::wstring AppOn(const std::wstring& key) const
     {
@@ -853,6 +860,10 @@ struct AudioPanel::Impl
             sp.flow = flow;
             sp.id = def.id;
             sp.text = lang::Fill(T(L"Spatial: %1"), { name }); // lang: a button: Windows' spatial sound; %1 is "off" or a format's name; max 14
+            // (a format's name says what it is where both don't fit; the picture beside it is the same)
+            if (def.spatial > 0 && def.spatial < n && !SwitchingSpatial(def.id) && !RefusalFor(def.id)
+                && Measure(sp.text, fmt_line.p) > sp.rect.right - sp.rect.left - 62.f)
+                sp.text = name;
             sp.interactive = true;
             sp.enabled = n > 1;
             sp.busy = service.SpatialPending();
@@ -1252,14 +1263,17 @@ struct AudioPanel::Impl
         for (const auto& a : snap.apps) {
             // First line: the name, and the device where that isn't the default output (its full
             // name: several are called "Speakers"; trimmed where it is long)
-            float caption_left = right - right_inset;
+            // (its own devices are chosen with the "…" at the end; Windows gives its own sounds no choice)
+            const bool routes = service.AppDevicesSupported() && !a.system_sounds;
+            const float line_right = right - right_inset - (routes ? 28.f : 0.f);
+            float caption_left = line_right;
             if (!def || a.device_id != def->id) {
                 const Device* on = service.Find(a.device_id);
                 std::wstring caption = on ? Label(*on) : std::wstring();
                 if (!caption.empty()) {
                     float w = std::min(Measure(caption, fmt_trail.p) + 2.f, (right - text_left) * 0.5f);
-                    caption_left = right - right_inset - w;
-                    auto& cap = Add(Kind::AppCaption, D2D1::RectF(caption_left, y + 4.f, right - right_inset, y + 22.f));
+                    caption_left = line_right - w;
+                    auto& cap = Add(Kind::AppCaption, D2D1::RectF(caption_left, y + 4.f, line_right, y + 22.f));
                     cap.id = a.key;
                     cap.text = caption;
                 }
@@ -1278,6 +1292,11 @@ struct AudioPanel::Impl
             slider.id = a.key;
             slider.interactive = true;
             Add(Kind::AppValue, D2D1::RectF(right - 40.f, top, right - right_inset, y + app_h)).id = a.key;
+            if (routes) {
+                auto& more = Add(Kind::AppMore, D2D1::RectF(right - right_inset - 24.f, y + 1.f, right - right_inset, y + 25.f));
+                more.id = a.key;
+                more.interactive = true;
+            }
             y += app_h;
         }
     }
@@ -1458,7 +1477,7 @@ struct AudioPanel::Impl
         const Device* d = e.off ? nullptr : service.Find(e.id);
         bool muted = d && DeviceMuted(*d);
         ui.Text(e.glyph, ui.fmt_icon, D2D1::RectF(left + 8.f, e.rect.top, left + 32.f, e.rect.bottom),
-                e.off ? c.text_disabled : muted ? c.text_secondary : (e.on ? c.accent : c.text));
+                e.off ? c.text_disabled : muted ? c.text_secondary : (e.on ? c.accent_ink : c.text));
         if (muted) {
             float bx = left + 27.f, by = cy + 7.f;
             ui.FillCircle(bx, by, 6.5f, e.on ? c.card : c.background);
@@ -1510,7 +1529,7 @@ struct AudioPanel::Impl
                                    c.text_secondary, h);
                     ui.FillRound(D2D1::RectF(body.right + 1.f, cy - 2.5f, body.right + 3.f, cy + 2.5f), 1.f, c.text_secondary);
                     float charge = std::clamp(e.index, 0, 100) / 100.f;
-                    D2D1_COLOR_F fill = e.index <= 10 ? D2D1::ColorF(0xE5484D) : e.index <= 20 ? D2D1::ColorF(0xE8A33D) : c.toggle_on;
+                    D2D1_COLOR_F fill = c.contrast ? c.text : e.index <= 10 ? D2D1::ColorF(0xE5484D) : e.index <= 20 ? D2D1::ColorF(0xE8A33D) : c.toggle_on;
                     float inner_w = (body.right - body.left) - 5.f;
                     if (charge > 0.f)
                         ui.FillRound(D2D1::RectF(body.left + 2.5f, body.top + 2.5f, body.left + 2.5f + std::max(2.f, inner_w * charge),
@@ -1556,7 +1575,7 @@ struct AudioPanel::Impl
                 break;
             case Kind::Choice:
                 ui.Segment(e.rect, e.on, hot && !e.on, 4.f);
-                ui.Text(e.text, fmt_center.p, e.rect, e.on ? c.text : c.text_secondary);
+                ui.Text(e.text, fmt_center.p, e.rect, e.on ? c.chosen_text : c.text_secondary);
                 break;
             case Kind::Message:
                 ui.Text(e.text, fmt_label.p, e.rect, c.text_secondary);
@@ -1607,7 +1626,11 @@ struct AudioPanel::Impl
                     // the accent; Spatial a plain button with the headphones glyph, the format and
                     // a menu's arrow
                     bool live = e.enabled && !e.busy;
-                    if (e.on) {
+                    if (e.on && c.contrast) {
+                        ui.FillRound(e.rect, chip_radius, live ? c.chosen_fill : c.background);
+                        if (!live)
+                            ui.StrokeRound(e.rect, chip_radius, c.text_disabled);
+                    } else if (e.on) {
                         ui.FillRound(e.rect, chip_radius, UiAlpha(c.accent, down ? 0.34f : hot ? 0.28f : 0.2f));
                         float h = ui.Hair();
                         ui.StrokeRound(D2D1::RectF(e.rect.left + h / 2, e.rect.top + h / 2, e.rect.right - h / 2, e.rect.bottom - h / 2),
@@ -1615,12 +1638,12 @@ struct AudioPanel::Impl
                     } else {
                         ui.Button(e.rect, live && hot, live && down, live, chip_radius);
                     }
-                    D2D1_COLOR_F ink = live ? c.text : c.text_disabled;
+                    D2D1_COLOR_F ink = !live ? c.text_disabled : e.on ? c.chosen_text : c.text;
                     float x = e.rect.left + 10.f;
                     // (the tick only while on; off, the name sits in the middle of the same width)
                     const wchar_t* glyph = e.kind == Kind::Spatial ? glyph_headphones : e.on ? glyph_check : nullptr;
                     if (glyph)
-                        ui.Text(glyph, ui.fmt_icon_small, D2D1::RectF(x, e.rect.top, x + 16.f, e.rect.bottom), e.on ? c.accent : ink);
+                        ui.Text(glyph, ui.fmt_icon_small, D2D1::RectF(x, e.rect.top, x + 16.f, e.rect.bottom), e.on ? (c.contrast ? ink : c.accent) : ink);
                     float text_right = e.kind == Kind::Spatial ? e.rect.right - 30.f : e.rect.right - 8.f;
                     if (glyph) {
                         x += 22.f;
@@ -1697,7 +1720,7 @@ struct AudioPanel::Impl
                     ui.ButtonBack(e.rect, hot, down);
                     // (green, as a toggle that is on)
                     ui.Text(is_default ? glyph_default_on : glyph_default_off, ui.fmt_icon_small, e.rect,
-                            is_default ? c.toggle_on : c.text_secondary);
+                            is_default ? (c.contrast ? c.accent_ink : c.toggle_on) : c.text_secondary);
                 }
                 break;
             case Kind::Phone:
@@ -1705,10 +1728,11 @@ struct AudioPanel::Impl
                     const Device* d = service.Find(e.id);
                     bool comms = d ? d->default_comms : e.on;
                     ui.ButtonBack(e.rect, hot, down);
-                    ui.Text(comms ? glyph_calls_on : glyph_calls_off, ui.fmt_icon_small, e.rect, comms ? c.toggle_on : c.text_secondary);
+                    ui.Text(comms ? glyph_calls_on : glyph_calls_off, ui.fmt_icon_small, e.rect, comms ? (c.contrast ? c.accent_ink : c.toggle_on) : c.text_secondary);
                 }
                 break;
             case Kind::More:
+            case Kind::AppMore:
                 ui.ButtonBack(e.rect, hot, down);
                 ui.Text(glyph_more, ui.fmt_icon_small, e.rect, c.text_secondary);
                 break;
@@ -1717,7 +1741,7 @@ struct AudioPanel::Impl
                 ui.Text(e.text, fmt_center.p, e.rect, c.text);
                 break;
             case Kind::Foot:
-                ui.Text(e.text, fmt_label.p, e.rect, hot ? UiAlpha(c.accent, 0.8f) : c.accent);
+                ui.Text(e.text, fmt_label.p, e.rect, hot && !c.contrast ? UiAlpha(c.accent, 0.8f) : c.accent_ink);
                 break;
             case Kind::AppName:
                 ui.Text(e.text, ui.fmt_message, e.rect, c.text);
@@ -1727,7 +1751,7 @@ struct AudioPanel::Impl
                 break;
             case Kind::MasterName:
                 {
-                    D2D1_COLOR_F ink = e.enabled ? c.accent : c.text_disabled;
+                    D2D1_COLOR_F ink = e.enabled ? c.accent_ink : c.text_disabled;
                     float x = e.rect.left;
                     ui.Text(L"·", fmt_center.p, D2D1::RectF(x, e.rect.top, x + 14.f, e.rect.bottom), c.text_secondary);
                     x += 14.f;
@@ -1851,7 +1875,7 @@ struct AudioPanel::Impl
             // trim to the same "Speakers (Steam Strea…"): the tooltip has them whole
             for (const auto& e : elements)
                 if ((e.kind == Kind::AppName || e.kind == Kind::AppCaption) && UiContains(e.rect, x, y))
-                    return service.AppDevicesSupported() ? Sentences(AppOn(e.id), T(L"Right-click to choose its devices")) : AppOn(e.id); // lang: an app's sound devices
+                    return AppOn(e.id);
             return {};
         }
         const auto& e = elements[hit];
@@ -1885,8 +1909,8 @@ struct AudioPanel::Impl
                     return out ? T(L"Set as the default output device")
                                : T(L"Set as the default input device");
                 if (const Device* target = service.UnsetTarget(e.id, Role::Audio))
-                    return lang::Fill(out ? T(L"Default device. Click to unset and move sound to %1") // lang: %1 is another sound device
-                                          : T(L"Default device. Click to unset and move recording to %1"), // lang: %1 is another microphone
+                    return lang::Fill(out ? T(L"Default device. Click to switch default output to %1") // lang: %1 is another sound device
+                                          : T(L"Default device. Click to switch default input to %1"), // lang: %1 is another microphone
                                       { Label(*target) });
                 return T(L"Default device"); // lang: for sound
             }
@@ -1900,9 +1924,11 @@ struct AudioPanel::Impl
                 // Windows always has one: a click gives the role to another device, named here as
                 // it may not be the one expected; with no other device to take it, it stays
                 if (const Device* target = service.UnsetTarget(e.id, Role::Communications))
-                    return lang::Fill(T(L"Default device for calls. Click to unset and move calls to %1"), { Label(*target) }); // lang: %1 is another sound device
+                    return lang::Fill(T(L"Default device for calls. Click to switch calls to %1"), { Label(*target) }); // lang: %1 is another sound device
                 return T(L"Default device for calls");
             }
+        case Kind::AppMore:
+            return lang::Fill(T(L"Choose the sound devices for %1"), { AppNameOf(e.id) }); // lang: %1 is an app
         case Kind::More:
             {
                 const Device* d = service.Find(e.id);
@@ -1939,7 +1965,7 @@ struct AudioPanel::Impl
                 else
                     name = Sentences(name, d->flow == Flow::Output ? T(L"Click to play sound through this device")
                                                                    : T(L"Click to record from this device"));
-                return rows_shown[d->flow == Flow::Output ? 0 : 1].size() > 1 ? Sentences(name, T(L"Drag to change the order")) : name;
+                return rows_shown[d->flow == Flow::Output ? 0 : 1].size() > 1 ? Sentences(name, T(L"Drag it, or press Alt+Up or Alt+Down, to change the order")) : name;
             }
         case Kind::Choice:
             if (e.id == L"anc")
@@ -1962,8 +1988,8 @@ struct AudioPanel::Impl
         case Kind::Enhancements:
             if (!e.enabled)
                 return lang::Fill(T(L"%1 has no audio enhancements"), { LabelOf(e.id) }); // lang: %1 is a sound device
-            return lang::Fill(e.on ? T(L"Audio enhancements are on for %1. Click to switch them off")
-                                   : T(L"Audio enhancements are off for %1. Click to switch them on"),
+            return lang::Fill(e.on ? T(L"Audio enhancements are on for %1. Click to turn them off")
+                                   : T(L"Audio enhancements are off for %1. Click to turn them on"),
                               { LabelOf(e.id) });
         case Kind::Spatial:
             {
@@ -2099,6 +2125,33 @@ struct AudioPanel::Impl
         arranged[1 - f] = other;
     }
 
+    /// Alt+Up, Alt+Down on a device's row or one of its buttons: one place up or down, as a drag would
+    bool KeyMove(int index, int by)
+    {
+        const Element* at = Focused(index);
+        if (!at || IsApp(*at) || reorder
+            || (at->kind != Kind::Device && at->kind != Kind::DeviceMute && at->kind != Kind::Use && at->kind != Kind::Phone && at->kind != Kind::More))
+            return false;
+        const Element e = *at;
+        const int f = e.flow == Flow::Output ? 0 : 1;
+        auto rows = rows_shown[f];
+        const size_t was = audio::choices::RankOf(rows, e.id);
+        // (folded to the device in use, there is no list to move it in)
+        if (rows_top[f] < 0.f || was >= rows.size() || (by < 0 ? was == 0 : was + 1 >= rows.size()))
+            return false;
+        const std::wstring half = HalfOf(f, e.id, rows_shown[1 - f]);
+        std::swap(rows[was], rows[by < 0 ? was - 1 : was + 1]);
+        const auto other = WithHalf(f, rows, e.id, rows_shown[1 - f]);
+        const bool half_moved = !half.empty() && other != rows_shown[1 - f];
+        service.Arrange(e.flow, rows, e.id);
+        arranged[f] = rows;
+        if (half_moved) {
+            service.Arrange(f == 0 ? Flow::Input : Flow::Output, other, half);
+            arranged[1 - f] = other;
+        }
+        return true; // (the flyout lays the page out again, and the focus goes along)
+    }
+
     /// The dragged row was let go: the order it shows is the order from now on
     void EndReorder(bool keep)
     {
@@ -2153,8 +2206,8 @@ struct AudioPanel::Impl
     void LButtonUp(float x, float y)
     {
         if (reorder) {
-            // (far off the page: the mouse was taken away, and the row goes back)
-            EndReorder(x > -900.f);
+            // (the mouse was taken away: the row goes back)
+            EndReorder(x != FlyoutPage::kNowhere);
             return;
         }
         int was_pressed = pressed;
@@ -2203,7 +2256,8 @@ struct AudioPanel::Impl
         HWND owner = callbacks.owner ? callbacks.owner() : nullptr;
         const auto& snap = service.Get();
         auto app = std::find_if(snap.apps.begin(), snap.apps.end(), [&](const audio::App& a) { return a.key == key; });
-        if (app == snap.apps.end() || !owner || !callbacks.to_screen)
+        // (nothing to choose for Windows' own sounds)
+        if (app == snap.apps.end() || !owner || !callbacks.to_screen || app->system_sounds)
             return;
         bool system = app->system_sounds;
         std::wstring app_name = app->name;
@@ -2386,6 +2440,9 @@ struct AudioPanel::Impl
         case Kind::More:
             DeviceMenu(e, 0.f, 0.f, true);
             break;
+        case Kind::AppMore:
+            AppMenu(e, e.rect.left, e.rect.bottom + 2.f);
+            break;
         case Kind::Enable:
             // (it moves up among the usable ones, and another row comes to where it was: no press
             // counts there for the time a double-click takes)
@@ -2467,7 +2524,7 @@ struct AudioPanel::Impl
             return;
         constexpr UINT cmd_spatial = 100;
         for (UINT i = 0; i < n; i++)
-            AppendMenuW(menu, MF_STRING, cmd_spatial + i, SpatialName(d, i).c_str());
+            AppendMenuW(menu, MF_STRING, cmd_spatial + i, ForMenu(SpatialName(d, i)).c_str());
         if (d.spatial >= 0 && UINT(d.spatial) < n)
             CheckMenuRadioItem(menu, cmd_spatial, cmd_spatial + n - 1, cmd_spatial + UINT(d.spatial), MF_BYCOMMAND);
         POINT pt = callbacks.to_screen(e.rect.left, e.rect.bottom + 2.f);
@@ -2544,7 +2601,7 @@ struct AudioPanel::Impl
             if (HMENU spatial = CreatePopupMenu()) {
                 UINT n = UINT(d.spatial_options.size());
                 for (UINT i = 0; i < n; i++)
-                    AppendMenuW(spatial, MF_STRING, cmd_spatial + i, SpatialName(d, i).c_str());
+                    AppendMenuW(spatial, MF_STRING, cmd_spatial + i, ForMenu(SpatialName(d, i)).c_str());
                 if (d.spatial >= 0 && UINT(d.spatial) < n)
                     CheckMenuRadioItem(spatial, cmd_spatial, cmd_spatial + n - 1, cmd_spatial + UINT(d.spatial), MF_BYCOMMAND);
                 // (greyed while a change is under way: it would step from the old setting)
@@ -2713,7 +2770,7 @@ struct AudioPanel::Impl
             SpatialMenu(*e);
             return true;
         }
-        if (e && (e->kind == Kind::AppMute || e->kind == Kind::AppSlider)) {
+        if (e && (e->kind == Kind::AppMute || e->kind == Kind::AppSlider || e->kind == Kind::AppMore)) {
             Element app = *e;
             AppMenu(app, app.rect.left, app.rect.bottom + 2.f);
             return true;
@@ -2808,6 +2865,10 @@ struct AudioPanel::Impl
             case Kind::Device:
                 item.role = Role::Choice;
                 item.name = device;
+                // (its place, which Alt+Up and Alt+Down change: said again when it does)
+                if (const auto& rows = rows_shown[e.flow == Flow::Output ? 0 : 1]; !e.off && rows.size() > 1)
+                    if (size_t rank = audio::choices::RankOf(rows, e.id); rank < rows.size())
+                        item.value = lang::Fill(T(L"%1 of %2"), { std::to_wstring(rank + 1), std::to_wstring(rows.size()) }); // lang: a place in a list: "2 of 4"
                 if (!e.status.empty())
                     item.name = lang::List({ item.name, e.status });
                 if (muted)
@@ -2824,6 +2885,10 @@ struct AudioPanel::Impl
             case Kind::More:
                 item.role = Role::Button;
                 item.name = lang::Fill(T(L"More options, %1"), { device }); // lang: for a screen reader: a button; %1 is a sound device
+                break;
+            case Kind::AppMore:
+                item.role = Role::Button;
+                item.name = lang::Fill(T(L"Choose the sound devices for %1"), { AppNameOf(e.id) });
                 break;
             case Kind::Enable:
                 item.role = Role::Button;
@@ -3036,6 +3101,11 @@ bool AudioPanel::KeyDelete(int /*index*/)
 bool AudioPanel::KeyStep(int index, int delta)
 {
     return impl->KeyStep(index, delta);
+}
+
+bool AudioPanel::KeyMove(int index, int by)
+{
+    return impl->KeyMove(index, by);
 }
 
 std::vector<reader::Item> AudioPanel::Describe() const

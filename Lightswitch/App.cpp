@@ -14,6 +14,7 @@
 #include "About.hpp"
 #include "FirstRun.hpp"
 #include "Flyout.hpp"
+#include "FlyoutKeys.hpp"
 #include "HdrPrograms.hpp"
 #include "HdrWatch.hpp"
 #include "HdrWish.hpp"
@@ -275,8 +276,8 @@ private:
     void TellOfVersion(const std::optional<update_watch::Notice>& notice);
     RECT AnchorAt(const Tray& icon, std::optional<POINT> click) const;
     Flyout::Callbacks FlyoutCallbacks();
-    void OpenFlyout(std::optional<POINT> click = std::nullopt);
-    void IconClicked(Icon which, POINT at);
+    void OpenFlyout(std::optional<POINT> click = std::nullopt, bool by_keyboard = false);
+    void IconClicked(Icon which, POINT at, bool by_keyboard);
     int DisplayLevel() const;
     void DisplayLevelFollows();
     int LightingAlpha() const;
@@ -295,7 +296,7 @@ private:
     // Audio's own notification icon
     void BuildAudioIcon();
     void MoveAudio(bool to_own_icon);
-    void OpenAudioFlyout(std::optional<POINT> click = std::nullopt);
+    void OpenAudioFlyout(std::optional<POINT> click = std::nullopt, bool by_keyboard = false);
     void AudioIconMenu(POINT at);
     void AudioChanged();
     /// While Windows Audio doesn't answer it is asked again every few seconds, whether or not
@@ -340,7 +341,7 @@ private:
     // Lighting's own notification icon
     void BuildLightingIcon();
     void MoveLighting(bool to_own_icon);
-    void OpenLightingFlyout(std::optional<POINT> click = std::nullopt);
+    void OpenLightingFlyout(std::optional<POINT> click = std::nullopt, bool by_keyboard = false);
     void LightingIconMenu(POINT at);
     void LightingShown();
     void LightingIconFollows();
@@ -890,21 +891,30 @@ void Controller::TellOfVersion(const std::optional<update_watch::Notice>& notice
     tray.Notify(notice->title, notice->text, (notice->warning ? NIIF_WARNING : NIIF_INFO) | NIIF_NOSOUND | NIIF_RESPECT_QUIET_TIME, true);
 }
 
-/// Where a flyout opens: at its icon; when the shell can't say where that is, at the click (or
-/// the pointer)
+/// Where a flyout opens: at its icon; when the shell can't say where that is, at the click. Opened
+/// by a button or a second start, with the icon behind the ^ arrow: beside the notification area
+/// (not at the pointer, which is then anywhere on the screen).
 RECT Controller::AnchorAt(const Tray& icon, std::optional<POINT> click) const
 {
-    if (std::optional<RECT> bounds = icon.Bounds())
+    std::optional<RECT> bounds = icon.Bounds();
+    if (bounds && click)
+        return *bounds;
+    if (click)
+        return { click->x, click->y, click->x + 1, click->y + 1 };
+    APPBARDATA bar {};
+    bar.cbSize = sizeof(bar);
+    if (SHAppBarMessage(ABM_GETTASKBARPOS, &bar) && !IsRectEmpty(&bar.rc)) {
+        RECT both {};
+        return bounds && IntersectRect(&both, &*bounds, &bar.rc) ? *bounds : flyout_keys::NotificationEnd(bar.rc, bar.uEdge);
+    }
+    if (bounds)
         return *bounds;
     POINT at {};
-    if (click)
-        at = *click;
-    else
-        GetCursorPos(&at);
+    GetCursorPos(&at);
     return { at.x, at.y, at.x + 1, at.y + 1 };
 }
 
-void Controller::OpenFlyout(std::optional<POINT> click)
+void Controller::OpenFlyout(std::optional<POINT> click, bool by_keyboard)
 {
     if (!flyout)
         return;
@@ -913,7 +923,7 @@ void Controller::OpenFlyout(std::optional<POINT> click)
     // The brightness may have been changed elsewhere (keys, the monitor's own buttons)
     brightness->Refresh(false);
     flyout->SetHdrState(hdr.Current(), hdr.Switching());
-    flyout->Show(anchor);
+    flyout->Show(anchor, by_keyboard);
     // An Audio page on screen has just read the devices again: the audio icon matches it
     AudioIconFollows();
 }
@@ -941,7 +951,7 @@ Tray* Controller::IconTray(Icon which)
 }
 
 /// A click on a notification icon, or Enter on it: its flyout opens, or closes
-void Controller::IconClicked(Icon icon, POINT at)
+void Controller::IconClicked(Icon icon, POINT at, bool by_keyboard)
 {
     Flyout* which = icon == Icon::Audio ? audio_flyout.get() : icon == Icon::Lighting ? lighting_flyout.get() : flyout.get();
     if (!which)
@@ -958,11 +968,11 @@ void Controller::IconClicked(Icon icon, POINT at)
     if (now - which->GetLastHideTime() < kSameGestureMs)
         return;
     if (icon == Icon::Audio)
-        OpenAudioFlyout(at);
+        OpenAudioFlyout(at, by_keyboard);
     else if (icon == Icon::Lighting)
-        OpenLightingFlyout(at);
+        OpenLightingFlyout(at, by_keyboard);
     else
-        OpenFlyout(at);
+        OpenFlyout(at, by_keyboard);
 }
 
 //---------------------------------------------------------------------------------------------
@@ -1234,7 +1244,7 @@ void Controller::MoveAudio(bool to_own_icon)
          * cover that flyout. */
         if (!audio_tray->Bounds())
             audio_tray->Notify(T(L"Audio has its own icon"), // lang: the title of a notification; max 60
-                               T(L"Audio now has its own notification icon. Windows put it under the ^ arrow. "
+                               T(L"Audio now has its own notification icon. Windows placed it under the ^ arrow. "
                                  L"Drag it onto the taskbar to keep it in view."), // lang: max 250
                                NIIF_INFO, true);
         // At the icon, or at the pointer while the icon is under the ^ arrow
@@ -1259,12 +1269,12 @@ void Controller::MoveAudio(bool to_own_icon)
     }
 }
 
-void Controller::OpenAudioFlyout(std::optional<POINT> click)
+void Controller::OpenAudioFlyout(std::optional<POINT> click, bool by_keyboard)
 {
     if (!audio_flyout || !audio_tray)
         return;
     HideFlyouts(audio_flyout.get());
-    audio_flyout->Show(AnchorAt(*audio_tray, click));
+    audio_flyout->Show(AnchorAt(*audio_tray, click), by_keyboard);
     // The Audio page has just read the devices again: the icon matches it
     AudioIconFollows();
 }
@@ -1766,7 +1776,7 @@ void Controller::MoveLighting(bool to_own_icon)
         BuildLightingIcon();
         if (!lighting_tray->Bounds())
             lighting_tray->Notify(T(L"Lighting has its own icon"), // lang: the title of a notification; max 60
-                                  T(L"Lighting now has its own notification icon. Windows put it under the ^ arrow. "
+                                  T(L"Lighting now has its own notification icon. Windows placed it under the ^ arrow. "
                                     L"Drag it onto the taskbar to keep it in view."), // lang: max 250
                                   NIIF_INFO, true);
         OpenLightingFlyout();
@@ -1789,12 +1799,12 @@ void Controller::MoveLighting(bool to_own_icon)
     }
 }
 
-void Controller::OpenLightingFlyout(std::optional<POINT> click)
+void Controller::OpenLightingFlyout(std::optional<POINT> click, bool by_keyboard)
 {
     if (!lighting_flyout || !lighting_tray)
         return;
     HideFlyouts(lighting_flyout.get());
-    lighting_flyout->Show(AnchorAt(*lighting_tray, click));
+    lighting_flyout->Show(AnchorAt(*lighting_tray, click), by_keyboard);
 }
 
 /// The lighting icon's right-click menu: back into Lightswitch, Lighting setup, Quit
@@ -2038,7 +2048,7 @@ void Controller::Command(UINT id)
             if (m.command == id) {
                 using Buttons = std::vector<info_window::Page::Button>;
                 const int answer = info_window::Ask(window, app_ids::product, T(L"Not available on this PC") + (L"\n\n" + m.detail),
-                                                    m.forget ? Buttons { { IDYES, T(L"&Yes") }, { IDNO, T(L"&No") } } : Buttons { { IDNO, T(L"Close") } }, IDNO, IDNO);
+                                                    m.forget ? Buttons { { IDYES, T(L"&Hide") }, { IDNO, T(L"&Keep") } } : Buttons { { IDNO, T(L"Close") } }, IDNO, IDNO);
                 if (m.forget && answer == IDYES) {
                     PcChanged(); // (it may have come back while the question was open: then it stays)
                     pc.Forget(m.forget);
@@ -2313,9 +2323,9 @@ void Controller::HotkeyPressed(hotkeys::Action action)
         hdrlog::Write("Hotkeys: %s", hotkeys::LogName(action));
         const remote::Answer answer = SwitchMonitors("the hotkey");
         if (answer == remote::Answer::NoMonitor)
-            ShowNotice(T(L"The monitors are off at their own buttons, or not connected. Only their buttons can turn them on."));
+            ShowNotice(T(L"The monitors are powered off or disconnected. Use the power button on each monitor to turn it on."));
         else if (answer == remote::Answer::NoVirtualDisplay)
-            ShowNotice(T(L"The monitors can only be switched while a virtual display is used, by a remote desktop program for example"));
+            ShowNotice(T(L"You can turn the monitors on or off only while a virtual display is active, such as in a remote session."));
         return;
     }
     if (action == Action::HdrOnOff) {
@@ -2491,18 +2501,18 @@ void Controller::FansDone(int profile, bool started, unsigned long exit_code)
     sensor_helper_busy = false;
     hdrlog::Write("Fans: the helper's %s ended with %lu", profile == 0 ? "fans-board" : profile == 1 ? "fans-quieter" : "fans-cooler", exit_code);
     if (exit_code == 0) {
-        Balloon(profile == 0 ? T(L"The board runs its fans again.") // lang: max 250
-                             : T(L"Lightswitch runs the fans from now on, by the CPU's temperature. The pump stays with the board.")); // lang: max 250
+        Balloon(profile == 0 ? T(L"Motherboard controls the fans again.") // lang: max 250
+                             : T(L"Lightswitch now controls the fans based on CPU temperature. Motherboard controls the pump.")); // lang: max 250
         return;
     }
     // (the chip didn't answer while they were given back: only that calls for doing something)
-    const wchar_t* text = exit_code == 14 ? T(L"The fans may still run at the speed Lightswitch set. Restart the PC to give them back to the board.") // lang: max 250
-        : exit_code == 13                 ? T(L"Switch on Memory temperatures and CPU fan first, then choose again.") // lang: max 250
-        : exit_code == 11                 ? T(L"The board still runs the fans: none can be taken now. Close other programs that set fans, then choose again.") // lang: max 250
-        : exit_code == 12                 ? T(L"The fans' service couldn't be changed. Choose again to retry.") // lang: max 250
-        : exit_code == ~0ul && started    ? T(L"The sensor helper didn't finish within a minute. Check Case and CPU fans in the menu, then choose again.") // lang: max 250
+    const wchar_t* text = exit_code == 14 ? T(L"The fans may still be running at the speed Lightswitch set. Restart the PC to return control to the motherboard.") // lang: max 250
+        : exit_code == 13                 ? T(L"Turn on Memory temperatures and CPU fan first, then try again.") // lang: max 250
+        : exit_code == 11                 ? T(L"No fans can be controlled right now, so the motherboard still controls them. Close other fan control programs, then try again.") // lang: max 250
+        : exit_code == 12                 ? T(L"Couldn't change the fan control service. Try again.") // lang: max 250
+        : exit_code == ~0ul && started    ? T(L"The sensor helper didn't finish within a minute. Check Case and CPU fans in the menu, then try again.") // lang: max 250
         : exit_code == ~0ul               ? T(L"Nothing was changed. Administrator rights were not granted.") // lang: max 250
-                                          : T(L"The fans couldn't be changed. Check the diagnostics log for details."); // lang: max 250
+                                          : T(L"Couldn't change the fans. Check the diagnostics log for details."); // lang: max 250
     Balloon(text, NIIF_WARNING);
 }
 
@@ -2514,7 +2524,7 @@ void Controller::SelfTestClicked()
         return;
     selftest_running = true;
     hdrlog::Write("Self-test: started from the menu");
-    Balloon(T(L"The self-test is running. It only reads data and doesn't change any device. The report opens in about 30 seconds.")); // lang: max 250
+    Balloon(T(L"Self-test running. It only reads data and doesn't change any device. The report opens in about 30 seconds.")); // lang: max 250
     HWND reply_to = window;
     std::wstring exe = settings::ExePath();
     std::thread([reply_to, exe] {
@@ -2551,9 +2561,9 @@ void Controller::MemoryTemperaturesDone(bool wanted, bool started, unsigned long
     }
     if (exit_code == ~0ul && started) {
         Balloon(wanted ? T(L"The sensor helper didn't finish within a minute. Memory temperatures and CPU fan may not have been "
-                           L"switched on.") // lang: max 250
+                           L"turned on.") // lang: max 250
                        : T(L"The sensor helper didn't finish within a minute. Memory temperatures and CPU fan may not have been "
-                           L"switched off."), // lang: max 250
+                           L"turned off."), // lang: max 250
                 NIIF_WARNING);
         return;
     }
@@ -2564,15 +2574,15 @@ void Controller::MemoryTemperaturesDone(bool wanted, bool started, unsigned long
     }
     // (install: the setting could not be stored, and the task it had registered could not be removed)
     if (exit_code == 9) {
-        Balloon(T(L"Memory temperatures and CPU fan couldn't be switched on. The setting couldn't be saved, and the sensor helper's "
-                  L"scheduled task couldn't be removed. Choose it again to retry."), // lang: max 250
+        Balloon(T(L"Couldn't turn on Memory temperatures and CPU fan. The setting couldn't be saved, and the sensor helper's "
+                  L"scheduled task couldn't be removed. Try again."), // lang: max 250
                 NIIF_WARNING);
         return;
     }
     // (uninstall: the task is gone, but the setting that shows the tick could not be deleted)
     if (exit_code == 8 && !wanted) {
         Balloon(T(L"The sensor helper's task was removed, but its setting couldn't be deleted, so the menu still shows Memory "
-                  L"temperatures and CPU fan as on. Choose it again to retry."), // lang: max 250
+                  L"temperatures and CPU fan as on. Try again."), // lang: max 250
                 NIIF_WARNING);
         return;
     }
@@ -2681,7 +2691,7 @@ LRESULT Controller::Handle(UINT message, WPARAM wparam, LPARAM lparam)
             break;
         case NIN_SELECT:
         case NIN_KEYSELECT:
-            IconClicked(Icon::Main, at);
+            IconClicked(Icon::Main, at, LOWORD(lparam) == NIN_KEYSELECT);
             break;
         case WM_MBUTTONUP:
             // Middle click switches HDR straight away
@@ -2713,7 +2723,7 @@ LRESULT Controller::Handle(UINT message, WPARAM wparam, LPARAM lparam)
             break;
         case NIN_SELECT:
         case NIN_KEYSELECT:
-            IconClicked(Icon::Audio, at);
+            IconClicked(Icon::Audio, at, LOWORD(lparam) == NIN_KEYSELECT);
             break;
         case WM_MBUTTONUP:
             // Middle click mutes or unmutes, as on Windows' own volume icon
@@ -2741,7 +2751,7 @@ LRESULT Controller::Handle(UINT message, WPARAM wparam, LPARAM lparam)
             break;
         case NIN_SELECT:
         case NIN_KEYSELECT:
-            IconClicked(Icon::Lighting, at);
+            IconClicked(Icon::Lighting, at, LOWORD(lparam) == NIN_KEYSELECT);
             break;
         case WM_MBUTTONUP:
             // Middle click switches the lighting on or off, as the hotkey does

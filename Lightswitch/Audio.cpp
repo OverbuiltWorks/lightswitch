@@ -2582,8 +2582,10 @@ bool Service::MoveChoice(Flow flow, Role role, const std::wstring& id, int by)
     if (!impl->remember || !choices::Move(impl->chosen[f][r], id, by))
         return false;
     impl->SaveChoices(f, r);
-    // (the order is which device has the role: the first usable one there gets it now)
-    impl->ForceOrder(f, r);
+    // (as a drag: the order says who is next, and the device in use stays in use)
+    if (Impl::ActiveIn(f == 0 ? impl->snapshot.outputs : impl->snapshot.inputs, impl->current[f][r]))
+        impl->manual_override[f][r] = impl->current[f][r];
+    impl->SavePicks();
     return true;
 }
 

@@ -43,6 +43,7 @@
 #include "Scrub.hpp"
 #include "SdrNotice.hpp"
 #include "TrayTip.hpp"
+#include "UiTheme.hpp"
 #include "WindowParts.hpp"
 #include "lighting/VendorPrograms.hpp"
 
@@ -1355,7 +1356,7 @@ static void GuideTests()
         Check(text.find(word) != std::wstring::npos, "the guide names what there is to find");
     Check(text.size() < 900, "the guide stays short");
     const std::wstring ordinary = first_run::GuideText(false);
-    Check(ordinary.find(L"HDR") == std::wstring::npos && ordinary.find(L"mouse wheel") != std::wstring::npos, "nothing of HDR on a PC without it");
+    Check(ordinary.find(L"HDR") == std::wstring::npos && ordinary.find(L"Scroll") != std::wstring::npos, "nothing of HDR on a PC without it");
 }
 
 /// What screen readers are told of the flyout's controls
@@ -1363,7 +1364,7 @@ static void AccessTests()
 {
     using reader::ColorName;
     Check(ColorName(0xFF0000) == L"red" && ColorName(0x0050FF) == L"blue" && ColorName(0x00E640) == L"green", "plain colors");
-    Check(ColorName(0xFFFFFF) == L"white" && ColorName(0x000000) == L"black" && ColorName(0x808080) == L"grey", "no hue");
+    Check(ColorName(0xFFFFFF) == L"white" && ColorName(0x000000) == L"black" && ColorName(0x808080) == L"gray", "no hue");
     Check(ColorName(0xFF6A00) == L"orange" && ColorName(0xFFD000) == L"yellow" && ColorName(0x8A2BE2) == L"purple"
               && ColorName(0xFF2D95) == L"pink" && ColorName(0x00D8FF) == L"cyan",
           "the other swatches");
@@ -1399,6 +1400,8 @@ struct FakeReaderHost : reader::Host
                 set = i.number = number;
     }
     void AccessSetFocus(const std::wstring& id) override { focus = id; }
+    std::wstring scrolled_to;
+    void AccessScrollTo(const std::wstring& id) override { scrolled_to = id; }
     float AccessScale() const override { return 1.5f; }
 };
 
@@ -1533,6 +1536,23 @@ static void AccessProviderTests()
         }
         if (face)
             face->Release();
+        // On a page that scrolls, a grayed item too can be brought into view, and only there
+        IUnknown* scroll = nullptr;
+        found[1]->GetPatternProvider(UIA_ScrollItemPatternId, &scroll);
+        Check(!scroll, "what doesn't scroll has nothing to scroll to");
+        host.items[1].scrolls = true;
+        host.items[1].enabled = false;
+        found[1]->GetPatternProvider(UIA_ScrollItemPatternId, &scroll);
+        IScrollItemProvider* into_view = nullptr;
+        if (scroll)
+            scroll->QueryInterface(__uuidof(IScrollItemProvider), reinterpret_cast<void**>(&into_view));
+        Check(into_view && SUCCEEDED(into_view->ScrollIntoView()), "it can be scrolled to");
+        pump();
+        Check(host.scrolled_to == L"s" && host.focus.empty(), "and the keyboard stays where it was");
+        if (into_view)
+            into_view->Release();
+        if (scroll)
+            scroll->Release();
         // An item that is gone, and then the whole window
         host.items.erase(host.items.begin() + 2);
         VARIANT v;
@@ -1966,6 +1986,67 @@ static void FlyoutKeyTests()
     Check(IsMenuKey(VK_APPS, false) && IsMenuKey(VK_F10, true) && !IsMenuKey(VK_F10, false) && !IsMenuKey(VK_F4, true), "the menu key and Shift+F10");
     Check(NextTab(0, 4, false) == 1 && NextTab(3, 4, false) == 0 && NextTab(0, 4, true) == 3, "Ctrl+Tab, around at the ends");
     Check(NextTab(0, 1, false) == 0 && NextTab(-1, 3, false) == 0 && NextTab(0, 0, false) == -1, "one tab, a tab that is gone, none");
+    Check(TabForKey(VK_RIGHT, 0, 3) == 1 && TabForKey(VK_LEFT, 0, 3) == 2 && TabForKey(VK_HOME, 2, 3) == 0 && TabForKey(VK_END, 0, 3) == 2,
+          "arrows, Home and End choose a tab");
+    Check(TabForKey(VK_UP, 0, 3) == -1 && TabForKey(VK_NEXT, 0, 3) == -1 && TabForKey(VK_LEFT, 0, 0) == -1, "other keys don't");
+
+    // A page of 1000 in a viewport of 300
+    Check(ScrollForKey(VK_NEXT, 0.f, 300.f, 1000.f) == 252.f && ScrollForKey(VK_NEXT, 600.f, 300.f, 1000.f) == 700.f, "Page Down, up to the end");
+    Check(ScrollForKey(VK_PRIOR, 100.f, 300.f, 1000.f) == 0.f && ScrollForKey(VK_END, 0.f, 300.f, 1000.f) == 700.f
+              && ScrollForKey(VK_HOME, 500.f, 300.f, 1000.f) == 0.f && ScrollForKey(VK_LEFT, 77.f, 300.f, 1000.f) == 77.f,
+          "Page Up, End and Home");
+    Check(ScrollForKey(VK_NEXT, 0.f, 300.f, 200.f) == 0.f, "a page that fits stays");
+    const ScrollBar bar = BarFor(10.f, 300.f, 1000.f);
+    Check(bar.Shown() && bar.ThumbTop(0.f) == 14.f && std::abs(bar.ThumbTop(700.f) + bar.thumb_height - 306.f) < 0.01f, "the thumb runs the whole track");
+    Check(std::abs(bar.ScrollAt(bar.ThumbTop(350.f)) - 350.f) < 0.01f && bar.ScrollAt(-500.f) == 0.f && bar.ScrollAt(5000.f) == 700.f,
+          "a drag scrolls to where the thumb is, and no further than the page");
+    Check(!BarFor(0.f, 300.f, 300.f).Shown() && BarFor(0.f, 300.f, 300.f).ScrollAt(50.f) == 0.f, "no bar for a page that fits");
+
+    // The flyout with no click to open at: by the notification area, not in the middle of the screen
+    const RECT bottom = NotificationEnd({ 0, 1032, 1920, 1080 }, 3), left = NotificationEnd({ 0, 0, 62, 1080 }, 0); // (3: ABE_BOTTOM, 0: ABE_LEFT)
+    Check(bottom.left == 1919 && bottom.top == 1032 && left.top == 1079 && left.right == 62, "the clock's end of the taskbar");
+    const RECT by_left = TrayTip::ByTheClock({ 62, 0, 1920, 1080 }, { 0, 0, 1920, 1080 });
+    Check(by_left.right == 62 && by_left.bottom == 1080, "a notice beside a taskbar at the left");
+    Check(TrayTip::ByTheClock({ 0, 0, 1920, 1032 }, { 0, 0, 1920, 1080 }).top == 1032, "and above one at the bottom");
+}
+
+/// How often screen readers are told: not at each frame of an animation
+static void ReaderPaceTests()
+{
+    using Tell = reader::Pace::Tell;
+    reader::Pace pace;
+    Check(pace.Painted(false, false, 1000) == Tell::No, "a frame without news");
+    Check(pace.Painted(true, false, 1000) == Tell::Now, "news");
+    int told = 0;
+    for (uint64_t t = 1010; t <= 2010; t += 10) // a slider dragged for a second, painted every 10 ms
+        told += pace.Painted(true, false, t) == Tell::Now;
+    Check(told == 5, "a stream of news five times a second");
+    Check(pace.Painted(true, false, 2020) == Tell::Later && pace.Painted(false, false, 2210) == Tell::Now && pace.Painted(false, false, 2500) == Tell::No,
+          "the last of it is told, once");
+    Check(pace.Painted(false, true, 2501) == Tell::Now, "where the keyboard goes is told at once");
+    told = 0;
+    for (uint64_t t = 3000; t < 4000; t += 10)
+        told += pace.Painted(false, false, t) != Tell::No;
+    Check(told == 0, "an animation says nothing");
+}
+
+/// (in place of Theme.cpp's, which reads the person's own accent color)
+theme::AccentColors theme::GetAccentColors()
+{
+    return {};
+}
+
+/// Contrast themes: the taskbar's icons, and that what is chosen can be told apart
+static void ContrastTests()
+{
+    Check(theme::IsDarkColor(RGB(0, 0, 0)) && theme::IsDarkColor(RGB(0x2D, 0x32, 0x36)) && !theme::IsDarkColor(RGB(255, 255, 255))
+              && !theme::IsDarkColor(RGB(0xFF, 0xFA, 0xEF)),
+          "white icons on dark contrast themes, black ones on light themes");
+    const UiColors c = ui_theme::MakeColors(true, true, false);
+    auto same = [](const D2D1_COLOR_F& a, const D2D1_COLOR_F& b) { return a.r == b.r && a.g == b.g && a.b == b.b; };
+    Check(c.contrast && same(c.chosen_fill, ui_theme::UiSysColor(COLOR_HIGHLIGHT)) && same(c.chosen_text, ui_theme::UiSysColor(COLOR_HIGHLIGHTTEXT)),
+          "the chosen tab in Windows' selection colors");
+    Check(!ui_theme::MakeColors(true, false, false).contrast && !ui_theme::MakeColors(false, false, true).contrast, "the ordinary themes as they were");
 }
 
 /// The hour that comes twice when summer time ends
@@ -2187,6 +2268,8 @@ int main()
     MicHeldTests();
     SwitchOnAllTests();
     FlyoutKeyTests();
+    ReaderPaceTests();
+    ContrastTests();
     ClockBackTests();
     DdcTests();
     BrightnessKeyTests();

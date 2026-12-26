@@ -35,6 +35,12 @@ public:
         LONG x = work.right - 1;
         if (work.top > monitor.top)
             return { x, work.top - 1, x + 1, work.top };
+        // (a taskbar at the side has its clock at the bottom)
+        const LONG y = work.bottom - 1;
+        if (work.left > monitor.left && work.bottom == monitor.bottom)
+            return { work.left - 1, y, work.left, y + 1 };
+        if (work.right < monitor.right && work.bottom == monitor.bottom)
+            return { work.right, y, work.right + 1, y + 1 };
         return { x, work.bottom, x + 1, work.bottom + 1 };
     }
 

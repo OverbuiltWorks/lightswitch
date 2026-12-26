@@ -25,6 +25,7 @@ struct Command
         Press,
         Set,
         Focus,
+        Scroll,
     } what;
     std::wstring id;
     int number = 0;
@@ -95,6 +96,7 @@ class Provider final : public IRawElementProviderSimple,
                        public IRangeValueProvider,
                        public IValueProvider,
                        public ISelectionItemProvider,
+                       public IScrollItemProvider,
                        public IExpandCollapseProvider
 {
 public:
@@ -133,6 +135,8 @@ public:
             *out = static_cast<IValueProvider*>(this);
         else if (iid == __uuidof(ISelectionItemProvider))
             *out = static_cast<ISelectionItemProvider*>(this);
+        else if (iid == __uuidof(IScrollItemProvider))
+            *out = static_cast<IScrollItemProvider*>(this);
         else if (iid == __uuidof(IExpandCollapseProvider))
             *out = static_cast<IExpandCollapseProvider*>(this);
         else
@@ -169,6 +173,7 @@ public:
         give(UIA_ValuePatternId, !item.value.empty(), static_cast<IValueProvider*>(this));
         give(UIA_SelectionItemPatternId, item.role == Role::Choice || item.role == Role::Tab, static_cast<ISelectionItemProvider*>(this));
         give(UIA_ExpandCollapsePatternId, item.role == Role::Fold, static_cast<IExpandCollapseProvider*>(this));
+        give(UIA_ScrollItemPatternId, item.scrolls, static_cast<IScrollItemProvider*>(this));
         if (has) {
             face->AddRef();
             *out = face;
@@ -335,6 +340,7 @@ public:
     HRESULT STDMETHODCALLTYPE Toggle() override { return Post(Command::What::Press); }
     HRESULT STDMETHODCALLTYPE Select() override { return Post(Command::What::Press); }
     HRESULT STDMETHODCALLTYPE AddToSelection() override { return Post(Command::What::Press); }
+    HRESULT STDMETHODCALLTYPE ScrollIntoView() override { return Post(Command::What::Scroll); }
     HRESULT STDMETHODCALLTYPE RemoveFromSelection() override { return UIA_E_INVALIDOPERATION; }
     HRESULT STDMETHODCALLTYPE Expand() override { return Unfold(true); }
     HRESULT STDMETHODCALLTYPE Collapse() override { return Unfold(false); }
@@ -431,7 +437,8 @@ private:
         Item item;
         if (!Load(item))
             return UIA_E_ELEMENTNOTAVAILABLE;
-        if (!item.enabled)
+        // (what is greyed can still be looked at)
+        if (!item.enabled && what != Command::What::Scroll)
             return UIA_E_ELEMENTNOTENABLED;
         if (!PostMessageW(shared->hwnd, shared->message, 0, 0))
             return E_FAIL;
@@ -496,6 +503,7 @@ void Window::Do()
     case Command::What::Press: shared->host->AccessPress(command.id); break;
     case Command::What::Set: shared->host->AccessSet(command.id, command.number); break;
     case Command::What::Focus: shared->host->AccessSetFocus(command.id); break;
+    case Command::What::Scroll: shared->host->AccessScrollTo(command.id); break;
     }
 }
 

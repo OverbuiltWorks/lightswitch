@@ -33,6 +33,9 @@ public:
     /// Returns true if the press started an interaction (the flyout captures the mouse)
     virtual bool LButtonDown(float x, float y) = 0;
     virtual void LButtonUp(float x, float y) = 0;
+    /// Where LButtonUp is told the button came up when the mouse was taken away (another window
+    /// got it, the page went): no place a pointer can be, also with displays far to the left
+    static constexpr float kNowhere = -1e6f;
     /// Returns true if there was something to open a menu for
     virtual bool RButtonUp(float x, float y) = 0;
     /// Returns true if the middle click did something
@@ -61,6 +64,9 @@ public:
     /// Left / Right (+-1), Page Up / Down (+-10), Home / End (-1000 / +1000) on the focused
     /// control; false when it isn't something that steps
     virtual bool KeyStep(int index, int delta) = 0;
+    /// Alt+Up (-1) or Alt+Down (1) on the focused control: moves it among its like; false when it
+    /// has no order to be moved in
+    virtual bool KeyMove(int /*index*/, int /*by*/) { return false; }
 
     /// The page's controls and lines of text for screen readers, in reading order: `stop` is the
     /// index the functions above take, `rect` in the page's coordinates

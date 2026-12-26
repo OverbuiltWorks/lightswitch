@@ -50,6 +50,7 @@ struct Item
     int number = 0, low = 0, high = 100;
     D2D1_RECT_F rect {}; ///< in the window, in DIPs
     int stop = -1;       ///< its place among the keyboard's stops; -1: none (text)
+    bool scrolls = false; ///< on a page that scrolls: it can be brought into view
 };
 
 /// The item with this id, or null
@@ -100,7 +101,7 @@ inline std::wstring ColorName(uint32_t rgb)
     if (high < 24)
         return T(L"black"); // lang: a color, as a screen reader says it: "Color black"
     if (span * 100 < high * 12)
-        return high > 200 ? T(L"white") : high > 90 ? T(L"grey") : T(L"dark grey"); // lang: a color, as a screen reader says it: "Color white"
+        return high > 200 ? T(L"white") : high > 90 ? T(L"gray") : T(L"dark gray"); // lang: a color, as a screen reader says it: "Color white"
     float hue = high == r ? 60.f * float(g - b) / float(span)
         : high == g       ? 120.f + 60.f * float(b - r) / float(span)
                           : 240.f + 60.f * float(r - g) / float(span);
@@ -148,8 +149,37 @@ public:
     virtual void AccessPress(const std::wstring& id) = 0;
     virtual void AccessSet(const std::wstring& id, int number) = 0;
     virtual void AccessSetFocus(const std::wstring& id) = 0;
+    /// Bring it into view, the keyboard staying where it is (only asked of items that scroll)
+    virtual void AccessScrollTo(const std::wstring&) {}
     /// Pixels to a DIP
     virtual float AccessScale() const = 0;
+};
+
+/**
+ * How often the clients are told what changed. A window that animates paints up to a hundred times
+ * a second, and each telling reads every control anew: where the keyboard went is told at once,
+ * other news at most five times a second, and a frame that brings no news not at all.
+ */
+class Pace
+{
+public:
+    static constexpr uint64_t kApart = 200; ///< ms
+    enum class Tell { No, Now, Later };
+    /// After a repaint: `news`: something other than an animation; `moved`: the keyboard is elsewhere
+    Tell Painted(bool news, bool moved, uint64_t now)
+    {
+        waiting |= news;
+        if (moved || (waiting && (!told || now - told >= kApart))) {
+            waiting = false;
+            told = std::max<uint64_t>(now, 1);
+            return Tell::Now;
+        }
+        return waiting ? Tell::Later : Tell::No;
+    }
+
+private:
+    bool waiting = false;
+    uint64_t told = 0;
 };
 
 struct Shared;
@@ -169,8 +199,10 @@ public:
     void Do();
     /// The window has another title (another language)
     void Rename(std::wstring name);
-    /// After each repaint: tells the clients what changed. Free while there are none.
+    /// Tells the clients what changed (see Pace). Free while there are none.
     void Changed();
+    /// The window was hidden: opened again, what has the keyboard then is news
+    void Closed() { last = {}; }
     /// The window's provider, with a reference for the caller (GetObject hands it to Windows; the
     /// unit tests ask it directly)
     IRawElementProviderSimple* Root() const;

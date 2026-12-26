@@ -44,6 +44,11 @@ struct UiColors
     D2D1_COLOR_F knob_off;    ///< ... and while off
     D2D1_COLOR_F toggle_on;   ///< a toggle's track while on (green)
     D2D1_COLOR_F toggle_on_edge; ///< ... its hairline edge
+    D2D1_COLOR_F chosen_fill; ///< the chosen one of several segments (a tab), and ...
+    D2D1_COLOR_F chosen_text; ///< ... what is written on it
+    D2D1_COLOR_F chosen_icon; ///< ... its icon
+    D2D1_COLOR_F accent_ink;  ///< a text or an icon in the accent color, on the page itself
+    bool contrast = false;    ///< a contrast theme: only Windows' own colors, none mixed or washed out
 };
 
 inline D2D1_COLOR_F UiRGB(uint32_t rgb, float alpha = 1.f)
@@ -291,7 +296,7 @@ public:
     {
         if (selected) {
             FillRound(D2D1::RectF(r.left, r.top + 0.5f, r.right, r.bottom + 0.5f), radius, UiAlpha(c->shadow, 0.6f));
-            FillRound(r, radius, c->thumb);
+            FillRound(r, radius, c->chosen_fill);
             float h = Hair();
             StrokeRound(D2D1::RectF(r.left + h / 2, r.top + h / 2, r.right - h / 2, r.bottom - h / 2), radius - h / 2,
                         c->card_border, h);

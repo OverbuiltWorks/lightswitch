@@ -89,8 +89,9 @@ public:
     Flyout(const Flyout&) = delete;
     Flyout& operator=(const Flyout&) = delete;
 
-    /// Show flyout, anchored to the given rectangle (notification icon area)
-    void Show(const RECT& anchor);
+    /// Show flyout, anchored to the given rectangle (notification icon area); `by_keyboard`: its
+    /// first control has the focus, and shows it
+    void Show(const RECT& anchor, bool by_keyboard = false);
     void Hide();
     bool IsVisible() const;
     /// Tick count when the flyout was hidden the last time

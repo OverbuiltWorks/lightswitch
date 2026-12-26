@@ -472,7 +472,7 @@ void LightingPanel::AddEditor(float& y, Scope scope, Group group, const std::str
         y += 28.f + 10.f;
     }
     // Swatches
-    float sw_size = 22.f;
+    float sw_size = 24.f;
     float gap = ((right - left) - num_swatches * sw_size) / (num_swatches - 1);
     for (int i = 0; i < num_swatches; i++) {
         Element e { Kind::Swatch, D2D1::RectF(left + i * (sw_size + gap), y, left + i * (sw_size + gap) + sw_size, y + sw_size), scope,
@@ -575,8 +575,7 @@ void LightingPanel::AddEditor(float& y, Scope scope, Group group, const std::str
 
     // Screen with no picture to follow: said, since the lights show one plain color then
     if (look.effect == Effect::Screen && status.screen_colors_failed) {
-        const std::wstring text = T(L"Windows gives no picture of the main display now, so the lights show this look's color. It is tried again every "
-                                    L"two seconds.");
+        const std::wstring text = T(L"Can't capture primary display; retrying every 2s. Until then, the lights show this look's color.");
         float h = NoticeHeight(text, right - left);
         Element note { Kind::Notice, D2D1::RectF(left, y + 2.f, right, y + 2.f + h), scope, group, key };
         note.text = text;
@@ -587,8 +586,8 @@ void LightingPanel::AddEditor(float& y, Scope scope, Group group, const std::str
 
     // The same for Beat and Spectrum
     if (lighting::IsMusic(look.effect) && status.no_sound_to_follow) {
-        const std::wstring text = T(L"There is no sound to follow now, so the lights show the first color. A program may have the "
-                                    L"sound output for itself, or no output is connected.");
+        const std::wstring text = T(L"No sound to follow, so the lights show the first color. Another app may have exclusive use of the "
+                                    L"output, or no output device is connected.");
         float h = NoticeHeight(text, right - left);
         Element note { Kind::Notice, D2D1::RectF(left, y + 2.f, right, y + 2.f + h), scope, group, key };
         note.text = text;
@@ -723,7 +722,7 @@ void LightingPanel::AddGroup(float& y, Group g)
                                 : TN(L"%1 device · on (lighting off)|%1 devices · on (lighting off)", n); // lang: max 42
     else
         caption = TN(L"%1 device · %2 on|%1 devices · %2 on", n, std::to_wstring(on)); // lang: %2: how many of them are on; max 42
-    Element cap { Kind::Caption, D2D1::RectF(name_left, top + 21.f, dot_left - 4.f, top + 37.f), Scope::Group, g };
+    Element cap { Kind::Caption, D2D1::RectF(name_left, top + 21.f, dot_left - (group_differs ? 32.f : 4.f), top + 37.f), Scope::Group, g };
     cap.text = caption;
     cap.secondary = true;
     elements.push_back(cap);
@@ -927,8 +926,8 @@ float LightingPanel::Layout(float new_width)
     }
     if (status.devices.empty())
         AddNotice(y,
-                  lights_seen ? T(L"No lighting devices found so far; any that turn up appear here. Display and Audio work without them.")
-                              : T(L"No lighting devices found so far. When one turns up, it appears here with its colors, effects and scenes. "
+                  lights_seen ? T(L"No lighting devices found. New ones appear here automatically. Display and Audio work without them.")
+                              : T(L"No lighting devices found. When you connect one, it appears here with its colors, effects, and scenes. "
                                   L"Display and Audio work without one."),
                   false, Action::Rescan, T(L"Rescan")); // lang: a button: look for devices again
     if (status.openrgb_hint)
@@ -956,8 +955,8 @@ float LightingPanel::Layout(float new_width)
     {
         // (Lightswitch starts it once; a copy that ended since is started with the button)
         bool starting = status.master && status.openrgb_autostarting;
-        AddNotice(y, starting ? T(L"Starting OpenRGB for motherboard, memory and other lighting…")
-                              : T(L"OpenRGB is installed but not running. Start it to control motherboard, memory and other lighting."),
+        AddNotice(y, starting ? T(L"Starting OpenRGB for motherboard, memory, and other lighting…")
+                              : T(L"OpenRGB is installed but not running. Start it to control motherboard, memory, and other lighting."),
                   false, starting ? Action::None : Action::StartOpenRGB, T(L"Start OpenRGB"));
     }
     if (status.openrgb_all_networks)
@@ -975,7 +974,7 @@ float LightingPanel::Layout(float new_width)
             names.push_back(c.app);
         AddNotice(y,
                   // lang: %1: programs: "Lian Li L-Connect, Alienware Command Center"
-                  lang::Fill(T(L"These programs are running and may control devices listed here: %1. Lighting setup says what to do about each."),
+                  lang::Fill(T(L"These programs are running and may control devices listed here: %1. Open Lighting setup to resolve this."),
                              { lang::List(names) }),
                   true, Action::Setup, T(L"Lighting setup…"));
     }
@@ -1014,12 +1013,12 @@ float LightingPanel::Layout(float new_width)
         size_t n = lighting::WhatSwitchesOn(status.devices).devices;
         bool all = n > 1 && status.conflicts.empty();
         AddNotice(y,
-                  all ? T(L"Each device keeps its own lighting until you switch it on: all at once here, or one by one below.")
-                      : T(L"Switch on a device to control it. Until then, each device keeps its own lighting."),
-                  false, all ? Action::SwitchOnAll : Action::None, T(L"Switch on all")); // lang: a button: all devices
+                  all ? T(L"Devices keep their own lighting until you turn them on, all at once here or one by one below.")
+                      : T(L"Turn on a device to control it. Until then, it keeps its own lighting."),
+                  false, all ? Action::SwitchOnAll : Action::None, T(L"Turn on all")); // lang: a button: all devices
     }
     else if (any_on && !status.master)
-        AddNotice(y, T(L"Lighting is off, so switched-on devices are dark. Quitting Lightswitch hands them back to their own software."), false);
+        AddNotice(y, T(L"Lighting is off, so the devices you control are dark. Quit Lightswitch to return them to their own software."), false);
 
     // ---- The master card: switch, brightness, the main look
     const size_t before_card = elements.size();
@@ -1346,7 +1345,7 @@ void LightingPanel::Draw(const UiContext& ui)
                     r.left = std::max(r.left, r.right - w);
                 else
                     r.right = std::min(r.right, r.left + w);
-                ui.Text(e.text, ui.fmt_message, r, !e.enabled ? c.text_disabled : hot ? UiAlpha(c.accent, 0.8f) : c.accent);
+                ui.Text(e.text, ui.fmt_message, r, !e.enabled ? c.text_disabled : hot && !c.contrast ? UiAlpha(c.accent, 0.8f) : c.accent_ink);
             }
             break;
         case Kind::Name:
@@ -1380,16 +1379,16 @@ void LightingPanel::Draw(const UiContext& ui)
             }
             break;
         case Kind::Icon:
-            ui.Text(e.text, ui.fmt_icon_small, e.rect, e.on ? c.accent : (e.secondary ? c.text_secondary : c.text));
+            ui.Text(e.text, ui.fmt_icon_small, e.rect, e.on ? c.accent_ink : (e.secondary ? c.text_secondary : c.text));
             break;
         case Kind::Lights:
             // (in the accent color while some have a color of their own)
             ui.Button(e.rect, hot, down, true, 5.f);
-            ui.Text(e.text, ui.fmt_small, e.rect, e.on ? c.accent : hot ? c.text : c.text_secondary);
+            ui.Text(e.text, ui.fmt_small, e.rect, e.on ? c.accent_ink : hot ? c.text : c.text_secondary);
             break;
         case Kind::Follow:
             ui.ButtonBack(e.rect, hot, down);
-            ui.Text(glyph_follow, ui.fmt_icon_small, e.rect, c.accent);
+            ui.Text(glyph_follow, ui.fmt_icon_small, e.rect, c.accent_ink);
             break;
         case Kind::More:
             ui.ButtonBack(e.rect, hot, down);
@@ -1432,7 +1431,7 @@ void LightingPanel::Draw(const UiContext& ui)
                 bool active = static_cast<int>(i) == drag;
                 float r = active ? 5.f : (hot ? 7.f : 6.f);
                 D2D1_COLOR_F fill = c.accent;
-                if (e.field == Field::Brightness && UsesColor(look.effect) && look.color != 0xFFFFFF)
+                if (e.field == Field::Brightness && UsesColor(look.effect) && look.color != 0xFFFFFF && !c.contrast)
                     fill = UiRGB(look.color);
                 ui.Slider(e.rect.left, e.rect.right, cy, value, true, r, &fill);
             }
@@ -1452,7 +1451,7 @@ void LightingPanel::Draw(const UiContext& ui)
                 bool own = e.scope == Scope::Group ? ColorsInside(e.group) : HasOwnColors(e.scope, e.group, e.key);
                 dot(x, cy, e.scope == Scope::Zone ? 6.f : 7.f, look);
                 if (own)
-                    ui.FillCircle(x + 7.f, cy - 7.f, 2.5f, c.accent); // a color of its own
+                    ui.FillCircle(x + 7.f, cy - 7.f, 2.5f, c.accent_ink); // a color of its own
             }
             break;
         case Kind::Swatch:
@@ -1542,7 +1541,10 @@ void LightingPanel::Draw(const UiContext& ui)
                 // A button each, with a small picture of what the effect does in the look's own colors
                 bool selected = EffectIndex(look.effect) == e.index;
                 ui.Button(e.rect, hot, down);
-                if (selected) {
+                if (selected && c.contrast) {
+                    // (a thick edge: the little picture keeps the look's own colors)
+                    ui.StrokeRound(D2D1::RectF(e.rect.left + 1.5f, e.rect.top + 1.5f, e.rect.right - 1.5f, e.rect.bottom - 1.5f), 4.5f, c.accent_ink, 3.f);
+                } else if (selected) {
                     ui.FillRound(e.rect, 6.f, UiAlpha(c.accent, 0.16f));
                     ui.StrokeRound(D2D1::RectF(e.rect.left + 0.75f, e.rect.top + 0.75f, e.rect.right - 0.75f, e.rect.bottom - 0.75f), 5.25f,
                                    c.accent, 1.5f);

@@ -38,6 +38,9 @@ bool AreAppsDark()
 
 bool TaskbarNeedsLightIcons()
 {
+    // In a contrast theme the taskbar has the theme's window color, whatever the mode says
+    if (IsHighContrast())
+        return IsDarkColor(GetSysColor(COLOR_WINDOW));
     // An accent-colored taskbar is dark enough for a light glyph whatever the mode says
     return IsSystemDark() || PersonalizeValue(L"ColorPrevalence", 0) != 0;
 }
@@ -81,6 +84,7 @@ namespace {
 
 enum class MenuMode : int
 {
+    Default = 0,
     AlwaysDark = 2,
     AlwaysLight = 3,
 };
@@ -112,7 +116,8 @@ void MatchMenusToTaskbar(bool dark)
     static const MenuThemeCalls calls;
     if (!calls.set_mode || !calls.refresh)
         return;
-    calls.set_mode(dark ? MenuMode::AlwaysDark : MenuMode::AlwaysLight);
+    // (a contrast theme has its own menus)
+    calls.set_mode(IsHighContrast() ? MenuMode::Default : dark ? MenuMode::AlwaysDark : MenuMode::AlwaysLight);
     calls.refresh();
 }
 

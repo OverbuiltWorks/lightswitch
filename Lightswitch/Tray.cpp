@@ -311,12 +311,13 @@ void Tray::RefreshGlyph()
 void Tray::FollowTaskbarLook()
 {
     bool light = theme::TaskbarNeedsLightIcons();
+    // (also when only a contrast theme came or went)
+    theme::MatchMenusToTaskbar(light);
     if (light == light_glyph) {
         FollowTaskbarDpi();
         return;
     }
     light_glyph = light;
-    theme::MatchMenusToTaskbar(light_glyph);
     LoadGlyph();
     SendGlyph();
 }
@@ -453,7 +454,7 @@ void FillSettings(HMENU menu, bool helper_busy, bool with_mic_light)
 
     // A newer version that was found stays in sight here, after its one notice has gone
     std::wstring newer = update_watch::KnownVersion();
-    set_item(CMD_WEB_RELEASES, newer.empty() ? std::wstring(T(L"Look for a new &version…")) : lang::Fill(T(L"New &version: %1…"), { newer }), 0); // lang: menu help; place version
+    set_item(CMD_WEB_RELEASES, newer.empty() ? std::wstring(T(L"Check for &updates…")) : lang::Fill(T(L"New &version: %1…"), { newer }), 0); // lang: menu help; place version
 
     if (HMENU settings_menu = HolderOf(menu, CMD_HOTKEYS))
         lang_menu::Add(settings_menu);
@@ -467,10 +468,10 @@ void FillSettings(HMENU menu, bool helper_busy, bool with_mic_light)
                  (settings::MemorySensorsInstalled() ? MFS_CHECKED : MFS_UNCHECKED) | (helper_busy ? MFS_DISABLED : 0u));
         break;
     case settings::SensorHelper::Missing:
-        set_item(CMD_MEMORY_TEMPS, T(L"Memory temperatures and CPU fan: needs the installed version"), MFS_DISABLED);
+        set_item(CMD_MEMORY_TEMPS, T(L"Memory temperatures and CPU fan: requires the installed version"), MFS_DISABLED);
         break;
     case settings::SensorHelper::Untrusted:
-        set_item(CMD_MEMORY_TEMPS, T(L"Memory temperatures and CPU fan: unavailable, non-administrators can change the program folder"),
+        set_item(CMD_MEMORY_TEMPS, T(L"Memory temperatures and CPU fan: program folder isn't protected"),
                  MFS_DISABLED);
         break;
     }
@@ -496,15 +497,15 @@ void FillFans(HMENU menu, const settings::FanControl& fans, bool sensors_on, boo
     if (!sub)
         return;
     const UINT state = helper_busy ? MF_GRAYED : MF_ENABLED, ours = sensors_on ? state : MF_GRAYED;
-    AppendMenuW(sub, MF_STRING | state, CMD_FANS_BOARD, T(L"&Board decides")); // lang: the mainboard sets the fans' speed; menu fans
+    AppendMenuW(sub, MF_STRING | state, CMD_FANS_BOARD, T(L"&Motherboard (BIOS)")); // lang: the motherboard sets the fans' speed; menu fans
     AppendMenuW(sub, MF_STRING | ours, CMD_FANS_QUIETER, T(L"&Quieter")); // lang: the fans; menu fans
     AppendMenuW(sub, MF_STRING | ours, CMD_FANS_COOLER, T(L"&Cooler"));   // lang: the fans run faster; menu fans
     CheckMenuRadioItem(sub, CMD_FANS_BOARD, CMD_FANS_COOLER, CMD_FANS_BOARD + UINT(sensors_on ? fans.profile : 0), MF_BYCOMMAND);
     // Why the board runs them although something else is chosen
-    const wchar_t* why = !sensors_on                  ? T(L"Needs Memory temperatures and CPU fan")
+    const wchar_t* why = !sensors_on                  ? T(L"Requires Memory temperatures and CPU fan")
         : !fans.profile || fans.driving || helper_busy ? nullptr
-        : fans.other_program                          ? T(L"Paused: another program sets the fans. Close it, then choose again.")
-                                                      : T(L"The board runs the fans for now");
+        : fans.other_program                          ? T(L"Paused: another program controls the fans. Close it, then try again.")
+                                                      : T(L"Motherboard currently controls the fans");
     if (why) {
         AppendMenuW(sub, MF_SEPARATOR, 0, nullptr);
         AppendMenuW(sub, MF_STRING | MF_GRAYED, CMD_FANS_STATE, why);

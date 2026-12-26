@@ -62,6 +62,8 @@ static constexpr UINT_PTR TIMER_ANIMATE = 1;
 static constexpr UINT_PTR TIMER_PAGE = 2;
 /// Runs once, a while after the flyout closed: what drawing holds is given back (see LetGoOfDrawing)
 static constexpr UINT_PTR TIMER_LET_GO = 3;
+/// News for screen readers that came right after other news (reader::Pace)
+static constexpr UINT_PTR TIMER_READERS = 4;
 static constexpr UINT let_go_ms = 10 * 60 * 1000;
 static constexpr UINT page_tick_ms = 33;
 /// The Night light state value changed (posted by nightlight::Watch while the flyout is open)
@@ -270,6 +272,8 @@ struct Flyout::Impl : reader::Host
     float panel_height = 0.f;
     float scroll = 0.f;
     float max_height = 2000.f;   // available height on the monitor, DIPs
+    float items_height = -1.f;   // the max_height the displays' list was made for (it may link them for want of room)
+    bool fitting_items = false;
     /* The viewport's height kept while the page changed by itself (apps came or went on the Audio
      * page): the flyout, anchored at the taskbar, would otherwise move every row under the mouse.
      * -1: none; the page's own height counts again after a relayout the user caused (a fold) and
@@ -602,7 +606,7 @@ struct Flyout::Impl : reader::Host
     /// the control has to say of itself
     std::wstring TipAt(float x, float y) const
     {
-        if (dragging >= 0 || backlight_drag || panel_capture)
+        if (dragging >= 0 || backlight_drag || panel_capture || scroll_drag)
             return {};
         std::wstring tip = ControlTip(x, y);
         for (const UiCutText& cut : cut_texts)
@@ -638,8 +642,8 @@ struct Flyout::Impl : reader::Host
             return T(L"Windows display settings");
         case Target::Monitors:
             if (monitors_out_of_reach)
-                return T(L"The monitors are off at their own buttons, or not connected. Only their buttons can turn them on.");
-            return monitors_on ? T(L"Turn the PC's monitors off and go on with the virtual display alone") : T(L"Turn the PC's monitors on again");
+                return T(L"The monitors are powered off or disconnected. Use the power button on each monitor to turn it on.");
+            return monitors_on ? T(L"Turn off the PC's monitors and use only the virtual display") : T(L"Turn the PC's monitors back on");
         case Target::LinkDisplays:
             if (forced_linked)
                 return T(L"Linked because there are too many displays to list separately");
@@ -654,7 +658,7 @@ struct Flyout::Impl : reader::Host
                 if (tab == kDisplayTab && item.note && Contains(item.caption, x, y)
                     && (item.note_text.ends_with(ui_text::Get(TXT_DDC_OFF)) || item.note_text.ends_with(ui_text::Get(TXT_DDC_OFF_ALL))))
                     // lang: DDC/CI is what the setting is called in monitors' own menus; Redetect: the button
-                    return T(L"DDC/CI lets the PC set a monitor's brightness. Open the monitor's own menu with its buttons, switch DDC/CI on, "
+                    return T(L"DDC/CI lets the PC set a monitor's brightness. Open the monitor's own menu with its buttons, turn on DDC/CI, "
                              L"then click Redetect. Some docks and adapters don't pass it on.");
             return {};
         case Target::ScreenReconnect:
@@ -1062,7 +1066,9 @@ struct Flyout::Impl : reader::Host
         /* With more displays than the screen has room for (docks, capture cards, virtual
          * displays), the page would push the HDR switch and the menu button off screen: then
          * the linked view is shown instead, one "All displays" slider per kind. */
-        float needed = pad_top + pad_bottom + (TabBarShown() ? tab_bar_height : 0.f) + footer_height + item_gap + control_height;
+        float needed = pad_top + pad_bottom + (TabBarShown() ? tab_bar_height : 0.f) + footer_height + item_gap + control_height
+            + (monitors_shown ? control_height + 4.f : 0.f);
+        items_height = max_height;
         for (size_t i = 0; i < new_items.size(); i++)
             needed += ItemHeight(new_items[i], i > 0);
         forced_linked = !linked && state.size() > 1 && needed > max_height;
@@ -1393,18 +1399,13 @@ struct Flyout::Impl : reader::Host
      * rather than the control that has come to its place or one past the page's end. */
     void LayoutPage(FlyoutPage* page)
     {
-        // Where the page's stops start in FocusOrder: after the tabs and their pop-out buttons
-        int start = 0;
-        if (TabBarShown()) {
-            for (int t : Tabs())
-                start += HasPopOut(t) ? 2 : 1;
-        }
+        const int start = 0; // (the page's stops are the first in FocusOrder)
         int count = page->FocusCount();
         bool in_page = focus >= start && focus < start + count;
         page->SetFocus(in_page ? focus - start : -1, show_focus);
         panel_height = page->Layout(flyout_width);
         if (!in_page) {
-            // Past the page (the bottom bar): moved along by the stops the page gained or lost
+            // Past the page (the tabs, the bottom bar): moved along by the stops the page gained or lost
             if (focus >= start + count)
                 focus += page->FocusCount() - count;
             return;
@@ -1599,12 +1600,13 @@ struct Flyout::Impl : reader::Host
             int t = tabs[i];
             auto r = D2D1::RectF(tab_rects[i].left + 2.f, tab_rects[i].top + 2.f, tab_rects[i].right - 2.f, tab_rects[i].bottom - 2.f);
             ui.Segment(r, tab == t, tab_hover == i);
-            D2D1_COLOR_F col = tab == t ? colors.text : colors.text_secondary;
+            D2D1_COLOR_F col = tab == t ? colors.chosen_text : colors.text_secondary;
+            const D2D1_COLOR_F icon_col = tab == t ? colors.chosen_icon : col;
             // (a tab's icon and name are centred in what its pop-out button leaves)
             float content_right = HasPopOut(t) ? popout_rects[t].left : r.right;
             float cx = (r.left + content_right) / 2;
             if (tab_icons_only) {
-                ui.Text(TabIcon(t), fmt_icon_small, D2D1::RectF(cx - 9.f, r.top, cx + 9.f, r.bottom), tab == t ? colors.accent : col);
+                ui.Text(TabIcon(t), fmt_icon_small, D2D1::RectF(cx - 9.f, r.top, cx + 9.f, r.bottom), icon_col);
             } else if (tab_words_only) {
                 const float half = ui.Measure(TabText(t), fmt_small) / 2 + 1.f;
                 ui.Text(TabText(t), fmt_small, D2D1::RectF(cx - half, r.top, cx + half + 1.f, r.bottom), col);
@@ -1612,7 +1614,7 @@ struct Flyout::Impl : reader::Host
                 float text_w = ui.Measure(TabText(t), fmt_small) + 20.f + tab_gap;
                 auto icon_r = D2D1::RectF(cx - text_w / 2, r.top, cx - text_w / 2 + 18.f, r.bottom);
                 auto text_r = D2D1::RectF(icon_r.right + tab_gap, r.top, cx + text_w / 2 + 2.f, r.bottom);
-                ui.Text(TabIcon(t), fmt_icon_small, icon_r, tab == t ? colors.accent : col);
+                ui.Text(TabIcon(t), fmt_icon_small, icon_r, icon_col);
                 ui.Text(TabText(t), fmt_small, text_r, col);
             }
             if (show_focus && FocusTarget() == HitResult { Target::Tab, i })
@@ -1627,7 +1629,7 @@ struct Flyout::Impl : reader::Host
             // A quiet little picture, no box around it: it lights up as a button under the mouse
             ui.ButtonBack(a, hot, down, 4.f);
             const bool strong = hot || down || high_contrast;
-            const auto ink = strong ? colors.text : WithAlpha(colors.text, tab == t ? 0.6f : 0.4f);
+            const auto ink = high_contrast && tab == t ? colors.chosen_text : strong ? colors.text : WithAlpha(colors.text, tab == t ? 0.6f : 0.4f);
             const auto middle = D2D1::Point2F((a.left + a.right) / 2, (a.top + a.bottom) / 2);
             D2D1_MATRIX_3X2_F before;
             render_target->GetTransform(&before);
@@ -1646,7 +1648,12 @@ struct Flyout::Impl : reader::Host
         FlyoutPage* page = CurrentPage();
         if (ft.target != Target::Panel || !page)
             return;
-        auto r = page->FocusRect(ft.index);
+        BringIntoView(page->FocusRect(ft.index));
+    }
+
+    /// A place on the page (in the page's coordinates) into the viewport
+    void BringIntoView(const D2D1_RECT_F& r)
+    {
         float max_scroll = std::max(0.f, panel_height - viewport_height);
         if (r.top - 8.f < scroll)
             scroll = std::max(0.f, r.top - 8.f);
@@ -1675,14 +1682,35 @@ struct Flyout::Impl : reader::Host
         }
         render_target->SetTransform(D2D1::Matrix3x2F::Identity());
         render_target->PopAxisAlignedClip();
-        // Scroll indicator
-        if (panel_height > viewport_height + 1.f) {
-            float track_h = viewport_height - 8.f;
-            float thumb_h = std::max(24.f, track_h * viewport_height / panel_height);
-            float t = scroll / (panel_height - viewport_height);
-            float y0 = viewport_top + 4.f + (track_h - thumb_h) * t;
-            ui.FillRound(D2D1::RectF(flyout_width - 6.f, y0, flyout_width - 3.f, y0 + thumb_h), 1.5f, colors.text_disabled);
+        // The scroll bar: a slim line that gets wide enough to grab under the pointer
+        if (const auto bar = ScrollBarNow(); bar.Shown()) {
+            const bool wide = scroll_hot || scroll_drag;
+            const float w = wide ? 6.f : 3.f, y0 = bar.ThumbTop(scroll);
+            if (wide)
+                ui.FillRound(D2D1::RectF(flyout_width - 3.f - w, bar.track_top, flyout_width - 3.f, bar.track_top + bar.track_height), w / 2, colors.hover_fill);
+            ui.FillRound(D2D1::RectF(flyout_width - 3.f - w, y0, flyout_width - 3.f, y0 + bar.thumb_height), w / 2,
+                         wide ? colors.text_secondary : colors.contrast ? colors.text : colors.text_disabled);
         }
+    }
+
+    // The scroll bar of a page that is taller than its viewport
+    bool scroll_hot = false;  ///< the pointer is on it
+    bool scroll_drag = false; ///< its thumb is being dragged
+    float scroll_grab = 0.f;  ///< where on the thumb it was taken hold of
+    static constexpr float scroll_bar_width = 12.f; ///< that much of the page's edge is the bar for the mouse (no control reaches there)
+
+    flyout_keys::ScrollBar ScrollBarNow() const
+    {
+        return CurrentPage() ? flyout_keys::BarFor(viewport_top, viewport_height, panel_height) : flyout_keys::ScrollBar {};
+    }
+    bool OnScrollBar(float x, float y) const { return x >= flyout_width - scroll_bar_width && InViewport(y) && ScrollBarNow().Shown(); }
+    void ScrollTo(float to)
+    {
+        to = std::clamp(to, 0.f, std::max(0.f, panel_height - viewport_height));
+        if (to == scroll)
+            return;
+        scroll = to;
+        Invalidate();
     }
 
     /// The page in the viewport: the Lighting page or the Audio page, on their tabs (none on the others)
@@ -1705,7 +1733,7 @@ struct Flyout::Impl : reader::Host
             return;
         panel_capture = false;
         if (FlyoutPage* page = CurrentPage())
-            page->LButtonUp(-1000.f, -1000.f);
+            page->LButtonUp(FlyoutPage::kNowhere, FlyoutPage::kNowhere);
         if (GetCapture() == hwnd())
             ReleaseCapture();
     }
@@ -1746,7 +1774,7 @@ struct Flyout::Impl : reader::Host
             return;
         }
         if (page->Tick())
-            Invalidate();
+            Repaint();
     }
 
     /// The tab changed: the page that went and the one that came are told, and the timer follows
@@ -1899,18 +1927,11 @@ struct Flyout::Impl : reader::Host
         return {};
     }
 
-    // Focus order: the tabs, the page's controls, then the bottom bar's switches and buttons
+    // Focus order, as they are from top to bottom: the page's controls, the tabs, then the bottom
+    // bar's switches and buttons
     std::vector<HitResult> FocusOrder() const
     {
         std::vector<HitResult> order;
-        if (TabBarShown()) {
-            auto tabs = Tabs();
-            for (int i = 0, n = int(tabs.size()); i < n; i++) {
-                order.push_back({ Target::Tab, i });
-                if (HasPopOut(tabs[i]))
-                    order.push_back({ Target::PopOut, tabs[i] });
-            }
-        }
         // The Lighting or Audio page's own controls, in the order they are on the page
         if (FlyoutPage* page = CurrentPage()) {
             for (int i = 0, n = page->FocusCount(); i < n; i++)
@@ -1941,6 +1962,14 @@ struct Flyout::Impl : reader::Host
             order.push_back({ Target::ScreenBacklight, -1 });
             if (Enabled({ Target::ScreenReconnect, -1 }))
                 order.push_back({ Target::ScreenReconnect, -1 });
+        }
+        if (TabBarShown()) {
+            auto tabs = Tabs();
+            for (int i = 0, n = int(tabs.size()); i < n; i++) {
+                order.push_back({ Target::Tab, i });
+                if (HasPopOut(tabs[i]))
+                    order.push_back({ Target::PopOut, tabs[i] });
+            }
         }
         if (!HasBottomBar())
             return order;
@@ -2244,17 +2273,15 @@ struct Flyout::Impl : reader::Host
             all.push_back(std::move(line));
         };
         auto order = FocusOrder();
-        bool said = false;
-        // Before the page's first control (the tabs come first): its lines of text
+        // What is on the page: its lines of text, and a page's controls among them
         auto say = [&] {
-            if (std::exchange(said, true))
-                return;
             if (page) {
                 int first = int(std::find_if(order.begin(), order.end(), [](const HitResult& h) { return h.target == Target::Panel; })
                                 - order.begin());
                 for (reader::Item& i : page->Describe()) {
                     if (i.stop >= 0)
                         i.stop += first;
+                    i.scrolls = panel_height > viewport_height + 1.f;
                     i.rect.top += viewport_top - scroll;
                     i.rect.bottom += viewport_top - scroll;
                     i.in_view = i.rect.bottom > viewport_top && i.rect.top < viewport_top + viewport_height;
@@ -2277,15 +2304,13 @@ struct Flyout::Impl : reader::Host
                 text(L"screen", lang::Fill(T(L"%1: %2"), { screen_title, screen_status }), screen_header);
             }
         };
+        say();
         for (size_t i = 0; i < order.size(); i++) {
-            if (order[i].target != Target::Tab && order[i].target != Target::PopOut)
-                say();
             if (order[i].target == Target::Panel)
                 continue;
             all.push_back(Describe(order[i]));
             all.back().stop = int(i);
         }
-        say();
         // (the greyed HDR switch is no stop for the keyboard: said as a line)
         if (HasBottomBar() && hdr_state == hdrctl::State::Unavailable && HdrSwitchShown())
             text(L"hdr", T(L"HDR: the HDR display is off or not connected"), hdr_cell);
@@ -2317,6 +2342,24 @@ struct Flyout::Impl : reader::Host
         return true;
     }
     void AccessSetFocus(const std::wstring& id) override { FocusOn(id); }
+    void AccessScrollTo(const std::wstring& id) override
+    {
+        const auto all = AccessItems();
+        const reader::Item* item = reader::Find(all, id);
+        FlyoutPage* page = CurrentPage();
+        if (!item || !item->scrolls || !page)
+            return;
+        // (a control's own place on the page; a line of text is only asked for while it isn't in view)
+        D2D1_RECT_F r = item->stop >= 0 ? page->FocusRect(item->stop) : item->rect;
+        if (item->stop < 0) {
+            if (item->in_view)
+                return;
+            r.top = PanelY(r.top);
+            r.bottom = PanelY(r.bottom);
+        }
+        BringIntoView(r);
+        Invalidate();
+    }
     void AccessPress(const std::wstring& id) override
     {
         if (FocusOn(id))
@@ -2545,6 +2588,12 @@ struct Flyout::Impl : reader::Host
             hwnd_target->Resize(D2D1::SizeU(rc.right - rc.left, rc.bottom - rc.top));
         }
         positioning = false;
+        // Another monitor or scale: whether the displays still fit one by one is decided again
+        if (kind == Kind::Main && items_height >= 0.f && std::abs(items_height - max_height) > 1.f && !fitting_items) {
+            fitting_items = true;
+            UpdateItems();
+            fitting_items = false;
+        }
         if (animate)
             StartAnimation();
     }
@@ -2643,17 +2692,46 @@ struct Flyout::Impl : reader::Host
     void OnTimer()
     {
         bool active = UpdateAnimations();
-        Invalidate();
+        Repaint();
         if (!active) {
             KillTimer(hwnd(), TIMER_ANIMATE);
             timer_running = false;
         }
     }
 
+    /// Drawn again because something is new, which a screen reader is told as well
     void Invalidate()
+    {
+        reader_news = true;
+        Repaint();
+    }
+    /// Drawn again for a frame of an animation, a level meter or the mouse: nothing to tell
+    void Repaint()
     {
         if (hwnd())
             InvalidateRect(hwnd(), nullptr, FALSE);
+    }
+
+    reader::Pace reader_pace;
+    bool reader_news = false;
+    int told_focus = -1, told_tab = -1;
+    /// After a repaint: the screen readers are told what is new, at a pace they can follow
+    void TellReaders()
+    {
+        const bool news = std::exchange(reader_news, false);
+        if (!access_window)
+            return;
+        const bool moved = focus != told_focus || tab != told_tab;
+        switch (reader_pace.Painted(news, moved, GetTickCount64())) {
+        case reader::Pace::Tell::Now:
+            told_focus = focus;
+            told_tab = tab;
+            KillTimer(hwnd(), TIMER_READERS);
+            access_window->Changed();
+            break;
+        case reader::Pace::Tell::Later: SetTimer(hwnd(), TIMER_READERS, UINT(reader::Pace::kApart), nullptr); break;
+        case reader::Pace::Tell::No: break;
+        }
     }
 
     //-----------------------------------------------------------------------
@@ -2963,7 +3041,7 @@ struct Flyout::Impl : reader::Host
                        enabled ? c.text : c.text_disabled);
             DrawSwitch(monitors_toggle_rect, monitors_pos, monitors_knob, enabled, Target::Monitors);
             if (monitors_out_of_reach)
-                DrawTextIn(T(L"Off at their own buttons"), fmt_message, // lang: beside the greyed switch "Monitors": why it can't turn them on; max 34
+                DrawTextIn(T(L"Powered off manually"), fmt_message, // lang: beside the grayed switch "Monitors": why it can't turn them on; max 34
                            D2D1::RectF(monitors_toggle_rect.right + 12.f, monitors_row.top, monitors_row.right, monitors_row.bottom), c.text_secondary);
             if (show_focus && FocusTarget() == HitResult { Target::Monitors, -1 })
                 DrawFocusRect(monitors_toggle_rect, toggle_height / 2);
@@ -3036,7 +3114,7 @@ struct Flyout::Impl : reader::Host
             auto r = D2D1::RectF(screen_mode_rects[i].left + 2.f, screen_mode_rects[i].top + 2.f, screen_mode_rects[i].right - 2.f,
                                  screen_mode_rects[i].bottom - 2.f);
             ui.Segment(r, screen_mode == i, hover == self);
-            DrawTextIn(modes[i], fmt_small, r, screen_mode == i ? c.text : c.text_secondary);
+            DrawTextIn(modes[i], fmt_small, r, screen_mode == i ? c.chosen_text : c.text_secondary);
             if (show_focus && FocusTarget() == self)
                 DrawFocusRect(r, 5.f);
         }
@@ -3475,7 +3553,7 @@ struct Flyout::Impl : reader::Host
             return;
         hover = new_hover;
         StartAnimation();
-        Invalidate();
+        Repaint();
     }
 
     void OnMouseMove(LPARAM lParam)
@@ -3498,11 +3576,19 @@ struct Flyout::Impl : reader::Host
         int new_tab_hover = TabAt(pt.x, pt.y);
         if (new_tab_hover != tab_hover) {
             tab_hover = new_tab_hover;
-            Invalidate();
+            Repaint();
+        }
+        if (scroll_drag) {
+            ScrollTo(ScrollBarNow().ScrollAt(pt.y - scroll_grab));
+            return;
+        }
+        if (bool hot = !panel_capture && OnScrollBar(pt.x, pt.y); hot != scroll_hot) {
+            scroll_hot = hot;
+            Repaint();
         }
         // The Lighting or Audio page
         if (FlyoutPage* page = CurrentPage()) {
-            if (panel_capture || InViewport(pt.y))
+            if (panel_capture || (InViewport(pt.y) && !scroll_hot))
                 page->MouseMove(pt.x, PanelY(pt.y));
             else
                 page->MouseLeave();
@@ -3518,9 +3604,10 @@ struct Flyout::Impl : reader::Host
     void OnMouseLeave()
     {
         tracking_mouse = false;
-        if (tab_hover != -1) {
+        if (tab_hover != -1 || (scroll_hot && !scroll_drag)) {
             tab_hover = -1;
-            Invalidate();
+            scroll_hot = false;
+            Repaint();
         }
         if (FlyoutPage* page = CurrentPage(); page && !panel_capture)
             page->MouseLeave();
@@ -3533,6 +3620,18 @@ struct Flyout::Impl : reader::Host
         auto pt = ToDips(lParam);
         if (int at = TabAt(pt.x, pt.y); at >= 0) {
             SetTab(Tabs()[at]);
+            return;
+        }
+        if (OnScrollBar(pt.x, pt.y)) {
+            // On the thumb: taken hold of there. Beside it: it comes to the pointer.
+            const auto bar = ScrollBarNow();
+            const float top = bar.ThumbTop(scroll);
+            const bool on_thumb = pt.y >= top && pt.y < top + bar.thumb_height;
+            scroll_grab = on_thumb ? pt.y - top : bar.thumb_height / 2;
+            scroll_drag = scroll_hot = true;
+            SetCapture(hwnd());
+            ScrollTo(bar.ScrollAt(pt.y - scroll_grab));
+            Repaint();
             return;
         }
         if (InViewport(pt.y)) {
@@ -3594,6 +3693,14 @@ struct Flyout::Impl : reader::Host
     void OnLButtonUp(LPARAM lParam)
     {
         auto pt = ToDips(lParam);
+        if (scroll_drag) {
+            scroll_drag = false;
+            if (GetCapture() == hwnd())
+                ReleaseCapture();
+            OnMouseMove(lParam);
+            Repaint();
+            return;
+        }
         if (panel_capture) {
             panel_capture = false;
             if (GetCapture() == hwnd())
@@ -3728,6 +3835,36 @@ struct Flyout::Impl : reader::Host
         SetValue(index, value);
     }
 
+    void MoveFocused(int by)
+    {
+        auto ft = FocusTarget();
+        FlyoutPage* page = CurrentPage();
+        if (ft.target != Target::Panel || !page)
+            return;
+        page->SetFocus(ft.index, true);
+        if (!page->KeyMove(ft.index, by))
+            return;
+        show_focus = true;
+        RelayoutInPlace();
+        ScrollToFocus();
+        Invalidate();
+    }
+
+    /// The keyboard goes to the tab at place `next` of the bar, and its page is shown
+    void KeyToTab(int next)
+    {
+        auto tabs = Tabs();
+        if (next < 0 || next >= int(tabs.size()))
+            return;
+        SetTab(tabs[next]);
+        auto order = FocusOrder();
+        for (size_t i = 0; i < order.size(); i++)
+            if (order[i].target == Target::Tab && order[i].index == next)
+                focus = int(i);
+        show_focus = true;
+        Invalidate();
+    }
+
     /// `held`: the key was down already (its repeats while it is held)
     bool OnKeyDown(WPARAM key, bool held)
     {
@@ -3741,18 +3878,7 @@ struct Flyout::Impl : reader::Host
             return true;
         case VK_TAB:
             if (GetKeyState(VK_CONTROL) < 0) {
-                auto tabs = Tabs();
-                int next = flyout_keys::NextTab(TabPlace(tab), int(tabs.size()), GetKeyState(VK_SHIFT) < 0);
-                if (next >= 0 && tabs[next] != tab) {
-                    SetTab(tabs[next]);
-                    // (the keyboard on the new tab, as a click there leaves it)
-                    auto order = FocusOrder();
-                    for (size_t i = 0; i < order.size(); i++)
-                        if (order[i].target == Target::Tab && order[i].index == next)
-                            focus = int(i);
-                }
-                show_focus = true;
-                Invalidate();
+                KeyToTab(flyout_keys::NextTab(TabPlace(tab), int(Tabs().size()), GetKeyState(VK_SHIFT) < 0));
                 return true;
             }
             show_focus = true;
@@ -3775,11 +3901,31 @@ struct Flyout::Impl : reader::Host
         case VK_HOME:
         case VK_END:
             show_focus = true;
+            // On a tab, Left, Right, Home and End choose another
+            if (ft.target == Target::Tab)
+                if (int next = flyout_keys::TabForKey(key, ft.index, int(Tabs().size())); next >= 0) {
+                    KeyToTab(next);
+                    return true;
+                }
             if (FlyoutPage* page = CurrentPage(); ft.target == Target::Panel && page && key != VK_UP && key != VK_DOWN) {
                 // Sliders, the effect choice and built-in modes step; other controls ignore it
                 int delta = key == VK_LEFT ? -1 : key == VK_RIGHT ? 1 : key == VK_PRIOR ? 10 : key == VK_NEXT ? -10
                     : key == VK_HOME ? -1000 : 1000;
-                page->KeyStep(ft.index, delta);
+                if (page->KeyStep(ft.index, delta)) {
+                    Invalidate();
+                    return true;
+                }
+            }
+            // Nothing there that steps: Page Up, Page Down, Home and End scroll the page
+            if (CurrentPage() && (key == VK_PRIOR || key == VK_NEXT || key == VK_HOME || key == VK_END)) {
+                ScrollTo(flyout_keys::ScrollForKey(key, scroll, viewport_height, panel_height));
+                Invalidate();
+                return true;
+            }
+            // Nothing has the keyboard yet: the first arrow shows where it is
+            if (ft.target == Target::None && count > 0) {
+                focus = 0;
+                ScrollToFocus();
                 Invalidate();
                 return true;
             }
@@ -3843,6 +3989,14 @@ struct Flyout::Impl : reader::Host
         case VK_SPACE:
         case VK_RETURN:
             show_focus = true;
+            // (nothing has the keyboard yet: the first press shows where it is, the next one presses)
+            if (ft.target == Target::None && count > 0) {
+                if (!held)
+                    focus = 0;
+                ScrollToFocus();
+                Invalidate();
+                return true;
+            }
             // (once a press: held down, a switch would flip at the keyboard's repeat rate)
             if (!held && ft.target != Target::Slider && ft.target != Target::ScreenBacklight)
                 Activate(ft);
@@ -3959,7 +4113,7 @@ Flyout::Flyout(brightness::Service& service, lighting::Engine* lighting, audio::
                 T(L"Install OpenRGB now?\n\nLightswitch will run \"winget install OpenRGB.OpenRGB\". winget "
                   L"opens its own window and may ask you to accept its source terms and for administrator "
                   L"rights. If winget isn't available, the OpenRGB website opens instead.\n\nOpenRGB is a "
-                  L"separate free program with its own licence."), // lang: winget is Windows' own installer; the command in quotes stays
+                  L"separate free program with its own license."), // lang: winget is Windows' own installer; the command in quotes stays
                 { { IDOK, T(L"&Install") }, { IDCANCEL, T(L"Cancel") } }, IDOK, IDCANCEL); // lang: a button: OpenRGB is installed
             if (answer == IDOK && impl->lighting)
                 impl->lighting->InstallOpenRGB();
@@ -4035,7 +4189,7 @@ Flyout::~Flyout()
         DestroyWindow(hwnd);
 }
 
-void Flyout::Show(const RECT& anchor)
+void Flyout::Show(const RECT& anchor, bool by_keyboard)
 {
     if (!hwnd)
         return;
@@ -4067,8 +4221,12 @@ void Flyout::Show(const RECT& anchor)
     impl->monitors_pos = impl->monitors_on ? 1.f : 0.f;
     impl->hover = {};
     impl->pressed = {};
-    impl->show_focus = false;
-    impl->focus = -1;
+    // Opened with the keyboard, or while a screen reader runs: its first control has the focus
+    BOOL reader = FALSE;
+    SystemParametersInfoW(SPI_GETSCREENREADER, 0, &reader, 0);
+    impl->show_focus = by_keyboard || reader;
+    impl->focus = impl->show_focus && impl->FocusCount() > 0 ? 0 : -1;
+    impl->scroll_drag = impl->scroll_hot = false;
     impl->wheel_accum = 0;
     // Skip value glide animation on open
     for (auto& item : impl->items)
@@ -4087,6 +4245,9 @@ void Flyout::Show(const RECT& anchor)
     SetForegroundWindow(hwnd);
     SetFocus(hwnd);
     impl->UpdatePageTimer();
+    // (it is painted already, so no WM_PAINT comes to tell of it)
+    impl->told_focus = impl->told_tab = -2;
+    impl->TellReaders();
     last_show_time = GetTickCount64();
 }
 
@@ -4096,8 +4257,12 @@ void Flyout::Hide()
         return;
     impl->dragging = -1;
     impl->backlight_drag = false;
+    impl->scroll_drag = impl->scroll_hot = false;
     impl->pressed = {};
     impl->sliding = false;
+    KillTimer(hwnd, TIMER_READERS);
+    if (impl->access_window)
+        impl->access_window->Closed();
     if (impl->tip_window)
         SendMessageW(impl->tip_window, TTM_POP, 0, 0);
     if (GetCapture() == hwnd)
@@ -4375,8 +4540,7 @@ LRESULT Flyout::WndProc(UINT message, WPARAM wParam, LPARAM lParam)
             impl->Render();
             EndPaint(hwnd, &ps);
         }
-        if (impl->access_window)
-            impl->access_window->Changed();
+        impl->TellReaders();
         return 0;
     case WM_GETOBJECT: {
         // A screen reader (or another assistive program) asks what is in here
@@ -4430,10 +4594,11 @@ LRESULT Flyout::WndProc(UINT message, WPARAM wParam, LPARAM lParam)
             if (impl->panel_capture) {
                 impl->panel_capture = false;
                 if (FlyoutPage* page = impl->CurrentPage())
-                    page->LButtonUp(-1000.f, -1000.f);
+                    page->LButtonUp(FlyoutPage::kNowhere, FlyoutPage::kNowhere);
             }
             impl->dragging = -1;
             impl->backlight_drag = false;
+            impl->scroll_drag = false;
             impl->pressed = {};
             impl->StartAnimation();
         }
@@ -4448,6 +4613,11 @@ LRESULT Flyout::WndProc(UINT message, WPARAM wParam, LPARAM lParam)
     case WM_SYSKEYDOWN: // (F10 arrives as one)
         if (flyout_keys::IsMenuKey(wParam, GetKeyState(VK_SHIFT) < 0)) {
             impl->OnKeyDown(VK_APPS, (lParam & (1 << 30)) != 0);
+            return 0;
+        }
+        // Alt+Up and Alt+Down: what has the focus is moved in its list (the sound devices)
+        if (wParam == VK_UP || wParam == VK_DOWN) {
+            impl->MoveFocused(wParam == VK_UP ? -1 : 1);
             return 0;
         }
         break;
@@ -4467,6 +4637,11 @@ LRESULT Flyout::WndProc(UINT message, WPARAM wParam, LPARAM lParam)
     case WM_TIMER:
         if (wParam == TIMER_ANIMATE) {
             impl->OnTimer();
+            return 0;
+        }
+        if (wParam == TIMER_READERS) {
+            KillTimer(hwnd, TIMER_READERS);
+            impl->TellReaders();
             return 0;
         }
         if (wParam == TIMER_LET_GO) {

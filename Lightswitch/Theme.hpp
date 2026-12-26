@@ -23,6 +23,13 @@ bool AreAppsDark();
 /// Whether a notification icon needs a light glyph: a dark taskbar, or one in the accent color
 bool TaskbarNeedsLightIcons();
 
+/// Whether white shows better on it than black
+inline bool IsDarkColor(COLORREF color)
+{
+    // (how bright the eye takes it for, of 255)
+    return GetRValue(color) * 299 + GetGValue(color) * 587 + GetBValue(color) * 114 < 128 * 1000;
+}
+
 /// "Transparency effects" in the personalisation settings
 bool TransparencyEnabled();
 
