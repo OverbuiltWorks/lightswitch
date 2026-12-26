@@ -181,6 +181,7 @@ private:
     /// The monitors off while a virtual display is used
     monitor_switch::Switch monitors;
     bool asking_monitors = false; ///< whether they are to stay off
+    HDEVNOTIFY monitor_arrivals = nullptr; ///< while they are off, Windows tells of each that is connected
     hdr_programs::Watcher hdr_for_programs;
     scene_times::Scheduler scenes_by_time;
     update_watch::Watcher new_versions;
@@ -459,6 +460,8 @@ Controller::~Controller()
 {
     if (display_state_notify)
         UnregisterPowerSettingNotification(display_state_notify);
+    if (monitor_arrivals)
+        UnregisterDeviceNotification(monitor_arrivals);
     Stop();
     sessions.reset(); // (the devices are handed back: another copy may have them)
 }
@@ -1603,7 +1606,7 @@ void Controller::MonitorsSwitched(WPARAM wparam, LPARAM lparam)
     if (!was.fresh)
         return;
     if (!was.done)
-        ShowNotice(was.on ? T(L"No monitor came on. It may be off at its own button, or not connected.") : T(L"Windows didn't switch the monitors off"));
+        ShowNotice(was.on ? T(L"No monitor turned on. Check that it's connected and its power button is on.") : T(L"Windows couldn't turn the monitors off"));
     else if (!was.on && !settings::GetMonitorsUnasked())
         AskMonitorsStayOff();
 }
@@ -1616,11 +1619,16 @@ void Controller::AskMonitorsStayOff()
         return;
     constexpr int kSeconds = 15;
     enum { kStay = 1, kBack, kUnasked };
+    auto text = [](int seconds) {
+        return TN(L"Keep them off? They turn back on in %1 second if you don't answer, in case nobody can see this.|"
+                  L"Keep them off? They turn back on in %1 seconds if you don't answer, in case nobody can see this.", seconds);
+    };
     info_window::Page page;
     page.heading = T(L"The monitors are off");
-    page.text = lang::Fill(T(L"Keep them off? Without an answer they come back on in %1 seconds, in case nobody can see this."), { std::to_wstring(kSeconds) });
+    page.text = text(kSeconds);
     page.percent = 100;
-    page.small_print = T(L"They also come back on when this display goes, when Lightswitch quits and when the PC restarts.");
+    page.small_print = T(L"They also turn back on when this display disconnects, before the PC sleeps, when Lightswitch quits, and when the PC restarts.\n\n"
+                         L"On the lock screen, Windows doesn't let any program turn them on. If the PC locks while they're off, unlock it through this display or restart the PC."); // lang: this display: the virtual one of a remote desktop or streaming program
     page.choices = { { kUnasked, T(L"Don't ask again"), false } };
     page.buttons = { { kStay, T(L"Keep them off") }, { kBack, T(L"Turn them on") } };
     page.enter = page.closes = kBack;
@@ -1644,7 +1652,7 @@ void Controller::AskMonitorsStayOff()
         if (message != WM_TIMER)
             return false;
         const int gone = int(std::min<ULONGLONG>(GetTickCount64() - began, kSeconds * 1000ull));
-        ask.SetProgress(100 - gone / (kSeconds * 10), page.text);
+        ask.SetProgress(100 - gone / (kSeconds * 10), text(std::max(1, kSeconds - gone / 1000)));
         return gone >= kSeconds * 1000 || !monitors.OffByUs(); // (on again meanwhile: nothing left to ask)
     };
     ask.Set(page);
@@ -1671,6 +1679,18 @@ void Controller::MonitorsAgain()
 
 void Controller::MonitorsFollow()
 {
+    // While they are off, Windows tells of a monitor that is connected: see monitor_switch::Keeper
+    if (monitors.OffByUs() && !monitor_arrivals) {
+        DEV_BROADCAST_DEVICEINTERFACE_W filter {};
+        filter.dbcc_size = sizeof(filter);
+        filter.dbcc_devicetype = DBT_DEVTYP_DEVICEINTERFACE;
+        filter.dbcc_classguid = brightness::MonitorInterface();
+        monitor_arrivals = RegisterDeviceNotificationW(window, &filter, DEVICE_NOTIFY_WINDOW_HANDLE);
+    } else if (!monitors.OffByUs() && monitor_arrivals) {
+        UnregisterDeviceNotification(std::exchange(monitor_arrivals, nullptr));
+    }
+    if (monitors.WaitsForLate() && Drives())
+        SetTimer(window, kTimerMonitors, 1500, nullptr);
     // (experimental: without the option no display is asked, and no timer runs for it, but for monitors that
     // are still off: they come on first)
     if (!settings::GetMonitorSwitch()) {
@@ -2313,9 +2333,9 @@ void Controller::HotkeyPressed(hotkeys::Action action)
         hdrlog::Write("Hotkeys: %s", hotkeys::LogName(action));
         const remote::Answer answer = SwitchMonitors("the hotkey");
         if (answer == remote::Answer::NoMonitor)
-            ShowNotice(T(L"The monitors are off at their own buttons, or not connected. Only their buttons can turn them on."));
+            ShowNotice(T(L"The monitors are powered off or disconnected. Turn them on with their power buttons."));
         else if (answer == remote::Answer::NoVirtualDisplay)
-            ShowNotice(T(L"The monitors can only be switched while a virtual display is used, by a remote desktop program for example"));
+            ShowNotice(T(L"The monitors can only be turned off while a virtual display is active, such as one from a remote desktop program"));
         return;
     }
     if (action == Action::HdrOnOff) {
@@ -2858,6 +2878,9 @@ LRESULT Controller::Handle(UINT message, WPARAM wparam, LPARAM lparam)
          * over DDC/CI and the Alienware bridge logged in again just as often. */
         if (wparam == DBT_DEVNODES_CHANGED)
             SetTimer(window, kTimerDevices, 1500, nullptr);
+        else if (wparam == DBT_DEVICEARRIVAL && lparam
+                 && reinterpret_cast<const DEV_BROADCAST_HDR*>(lparam)->dbch_devicetype == DBT_DEVTYP_DEVICEINTERFACE)
+            monitors.Arrived();
         return TRUE;
 
     case WM_POWERBROADCAST:
@@ -2892,6 +2915,8 @@ LRESULT Controller::Handle(UINT message, WPARAM wparam, LPARAM lparam)
                 DWORD state;
                 memcpy(&state, setting->Data, sizeof(state));
                 displays_off = state == 0; // (1: on, 2: dimmed)
+                monitors.Picture(displays_off);
+                MonitorsFollow();
                 AwayChanged();
             }
         }

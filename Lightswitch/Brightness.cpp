@@ -1948,10 +1948,14 @@ bool NoDisplayOn(std::wstring& why)
     return true;
 }
 
+GUID MonitorInterface()
+{
+    return { 0xe6f07b5f, 0xee97, 0x4a90, { 0xb0, 0x76, 0x33, 0xf5, 0x7b, 0xf4, 0xea, 0xa7 } };
+}
+
 std::wstring MonitorList()
 {
-    // GUID_DEVINTERFACE_MONITOR
-    static GUID monitor = { 0xe6f07b5f, 0xee97, 0x4a90, { 0xb0, 0x76, 0x33, 0xf5, 0x7b, 0xf4, 0xea, 0xa7 } };
+    static GUID monitor = MonitorInterface();
     for (int attempt = 0; attempt < 3; attempt++) {
         ULONG chars = 0;
         if (CM_Get_Device_Interface_List_SizeW(&chars, &monitor, nullptr, CM_GET_DEVICE_INTERFACE_LIST_PRESENT) != CR_SUCCESS)

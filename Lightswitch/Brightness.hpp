@@ -225,6 +225,9 @@ private:
     void PublishState(std::vector<DisplayState> new_state);
 };
 
+/// The device interface every connected monitor has (GUID_DEVINTERFACE_MONITOR)
+GUID MonitorInterface();
+
 /// The monitors Windows lists now (their device paths), read without asking any of them
 /// anything: a USB change that leaves it the same needs no new detection
 std::wstring MonitorList();
