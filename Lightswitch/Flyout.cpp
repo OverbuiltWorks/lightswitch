@@ -1310,7 +1310,8 @@ struct Flyout::Impl : reader::Host
             link_row = D2D1::RectF(pad_x, y, right, y + control_height);
             float cy = y + control_height / 2;
             // (names too long for the row: Redetect has at most two fifths of it, Link displays what is left)
-            float redetect_w = std::min(MeasureText(ui_text::Get(TXT_REDETECT), fmt_small, 1000.f) + 32.f, (right - pad_x) * 0.4f);
+            float redetect_w = std::min(std::max(MeasureText(ui_text::Get(TXT_REDETECT), fmt_small, 1000.f), MeasureText(LookingText(), fmt_small, 1000.f)) + 32.f,
+                                        (right - pad_x) * 0.4f);
             float label_w = std::min(MeasureText(ui_text::Get(TXT_LINK_DISPLAYS), fmt_message, 1000.f),
                                      right - pad_x - redetect_w - toggle_width - 24.f);
             float toggle_left = pad_x + label_w + 12.f;
@@ -1967,7 +1968,7 @@ struct Flyout::Impl : reader::Host
         case Target::LinkDisplays: return display_count > 1 && !forced_linked;
         case Target::Monitors: return monitors_shown && !monitors_switching && !monitors_out_of_reach;
         // (greyed until the displays have answered, which can take seconds)
-        case Target::Redetect: return steady_clock::now() >= redetect_until;
+        case Target::Redetect: return !Looking();
         case Target::OpenRGB: return OpenRgbRowShown() && !openrgb_restarting;
         // The pickers for the other modes are greyed
         case Target::ScreenPicture: return screen_mode == int(screen::Mode::Picture);
@@ -2054,7 +2055,7 @@ struct Flyout::Impl : reader::Host
             break;
         case Target::Redetect:
             if (callbacks.redetect_displays) {
-                redetect_until = steady_clock::now() + std::chrono::seconds(15);
+                redetect_until = steady_clock::now() + std::chrono::seconds(60);
                 callbacks.redetect_displays();
                 Invalidate();
             }
@@ -2182,7 +2183,7 @@ struct Flyout::Impl : reader::Host
         }
         case Target::Monitors: is_switch(T(L"Monitors"), monitors_on, monitors_toggle_rect); break;
         case Target::LinkDisplays: is_switch(ui_text::Get(TXT_LINK_DISPLAYS), linked, link_toggle_rect); break;
-        case Target::Redetect: button(T(L"Redetect displays"), redetect_rect); break;
+        case Target::Redetect: button(Looking() ? T(L"Looking for displays") : T(L"Redetect displays"), redetect_rect); break;
         case Target::Toggle:
             is_switch(hdr_switching ? T(L"HDR, switching") : L"HDR", hdr_state == hdrctl::State::On, toggle_rect);
             break;
@@ -2976,8 +2977,11 @@ struct Flyout::Impl : reader::Host
             if (show_focus && FocusTarget() == HitResult { Target::LinkDisplays, -1 })
                 DrawFocusRect(link_toggle_rect, toggle_height / 2);
         }
-        DrawButton(redetect_rect, ui_text::Get(TXT_REDETECT), { Target::Redetect, -1 });
+        DrawButton(redetect_rect, Looking() ? std::wstring(LookingText()) : std::wstring(ui_text::Get(TXT_REDETECT)), { Target::Redetect, -1 });
     }
+    /// Redetect was clicked, and the displays haven't all answered yet
+    bool Looking() const { return steady_clock::now() < redetect_until; }
+    static const wchar_t* LookingText() { return T(L"Looking…"); } // lang: on the button Redetect while it looks for displays; max 16
 
     /// A Windows 11 style push button; its text in fmt_small
     void DrawButton(const D2D1_RECT_F& r, const std::wstring& text, HitResult self)
@@ -3548,6 +3552,7 @@ struct Flyout::Impl : reader::Host
             if (!items[hit.index].enabled)
                 return;
             dragging = hit.index;
+            service.Dragging(true);
             pressed = hit;
             SetCapture(hwnd());
             SetValue(hit.index, ValueFromX(items[hit.index], pt.x));
@@ -3607,6 +3612,7 @@ struct Flyout::Impl : reader::Host
         pressed = {};
         bool was_dragging = dragging >= 0 || backlight_drag;
         dragging = -1;
+        service.Dragging(false);
         backlight_drag = false;
         if (GetCapture() == hwnd())
             ReleaseCapture();
@@ -4095,6 +4101,7 @@ void Flyout::Hide()
     if (!hwnd || !IsWindowVisible(hwnd))
         return;
     impl->dragging = -1;
+    impl->service.Dragging(false);
     impl->backlight_drag = false;
     impl->pressed = {};
     impl->sliding = false;
@@ -4123,7 +4130,8 @@ bool Flyout::IsVisible() const
 
 void Flyout::OnBrightnessChanged()
 {
-    impl->redetect_until = {};
+    if (!impl->service.Detecting()) // (else a value came in between: they are still being asked)
+        impl->redetect_until = {};
     impl->UpdateItems();
 }
 
@@ -4433,6 +4441,7 @@ LRESULT Flyout::WndProc(UINT message, WPARAM wParam, LPARAM lParam)
                     page->LButtonUp(-1000.f, -1000.f);
             }
             impl->dragging = -1;
+            impl->service.Dragging(false);
             impl->backlight_drag = false;
             impl->pressed = {};
             impl->StartAnimation();

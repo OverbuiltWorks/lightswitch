@@ -54,6 +54,7 @@ add_executable(lightswitch-tests
                monitor-switch-tests.cpp
                display-tests.cpp
                ../Lightswitch/HdrWatch.hpp
+               ../Lightswitch/SdrWriter.hpp
                audio-interfaces-tests.cpp
                ../Lightswitch/AudioInterfaces.hpp
                ../Lightswitch/MonitorSwitch.cpp

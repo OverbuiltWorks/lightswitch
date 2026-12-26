@@ -28,6 +28,7 @@ add_executable(Lightswitch
                Brightness.cpp
                SilentMonitors.hpp
                SdrNotice.hpp
+               SdrWriter.hpp
                Access.hpp
                Access.cpp
                Flyout.hpp
