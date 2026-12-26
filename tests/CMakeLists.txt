@@ -52,6 +52,15 @@ add_executable(lightswitch-tests
                scene-hotkeys-tests.cpp
                remote-tests.cpp
                monitor-switch-tests.cpp
+               display-tests.cpp
+               ../Lightswitch/HdrWatch.hpp
+               ../Lightswitch/IconWheel.hpp
+               ../Lightswitch/NightLight.cpp
+               ../Lightswitch/NightLight.hpp
+               ../Lightswitch/SdrWriter.hpp
+               ../Lightswitch/lighting/StatsRules.hpp
+               audio-interfaces-tests.cpp
+               ../Lightswitch/AudioInterfaces.hpp
                ../Lightswitch/MonitorSwitch.cpp
                ../Lightswitch/MonitorSwitch.hpp
                ../common/DisplayHdr.cpp

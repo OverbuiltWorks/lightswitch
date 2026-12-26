@@ -190,13 +190,13 @@ public:
 
     /**
      * Windows measures a microphone only while something records from it. While on, the service
-     * records from every active input itself (and throws the sound away), so their levels show
-     * what they hear; Windows shows the program as using the microphone meanwhile. For a page on
-     * screen: on when it shows, off when it goes (counted, so two pages can each ask). Bluetooth
-     * inputs are left alone: recording from one switches the headset to call quality, its sound
-     * included, for as long as it lasts.
+     * records from this input itself (and throws the sound away), so its level shows what it hears.
+     * Windows then says that the program uses the microphone, and a webcam may light its lamp: so
+     * only for a microphone someone is setting, and never just because a page shows. Counted, so
+     * two pages can each ask. Bluetooth inputs are left alone: recording from one switches the
+     * headset to call quality, its sound included, for as long as it lasts.
      */
-    void Listen(bool on);
+    void Listen(const std::wstring& id, bool on);
     /// Whether the service records from this input now (Listen), so its level is what it hears
     bool Listening(const std::wstring& id) const;
 

@@ -7,11 +7,13 @@
 #include "WinSdk.h"
 #include "DisplayHdr.h"
 #include "Lang.hpp"
+#include "SdrWriter.hpp"
 #include "Settings.hpp"
 
 #include <cstdlib>
 #include <cmath>
 #include <algorithm>
+#include <chrono>
 #include <condition_variable>
 #include <map>
 #include <memory>
@@ -116,10 +118,27 @@ struct DisplayState
     Control sdr;
     /// SDR white level, if sdr.method is SdrWhite
     float nits = 0;
+    hdrctl::OutputRef output;
 
     Control& Of(Kind kind) { return kind == Kind::SdrContent ? sdr : backlight; }
     const Control& Of(Kind kind) const { return kind == Kind::SdrContent ? sdr : backlight; }
 };
+
+/**
+ * A detection or a refusal can leave a display without a control (a monitor that is busy, one that
+ * ignores its backlight in HDR). `was`: the display as shown until now. Such a control stays, with
+ * its value, while it is `being_set`: a slider must not vanish from under the pointer. True when that
+ * was so; it goes once it is let go of.
+ */
+inline bool KeepWhileSet(const DisplayState& was, DisplayState& now, Kind kind, bool being_set)
+{
+    const Control& shown = was.Of(kind);
+    Control& next = now.Of(kind);
+    if (!being_set || shown.method == Method::None || !shown.applies || (next.method != Method::None && next.applies))
+        return false;
+    next = shown;
+    return true;
+}
 
 /// A display's name as it is shown: its own, or the one made up for a display without any
 /// (FallbackName in common/DisplayHdr.cpp, English there for the log and lsw)
@@ -192,6 +211,24 @@ public:
     std::vector<DisplayState> GetState() const;
     /// Whether display detection finished at least once
     bool IsReady() const;
+    /// Whether displays are being looked for (`message` comes when it begins and when it is over)
+    bool Detecting() const
+    {
+        std::lock_guard lock(mutex);
+        return detecting;
+    }
+    /// A slider is held, or let go of: its control stays meanwhile, see KeepWhileSet
+    void Dragging(bool now)
+    {
+        {
+            std::lock_guard lock(mutex);
+            if (dragging == now)
+                return;
+            dragging = now;
+            want_publish |= !now;
+        }
+        cond.notify_all();
+    }
 
 private:
     HWND notify_wnd;
@@ -206,6 +243,11 @@ private:
     bool quit = false;
     bool want_redetect = true;
     bool want_refresh = true;
+    bool want_publish = false; ///< what is shown is to be judged again, without reading anything
+    bool detecting = false;
+    bool dragging = false;
+    std::map<std::pair<std::wstring, Kind>, std::chrono::steady_clock::time_point> last_set;
+    std::optional<std::chrono::steady_clock::time_point> kept_until; ///< KeepWhileSet kept one: judged again then
     std::map<std::pair<std::wstring, Kind>, int> pending; // (key, kind) -> percent
     std::map<Kind, int> pending_all;
     /// Taken by the worker for the round under way and not yet written: until each is written
@@ -219,11 +261,17 @@ private:
     bool start_none_on = false; ///< the watch started with no display on (SetWatch)
     Presence presence;
 
+    /// The SDR content brightness is set by this, not by the thread (none in the picture harness)
+    std::unique_ptr<SdrWriter> sdr;
     std::thread thread;
 
+    bool BeingSet(const std::wstring& key, Kind kind, std::chrono::steady_clock::time_point now) const;
     void ThreadFunc();
     void PublishState(std::vector<DisplayState> new_state);
 };
+
+/// The device interface every connected monitor has (GUID_DEVINTERFACE_MONITOR)
+GUID MonitorInterface();
 
 /// The monitors Windows lists now (their device paths), read without asking any of them
 /// anything: a USB change that leaves it the same needs no new detection

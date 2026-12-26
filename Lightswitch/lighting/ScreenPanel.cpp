@@ -10,6 +10,7 @@
 #include "GpuCounters.hpp"
 #include "Sensors.hpp"
 #include "MemorySensors.h"
+#include "StatsRules.hpp"
 #include "../Lang.hpp"
 #include "../Settings.hpp"
 
@@ -36,6 +37,7 @@
 #include <mutex>
 #include <optional>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace screen {
@@ -451,7 +453,8 @@ struct CpuMeter
     QueryFn query = nullptr;
     QueryExFn query_ex = nullptr; // the same, for one processor group (a PC with more than 64 has several)
     std::vector<Proc> procs;
-    uint64_t idle = 0, total = 0;
+    stats_rules::Times all; ///< at the last tick
+    bool all_groups = false; ///< `all` is every group's (else what GetSystemTimes says)
     int percent = -1, threads = 0, threads_busy = 0;
 
     CpuMeter()
@@ -463,15 +466,6 @@ struct CpuMeter
 
     void Tick()
     {
-        FILETIME i, k, u;
-        if (GetSystemTimes(&i, &k, &u)) {
-            auto ft = [](const FILETIME& f) { return (uint64_t(f.dwHighDateTime) << 32) | f.dwLowDateTime; };
-            uint64_t ni = ft(i), nt = ft(k) + ft(u);
-            if (total && nt > total)
-                percent = int(std::clamp(100.0 * (1.0 - double(ni - idle) / double(nt - total)), 0.0, 100.0));
-            idle = ni;
-            total = nt;
-        }
         // Every processor group's logical processors, group by group (the plain query gives only
         // the calling thread's group); without the per-group query, that one group
         std::vector<PerfInfo> info;
@@ -487,6 +481,24 @@ struct CpuMeter
                 every_group = false;
             else
                 info.insert(info.end(), part.begin(), part.end());
+        }
+        // The whole PC's load. With more than one group, GetSystemTimes only knows one of them
+        stats_rules::Times now;
+        const bool sum_groups = every_group && GetActiveProcessorGroupCount() > 1;
+        if (FILETIME i, k, u; sum_groups) {
+            std::vector<stats_rules::Times> each;
+            for (const PerfInfo& p : info)
+                each.push_back({ uint64_t(p.idle.QuadPart), uint64_t(p.kernel.QuadPart + p.user.QuadPart) });
+            now = stats_rules::Sum(each);
+        } else if (GetSystemTimes(&i, &k, &u)) {
+            auto ft = [](const FILETIME& f) { return (uint64_t(f.dwHighDateTime) << 32) | f.dwLowDateTime; };
+            now = { ft(i), ft(k) + ft(u) };
+        }
+        if (now.total) {
+            if (int load = sum_groups == all_groups ? stats_rules::Load(all, now) : -1; load >= 0)
+                percent = load;
+            all = now;
+            all_groups = sum_groups;
         }
         if (!every_group || info.empty()) {
             SYSTEM_INFO si;
@@ -650,8 +662,9 @@ struct StandbyMeter
 {
     HQUERY query = nullptr;
     HCOUNTER counters[3] = {};
+    stats_rules::TryAgain again;
 
-    StandbyMeter()
+    void Open()
     {
         static const wchar_t* const names[3] = { L"\\Memory\\Standby Cache Normal Priority Bytes", L"\\Memory\\Standby Cache Reserve Bytes",
                                                  L"\\Memory\\Standby Cache Core Bytes" };
@@ -659,9 +672,14 @@ struct StandbyMeter
             query = nullptr;
             return;
         }
-        for (int i = 0; i < 3; i++)
+        bool any = false;
+        for (int i = 0; i < 3; i++) {
             if (PdhAddEnglishCounterW(query, names[i], 0, &counters[i]) != ERROR_SUCCESS)
                 counters[i] = nullptr;
+            any |= counters[i] != nullptr;
+        }
+        if (!any)
+            PdhCloseQuery(std::exchange(query, nullptr));
     }
 
     ~StandbyMeter()
@@ -673,6 +691,8 @@ struct StandbyMeter
     /// Bytes, or below zero when Windows gives no reading
     double Bytes()
     {
+        if (!query && again.Due(GetTickCount64()))
+            Open();
         if (!query || PdhCollectQueryData(query) != ERROR_SUCCESS)
             return -1;
         double sum = 0;
@@ -702,6 +722,7 @@ struct CpuClockMeter
     int base_mhz = 0;
     int avg_mhz = -1, max_mhz = -1; // from the last Mhz() call
     std::vector<BYTE> items;    // the per-processor array's buffer, kept between calls
+    stats_rules::TryAgain again;
 
     CpuClockMeter()
     {
@@ -710,12 +731,24 @@ struct CpuClockMeter
                          nullptr, &mhz, &size)
             == ERROR_SUCCESS)
             base_mhz = int(mhz);
+        if (again.Due(GetTickCount64()))
+            Open();
+    }
+
+    void Open()
+    {
+        if (query)
+            PdhCloseQuery(query);
+        query = nullptr;
+        counter = per_core = nullptr;
         if (PdhOpenQueryW(nullptr, 0, &query) == ERROR_SUCCESS) {
             if (PdhAddEnglishCounterW(query, L"\\Processor Information(_Total)\\% Processor Performance", 0, &counter) != ERROR_SUCCESS)
                 counter = nullptr;
             if (PdhAddEnglishCounterW(query, L"\\Processor Information(*)\\% Processor Performance", 0, &per_core) != ERROR_SUCCESS)
                 per_core = nullptr;
             PdhCollectQueryData(query);
+        } else {
+            query = nullptr;
         }
     }
 
@@ -729,7 +762,11 @@ struct CpuClockMeter
     int Mhz()
     {
         avg_mhz = max_mhz = -1;
-        if (!query || !base_mhz)
+        if (!base_mhz)
+            return -1;
+        if ((!counter || !per_core) && again.Due(GetTickCount64()))
+            Open();
+        if (!query)
             return -1;
         if (PdhCollectQueryData(query) != ERROR_SUCCESS)
             return -1;
@@ -1087,6 +1124,7 @@ struct GenericGpuMeter
     PDH_HCOUNTER counter = nullptr, memory = nullptr;
     uint64_t next_try = 0;
     bool logged = false;
+    stats_rules::TryAgain again; ///< for the counters
 
     ~GenericGpuMeter() { Close(); }
 
@@ -1163,6 +1201,18 @@ struct GenericGpuMeter
         if (!adapter)
             return false;
         Describe(desc);
+        OpenCounters();
+        if (!logged)
+            hdrlog::Write("Screen: GPU readings through DXGI and the GPU Engine counters (%ls, %d MB%s)", name.c_str(), total_mb,
+                          query ? "" : "; no load counter");
+        logged = true;
+        return true;
+    }
+
+    void OpenCounters()
+    {
+        if (query || !again.Due(GetTickCount64()))
+            return;
         if (PdhOpenQueryW(nullptr, 0, &query) == ERROR_SUCCESS) {
             // What every program uses of the card's own memory (DXGI only tells a program its own)
             if (PdhAddEnglishCounterW(query, L"\\GPU Adapter Memory(*)\\Dedicated Usage", 0, &memory) != ERROR_SUCCESS)
@@ -1174,12 +1224,9 @@ struct GenericGpuMeter
                 query = nullptr;
                 counter = memory = nullptr;
             }
+        } else {
+            query = nullptr;
         }
-        if (!logged)
-            hdrlog::Write("Screen: GPU readings through DXGI and the GPU Engine counters (%ls, %d MB%s)", name.c_str(), total_mb,
-                          query ? "" : "; no load counter");
-        logged = true;
-        return true;
     }
 
     void Read(nvddc::GpuStats& out)
@@ -1190,6 +1237,7 @@ struct GenericGpuMeter
             Renew();
         out.name = name;
         out.memory_total_mb = total_mb;
+        OpenCounters();
         if (!query || PdhCollectQueryData(query) != ERROR_SUCCESS)
             return;
         // Only this adapter's instances ("pid_1234_luid_0x..._0x..._phys_0_eng_0_engtype_3D"): another
@@ -2606,30 +2654,31 @@ struct Panel::Impl
         GetLocalTime(&now);
         // Initialised: a call that fails (a long AM/PM marker) leaves an empty string, not garbage.
         // The date in the user's own short format, after the weekday
-        wchar_t time_text[64] = {}, day_text[32] = {}, short_date[64] = {}, am_pm[32] = {};
+        wchar_t time_text[64] = {}, day_text[80] = {}, short_date[64] = {}, am_pm[32] = {};
         if (options.clock == ClockFormat::Hours12) {
             // The AM/PM marker small after the time, so the digits keep their size
             GetTimeFormatEx(nullptr, 0, &now, L"h:mm", time_text, 64);
-            GetTimeFormatEx(nullptr, 0, &now, L"tt", am_pm, 32);
+            // (many languages have no such marker in Windows, and "3:05" alone could be either)
+            if (GetTimeFormatEx(nullptr, 0, &now, L"tt", am_pm, 32) <= 1)
+                GetTimeFormatEx(L"en-US", 0, &now, L"tt", am_pm, 32);
         } else if (options.clock == ClockFormat::Hours24) {
             GetTimeFormatEx(nullptr, 0, &now, L"HH:mm", time_text, 64);
         } else {
-            // The user's own format. Where it ends in an AM/PM marker, that marker is drawn small
+            // The user's own format. Where it has an AM/PM marker, that marker is drawn small
             // after the time as in the 12-hour form, so the digits keep their size.
             wchar_t bare[64] = {};
             GetTimeFormatEx(nullptr, TIME_NOSECONDS, &now, nullptr, time_text, 64);
             if (GetTimeFormatEx(nullptr, TIME_NOSECONDS | TIME_NOTIMEMARKER, &now, nullptr, bare, 64) > 1) {
-                size_t n = wcslen(bare);
-                if (n && wcsncmp(time_text, bare, n) == 0 && time_text[n] == L' ' && time_text[n + 1]) {
-                    wcsncpy(am_pm, time_text + n + 1, 31);
-                    time_text[n] = 0;
-                }
+                const auto [digits, marker] = stats_rules::SplitTime(time_text, bare);
+                wcsncpy(time_text, digits.c_str(), 63);
+                wcsncpy(am_pm, marker.c_str(), 31);
             }
         }
-        GetDateFormatEx(nullptr, 0, &now, L"ddd'.'", day_text, 32, nullptr);
+        GetDateFormatEx(nullptr, 0, &now, L"ddd", day_text, 79, nullptr);
+        wcsncpy(day_text, stats_rules::Weekday(day_text).c_str(), 79);
         GetDateFormatEx(nullptr, DATE_SHORTDATE, &now, nullptr, short_date, 64, nullptr);
-        wchar_t date_text[100] = {};
-        swprintf(date_text, 100, L"%ls%ls%ls", day_text, day_text[0] && short_date[0] ? L" " : L"", short_date);
+        wchar_t date_text[150] = {};
+        swprintf(date_text, 150, L"%ls%ls%ls", day_text, day_text[0] && short_date[0] ? L" " : L"", short_date);
 
         // Temperatures arrive in \u00B0C (below zero: no reading); the page shows the bare degree sign
         bool fahrenheit = options.fahrenheit;
@@ -3296,11 +3345,12 @@ struct Panel::Impl
             float bar_y = y0 + th * kBarTop, bar_h = th * kBarHeight;
             if (!t.bars.empty()) {
                 float top = bar_y, bottom = bar_y + bar_h;
-                float slot = (rx - lx) / t.bars.size(), w = std::max(3.f, slot - 5.f);
-                for (size_t k = 0; k < t.bars.size(); k++) {
+                const std::vector<int> bars = stats_rules::Bars(t.bars, rx - lx);
+                float slot = (rx - lx) / bars.size(), w = std::max(3.f, slot - 5.f);
+                for (size_t k = 0; k < bars.size(); k++) {
                     float bl = lx + slot * k + (slot - w) / 2;
                     rt->FillRoundedRectangle({ D2D1::RectF(bl, top, bl + w, bottom), 2, 2 }, track.p);
-                    float fill = bottom - (bottom - top) * std::clamp(t.bars[k], 0, 100) / 100.f;
+                    float fill = bottom - (bottom - top) * std::clamp(bars[k], 0, 100) / 100.f;
                     rt->FillRoundedRectangle({ D2D1::RectF(bl, std::min(fill, bottom - 4), bl + w, bottom), 2, 2 }, accent.p);
                 }
             } else {

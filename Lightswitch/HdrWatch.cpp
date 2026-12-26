@@ -8,10 +8,13 @@
 #include "lighting/Log.hpp"
 
 #include <algorithm>
+#include <memory>
 #include <string>
 #include <thread>
 #include <utility>
 #include <vector>
+
+#include <shellapi.h>
 
 namespace {
 
@@ -33,6 +36,9 @@ constexpr WPARAM kRefused = 0;      ///< Windows switched no display
 constexpr WPARAM kMoved = 1;        ///< a display changed
 constexpr WPARAM kAlreadyThere = 2; ///< every display with HDR was in that state already
 constexpr WPARAM kPartly = 3;       ///< a display changed, and Windows refused another
+/// ... and a read's: this, with the read's number above it
+constexpr WPARAM kRead = 0x200;
+constexpr int kNumberShift = 16;
 
 LPARAM Pack(hdrctl::State state)
 {
@@ -104,6 +110,32 @@ std::string Steps(const std::vector<hdrctl::SwitchStep>& steps, bool on)
     return text.empty() ? "no display" : text;
 }
 
+/// Everything PutPointerBack asks for, as it is now
+hdr_watch::Pointer PointerNow(POINT before)
+{
+    hdr_watch::Pointer p { before, before, {}, false };
+    if (!GetCursorPos(&p.now))
+        return p; // (another desktop shows: it is not to be moved)
+    EnumDisplayMonitors(
+        nullptr, nullptr,
+        [](HMONITOR, HDC, LPRECT rect, LPARAM to) -> BOOL {
+            reinterpret_cast<std::vector<RECT>*>(to)->push_back(*rect);
+            return TRUE;
+        },
+        reinterpret_cast<LPARAM>(&p.monitors));
+    QUERY_USER_NOTIFICATION_STATE shows = QUNS_ACCEPTS_NOTIFICATIONS;
+    if (SUCCEEDED(SHQueryUserNotificationState(&shows)))
+        p.taken = shows == QUNS_BUSY || shows == QUNS_RUNNING_D3D_FULL_SCREEN || shows == QUNS_PRESENTATION_MODE;
+    CURSORINFO cursor = { sizeof(cursor), 0, nullptr, {} };
+    if (GetCursorInfo(&cursor) && cursor.flags == 0)
+        p.taken = true;
+    RECT kept_in {};
+    if (GetClipCursor(&kept_in)
+        && (kept_in.right - kept_in.left < GetSystemMetrics(SM_CXVIRTUALSCREEN) || kept_in.bottom - kept_in.top < GetSystemMetrics(SM_CYVIRTUALSCREEN)))
+        p.taken = true;
+    return p;
+}
+
 } // namespace
 
 HdrWatch::HdrWatch(const Wiring& wiring_)
@@ -129,6 +161,7 @@ bool HdrWatch::BeginSwitch(const char* origin, std::optional<bool> to)
         hdrlog::Write("HDR: not switched (from %s): a switch is under way", origin);
         return false;
     }
+    reads.Outdate();
     // The way the worker will go, unless the state changes before it reads it (its line says)
     hdrlog::Write("HDR: switching %s (from %s)", to.value_or(state != hdrctl::State::On) ? "on" : "off", origin);
     HWND window = wiring.window;
@@ -136,8 +169,7 @@ bool HdrWatch::BeginSwitch(const char* origin, std::optional<bool> to)
     std::string from = origin;
     std::thread([window, done, from, to] {
         SetThreadDescription(GetCurrentThread(), L"Lightswitch HDR switch");
-        // A color mode change makes Windows put the mouse pointer in the middle of the
-        // screen. Where it was is noted first and given back afterwards.
+        // (Windows moves it: see PutPointerBack)
         POINT pointer {};
         bool know_pointer = GetCursorPos(&pointer) != FALSE;
         // Without a target: off when any display is on, otherwise on, as they are now
@@ -146,7 +178,8 @@ bool HdrWatch::BeginSwitch(const char* origin, std::optional<bool> to)
         std::vector<hdrctl::SwitchStep> steps;
         bool tried = to || now != hdrctl::State::Unavailable;
         std::optional<hdrctl::State> after = tried ? hdrctl::SwitchAll(on, &steps) : std::nullopt;
-        if (know_pointer)
+        const bool switched = after.has_value();
+        if (know_pointer && hdr_watch::PutPointerBack(PointerNow(pointer)))
             SetCursorPos(pointer.x, pointer.y);
         if (tried)
             hdrlog::Write("HDR: %s %s (from %s): %s", after ? "switched" : "not switched", on ? "on" : "off", from.c_str(),
@@ -156,10 +189,14 @@ bool HdrWatch::BeginSwitch(const char* origin, std::optional<bool> to)
         // A display counts once Windows took its request, though it may still report the old state
         // for a moment: only "every display was there already" leaves nothing to undo later
         auto outcome = hdr_programs::Judge(steps);
+        // When Windows refused one, the displays are asked what they are doing instead (the answer
+        // leaves out those that refused)
+        if (!after || outcome.Failed() || outcome.refused)
+            after = hdrctl::SystemState();
         PostMessageW(window, done,
-                     (!after || outcome.Failed() ? kRefused : !outcome.moved ? kAlreadyThere : outcome.refused ? kPartly : kMoved)
+                     (!switched || outcome.Failed() ? kRefused : !outcome.moved ? kAlreadyThere : outcome.refused ? kPartly : kMoved)
                          | (on ? kWentOn : 0),
-                     Pack(after.value_or(hdrctl::State::Unavailable)));
+                     Pack(*after));
     }).detach();
     return true;
 }
@@ -175,9 +212,8 @@ bool HdrWatch::FinishSwitch(WPARAM wparam, LPARAM lparam, bool* moved, bool* ref
         *moved = wparam == kMoved || wparam == kPartly;
     if (refused)
         *refused = wparam == kRefused || wparam == kPartly;
-    // When Windows refused one, the displays are asked what they are doing instead (the answer
-    // leaves out those that refused)
-    state = switched && wparam != kPartly ? Unpack(lparam) : hdrctl::SystemState();
+    state = Unpack(lparam);
+    reads.Outdate();
     Pace();
     // The state just reported may still be the one before the switch: look again shortly
     SettleFor(kSettleReadsAfterSwitch);
@@ -198,26 +234,60 @@ bool HdrWatch::SetAway(bool now_away)
     if (away == now_away)
         return false;
     away = now_away;
-    bool changed = !away && !switching && Refresh();
     Pace();
-    return changed;
+    if (away || switching)
+        return false;
+    Read(true);
+    return true;
 }
 
-bool HdrWatch::Refresh()
+void HdrWatch::Read(bool fresh)
 {
-    hdrctl::State now = hdrctl::SystemState();
-    bool changed = now != state;
-    state = now;
-    Pace();
-    return changed;
+    if (!reads.Want(fresh))
+        return;
+    struct Job
+    {
+        HWND window;
+        UINT message;
+        unsigned number;
+    };
+    auto job = std::make_unique<Job>(wiring.window, wiring.done_message, reads.Number());
+    auto run = [](PTP_CALLBACK_INSTANCE, void* context) {
+        std::unique_ptr<Job> job(static_cast<Job*>(context));
+        const LPARAM found = Pack(hdrctl::SystemState());
+        // (no read follows one whose answer never came: a full message queue is given a moment)
+        for (int i = 0; i < 50 && !PostMessageW(job->window, job->message, kRead | WPARAM(job->number) << kNumberShift, found) && IsWindow(job->window); i++)
+            Sleep(100);
+    };
+    if (TrySubmitThreadpoolCallback(run, job.get(), nullptr))
+        (void)job.release();
+    else
+        reads.Take(~0u); // (no thread to be had: at the next tick again)
 }
 
-bool HdrWatch::OnDisplayChange()
+bool HdrWatch::TakeRead(WPARAM wparam, LPARAM lparam, bool& changed)
 {
-    if (Refresh())
-        return true;
+    changed = false;
+    if (!(wparam & kRead))
+        return false;
+    if (reads.Take(unsigned(wparam >> kNumberShift)) && !switching) {
+        const hdrctl::State now = Unpack(lparam);
+        changed = now != state;
+        state = now;
+        Pace();
+        // Once it has moved there is nothing left to wait for
+        if (changed)
+            KillTimer(wiring.window, wiring.settle_timer);
+    }
+    if (reads.Again())
+        Read(false);
+    return true;
+}
+
+void HdrWatch::OnDisplayChange()
+{
+    Read(true);
     SettleFor(kSettleReadsAfterDisplayChange);
-    return false;
 }
 
 void HdrWatch::SettleFor(unsigned reads)
@@ -226,21 +296,19 @@ void HdrWatch::SettleFor(unsigned reads)
     SetTimer(wiring.window, wiring.settle_timer, kSettleMs, nullptr);
 }
 
-bool HdrWatch::OnTimer(UINT_PTR timer, bool& changed)
+bool HdrWatch::OnTimer(UINT_PTR timer)
 {
-    changed = false;
     if (timer == wiring.poll_timer) {
         // During a switch the worker's result is the one that counts
         if (!switching)
-            changed = Refresh();
+            Read(false);
         return true;
     }
     if (timer == wiring.settle_timer) {
-        changed = Refresh();
+        Read(false);
         if (settle_reads_left > 0)
             --settle_reads_left;
-        // Once it has moved there is nothing left to wait for
-        if (changed || settle_reads_left == 0)
+        if (settle_reads_left == 0)
             KillTimer(wiring.window, wiring.settle_timer);
         return true;
     }

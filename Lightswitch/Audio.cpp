@@ -4,6 +4,7 @@
 #include "Audio.hpp"
 
 #include "AudioChoices.hpp"
+#include "AudioInterfaces.hpp"
 #include "Lang.hpp"
 #include "NovaLite.hpp"
 #include "Settings.hpp"
@@ -159,7 +160,7 @@ constexpr IID kIPolicyConfig = { 0xf8679f50, 0x850a, 0x41cf, { 0x9c, 0x72, 0x43,
 /// the id is never asked for)
 struct ISetDefaultSpatialAudioFormatResult : IInspectable
 {
-    /// 0 succeeded, 1 access denied, 2 licence expired, 3 licence not valid for the endpoint,
+    /// 0 succeeded, 1 access denied, 2 license expired, 3 license not valid for the endpoint,
     /// 4 not supported on the endpoint, 5 unknown error
     virtual HRESULT STDMETHODCALLTYPE get_Status(INT32* status) = 0;
 };
@@ -319,17 +320,11 @@ IAudioPolicyConfigFactory : public IInspectable
 const GUID kPolicyConfigOld = { 0x2a59116d, 0x6c4f, 0x45e0, { 0xa7, 0x4f, 0x70, 0x7e, 0x3f, 0xef, 0x92, 0x58 } };
 const GUID kPolicyConfigNew = { 0xab3d4648, 0xe242, 0x459f, { 0xb0, 0x2f, 0x54, 0x1c, 0x70, 0x30, 0x63, 0x24 } };
 
-/// The factory, or null where this Windows has none
-Microsoft::WRL::ComPtr<IAudioPolicyConfigFactory> PolicyConfig()
+/// The factory, where this Windows has one
+HRESULT MakePolicyConfig(void** factory)
 {
-    Microsoft::WRL::ComPtr<IAudioPolicyConfigFactory> factory;
-    if (!Combase().ok)
-        return factory;
     HString name(L"Windows.Media.Internal.AudioPolicyConfig");
-    const GUID& iid = winbuild::AtLeast(21390) ? kPolicyConfigNew : kPolicyConfigOld;
-    if (FAILED(Combase().factory(name.Get(), iid, reinterpret_cast<void**>(factory.GetAddressOf()))))
-        factory.Reset();
-    return factory;
+    return name.Get() ? Combase().factory(name.Get(), winbuild::AtLeast(21390) ? kPolicyConfigNew : kPolicyConfigOld, factory) : E_NOINTERFACE;
 }
 
 /// A device's id as the factory takes it, and back
@@ -843,22 +838,14 @@ const wchar_t* SpatialRefusal(INT32 status)
     switch (status) {
     case kSpatialAccessDenied:
         return TLater(L"Turn it on in the format's own app or in Windows Sound settings"); // lang: "it" is a format for spatial sound
-    case 2: // licence expired
-    case 3: // licence not valid for this endpoint
-        return TLater(L"The licence has expired or doesn't cover this device");
+    case 2: // license expired
+    case 3: // license not valid for this endpoint
+        return TLater(L"The license has expired or doesn't cover this device");
     case 4: // not supported on this endpoint
         return TLater(L"This device can't use that format"); // lang: a format for spatial sound
     default:
         return TLater(L"Windows refused the change");
     }
-}
-
-/// A failure that means the interface itself is dead (its device went away and came back, or the
-/// Windows Audio service restarted), not just that one call was refused
-bool InterfaceLost(HRESULT hr)
-{
-    return hr == AUDCLNT_E_DEVICE_INVALIDATED || hr == AUDCLNT_E_SERVICE_NOT_RUNNING || hr == RPC_E_DISCONNECTED ||
-           hr == HRESULT_FROM_WIN32(RPC_S_SERVER_UNAVAILABLE);
 }
 
 /// The least time between two fresh reads asked for because of dead interfaces: should the new
@@ -888,10 +875,13 @@ struct Service::Impl
     /// The default output's and input's volume, on which volume_watcher is registered
     std::map<std::wstring, ComPtr<IAudioEndpointVolume>> watched; ///< by device id
 
-    ComPtr<IPolicyConfig> policy;
-    bool policy_tried = false;
-    ComPtr<ISpatialAudioDeviceConfigurationStatics> spatial;
-    bool spatial_tried = false;
+    KeptInterface<IPolicyConfig> policy {
+        [](void** made) { return CoCreateInstance(kPolicyConfigClient, nullptr, CLSCTX_ALL, kIPolicyConfig, made); } };
+    KeptInterface<ISpatialAudioDeviceConfigurationStatics> spatial { [](void** made) {
+        HString name(L"Windows.Media.Audio.SpatialAudioDeviceConfiguration");
+        return name.Get() ? Combase().factory(name.Get(), kISpatialAudioDeviceConfigurationStatics, made) : E_NOINTERFACE;
+    } };
+    KeptInterface<IAudioPolicyConfigFactory> app_devices { MakePolicyConfig };
     /// The spatial sound change Windows is making (SetSpatial), until it ends or is given up: its
     /// progress, the same operation for its result, and the device it is for
     ComPtr<IAsyncInfoAbi> spatial_change;
@@ -912,8 +902,8 @@ struct Service::Impl
     bool reread_wanted = false;
 
     std::map<std::wstring, DeviceLink> links;                   ///< by device id (active devices)
-    /// How many pages asked to Listen, and the inputs recorded from meanwhile (by device id)
-    int listeners = 0;
+    /// The inputs that pages asked to Listen to (how many each), and those recorded from meanwhile
+    std::map<std::wstring, int> listeners;
     std::map<std::wstring, Listener> listening;
     std::map<std::wstring, std::vector<SessionLink>> app_links; ///< by app key
     std::map<std::wstring, std::wstring> program_names;         ///< by program path, while running
@@ -987,8 +977,9 @@ struct Service::Impl
         links.clear();
         spatial_change.Reset();
         spatial_operation.Reset();
-        spatial.Reset();
-        policy.Reset();
+        spatial.Lost();
+        policy.Lost();
+        app_devices.Lost();
         volume_watcher.Reset();
         device_watcher.Reset();
         enumerator.Reset();
@@ -1008,26 +999,11 @@ struct Service::Impl
         return true;
     }
 
-    IPolicyConfig* Policy()
+    /// A call on one of the three; whether it went through. Dead ones are made again, and the rest
+    /// is read again with them (Note)
+    template<typename T, typename F> bool Took(KeptInterface<T>& of, F with)
     {
-        if (!policy_tried) {
-            policy_tried = true;
-            if (FAILED(CoCreateInstance(kPolicyConfigClient, nullptr, CLSCTX_ALL, kIPolicyConfig, Out(policy))))
-                policy.Reset();
-        }
-        return policy.Get();
-    }
-
-    ISpatialAudioDeviceConfigurationStatics* Spatial()
-    {
-        if (!spatial_tried) {
-            spatial_tried = true;
-            HString name(L"Windows.Media.Audio.SpatialAudioDeviceConfiguration");
-            if (!name.Get() ||
-                FAILED(Combase().factory(name.Get(), kISpatialAudioDeviceConfigurationStatics, Out(spatial))))
-                spatial.Reset();
-        }
-        return spatial.Get();
+        return SUCCEEDED(Note(of.Call(with)));
     }
 
     /**
@@ -1071,6 +1047,10 @@ struct Service::Impl
     {
         // This is the read asked for; a failure from here on asks again
         reread_wanted = false;
+        // (what couldn't be made at the last read may be there now)
+        policy.Reread();
+        spatial.Reread();
+        app_devices.Reread();
         std::set<std::wstring> departed = signal->TakeDeparted();
         left.insert(departed.begin(), departed.end());
         Snapshot next;
@@ -1081,6 +1061,10 @@ struct Service::Impl
             app_links.clear();
             links.clear();
             snapshot = Snapshot();
+            // (these stand for the same service)
+            policy.Lost();
+            spatial.Lost();
+            app_devices.Lost();
             // The enumerator may be what died (its service restarted): the next Connect makes a
             // new one, and with it a new watch for device changes
             if (enumerator && device_watcher && device_watch_registered)
@@ -1292,13 +1276,11 @@ struct Service::Impl
     bool ReadEnhancements(const std::wstring& id, bool& has, bool& on)
     {
         has = on = false;
-        IPolicyConfig* config = Policy();
-        if (!config)
-            return false;
         bool any = false;
         for (DWORD pid : kEffectPids) {
             PropValue value;
-            if (SUCCEEDED(config->GetPropertyValue(id.c_str(), TRUE, PROPERTYKEY { kEffectKeys, pid }, &value.v)) &&
+            // (not through Note: a device whose driver answers so for good must not have all read again and again)
+            if (SUCCEEDED(policy.Call([&](auto& c) { return c.GetPropertyValue(id.c_str(), TRUE, PROPERTYKEY { kEffectKeys, pid }, &value.v); })) &&
                 HasValue(value.v)) {
                 any = true;
                 break;
@@ -1309,7 +1291,7 @@ struct Service::Impl
         // Absent or 0: on (Windows 11's "Device Default Effects" deletes the value); else off
         PropValue disable;
         bool off = false;
-        if (SUCCEEDED(config->GetPropertyValue(id.c_str(), TRUE, kDisableSysFx, &disable.v)) &&
+        if (SUCCEEDED(policy.Call([&](auto& c) { return c.GetPropertyValue(id.c_str(), TRUE, kDisableSysFx, &disable.v); })) &&
             (disable.v.vt == VT_UI4 || disable.v.vt == VT_UINT || disable.v.vt == VT_I4 || disable.v.vt == VT_INT))
             off = disable.v.ulVal != 0;
         has = true;
@@ -1335,12 +1317,11 @@ struct Service::Impl
 
     void ReadSpatial(IPropertyStore* props, Device& device)
     {
-        ISpatialAudioDeviceConfigurationStatics* statics = Spatial();
-        if (!statics)
+        if (!spatial.Get())
             return;
         ComPtr<ISpatialAudioDeviceConfiguration> config;
         HString path(InterfacePath(device.id));
-        if (!path.Get() || FAILED(statics->GetForDeviceId(path.Get(), config.ReleaseAndGetAddressOf())) || !config)
+        if (!path.Get() || FAILED(spatial.Call([&](auto& s) { return s.GetForDeviceId(path.Get(), config.ReleaseAndGetAddressOf()); })) || !config)
             return;
         boolean supported = 0;
         if (FAILED(config->get_IsSpatialAudioSupported(&supported)) || !supported)
@@ -1787,17 +1768,16 @@ struct Service::Impl
                 // (asked once: a device that refuses the role is not asked again at every read)
                 if (!force && restoring[f][r] == want)
                     continue;
-                IPolicyConfig* config = Policy();
-                if (!config)
+                if (!policy.Get())
                     return;
                 // Windows reports the move, and the read that follows shows it
                 bool ok;
                 if (r == 0) {
-                    bool console = SUCCEEDED(config->SetDefaultEndpoint(want.c_str(), eConsole));
-                    bool multimedia = SUCCEEDED(config->SetDefaultEndpoint(want.c_str(), eMultimedia));
+                    bool console = SetRole(want, eConsole);
+                    bool multimedia = SetRole(want, eMultimedia);
                     ok = console && multimedia;
                 } else {
-                    ok = SUCCEEDED(config->SetDefaultEndpoint(want.c_str(), eCommunications));
+                    ok = SetRole(want, eCommunications);
                 }
                 if (ok) {
                     restoring[f][r] = want;
@@ -2123,11 +2103,15 @@ struct Service::Impl
 
     // ---- Writing (each reads everything again after, so Get shows the outcome at once)
 
+    bool SetRole(const std::wstring& id, ERole role)
+    {
+        return Took(policy, [&](auto& c) { return c.SetDefaultEndpoint(id.c_str(), role); });
+    }
+
     bool SetDefault(const std::wstring& id, Role role)
     {
         const Device* device = Find(id);
-        IPolicyConfig* config = Policy();
-        if (!device || device->state != State::Active || !config)
+        if (!device || device->state != State::Active || !policy.Get())
             return false;
         int f = FlowIndex(device->flow), r = RoleIndex(role);
         /* Picked as the default while one device had both roles: calls go with it, as when it is
@@ -2136,13 +2120,13 @@ struct Service::Impl
         const bool calls_too = role == Role::Audio && !current[f][0].empty() && current[f][0] == current[f][1];
         bool ok;
         if (role == Role::Audio) {
-            bool console = SUCCEEDED(config->SetDefaultEndpoint(id.c_str(), eConsole));
-            bool multimedia = SUCCEEDED(config->SetDefaultEndpoint(id.c_str(), eMultimedia));
+            bool console = SetRole(id, eConsole);
+            bool multimedia = SetRole(id, eMultimedia);
             ok = console && multimedia;
         } else {
-            ok = SUCCEEDED(config->SetDefaultEndpoint(id.c_str(), eCommunications));
+            ok = SetRole(id, eCommunications);
         }
-        const bool calls_ok = ok && calls_too && SUCCEEDED(config->SetDefaultEndpoint(id.c_str(), eCommunications));
+        const bool calls_ok = ok && calls_too && SetRole(id, eCommunications);
         hdrlog::Write(ok ? "Audio: default %s%s set (%s)" : "Audio: Windows refused default %s%s (%s)",
                       f == 0 ? "output" : "input", r == 1 ? " for calls" : calls_ok ? ", for calls too," : "", Tag(id).c_str());
         for (int role_set = 0; role_set < 2; ++role_set)
@@ -2158,13 +2142,12 @@ struct Service::Impl
     bool SetEnabled(const std::wstring& id, bool enabled)
     {
         const Device* device = Find(id);
-        IPolicyConfig* config = Policy();
-        if (!device || !config)
+        if (!device || !policy.Get())
             return false;
         // An unplugged device is enabled (nothing is in its jack): it can be disabled
         if ((device->state != State::Disabled) == enabled)
             return true;
-        bool ok = SUCCEEDED(config->SetEndpointVisibility(id.c_str(), enabled ? TRUE : FALSE));
+        bool ok = Took(policy, [&](auto& c) { return c.SetEndpointVisibility(id.c_str(), enabled ? TRUE : FALSE); });
         Refresh();
         return ok;
     }
@@ -2172,13 +2155,12 @@ struct Service::Impl
     bool SetEnhancements(const std::wstring& id, bool on)
     {
         const Device* device = Find(id);
-        IPolicyConfig* config = Policy();
-        if (!device || !device->has_enhancements || !config)
+        if (!device || !device->has_enhancements || !policy.Get())
             return false;
         PropValue value;
         value.v.vt = VT_UI4;
         value.v.ulVal = on ? 0 : 1;
-        bool ok = SUCCEEDED(config->SetPropertyValue(id.c_str(), TRUE, kDisableSysFx, &value.v));
+        bool ok = Took(policy, [&](auto& c) { return c.SetPropertyValue(id.c_str(), TRUE, kDisableSysFx, &value.v); });
         // A write can be accepted and still not take: what counts is what reads back
         bool has = false, now = false;
         ok = ok && ReadEnhancements(id, has, now) && now == on;
@@ -2254,12 +2236,11 @@ struct Service::Impl
         const std::wstring& chosen = device->spatial_options[size_t(option)].id;
         HString format(chosen.empty() ? std::wstring(kSpatialOff) : chosen);
         HString path(InterfacePath(id));
-        ISpatialAudioDeviceConfigurationStatics* statics = Spatial();
         ComPtr<ISpatialAudioDeviceConfiguration> config;
         ComPtr<ISetSpatialFormatOperation> operation;
         ComPtr<IAsyncInfoAbi> info;
-        if (!statics || !format.Get() || !path.Get() ||
-            FAILED(statics->GetForDeviceId(path.Get(), config.ReleaseAndGetAddressOf())) || !config ||
+        if (!format.Get() || !path.Get() ||
+            !Took(spatial, [&](auto& s) { return s.GetForDeviceId(path.Get(), config.ReleaseAndGetAddressOf()); }) || !config ||
             FAILED(config->SetDefaultSpatialAudioFormatAsync(format.Get(), operation.ReleaseAndGetAddressOf())) ||
             !operation || FAILED(operation->QueryInterface(kIAsyncInfo, Out(info))))
             return false;
@@ -2311,18 +2292,18 @@ struct Service::Impl
         listening.clear();
     }
 
-    /// Records from every active input that isn't on Bluetooth while Listen is on, and from none
-    /// otherwise. A stream already open stays open (no gap in the level, and Windows' microphone
+    /// Records from the active inputs that Listen was asked for and that aren't on Bluetooth, and from no
+    /// others. A stream already open stays open (no gap in the level, and Windows' microphone
     /// indicator doesn't blink); one whose device went is closed.
     void SyncListening()
     {
-        if (listeners <= 0 || !snapshot.available) {
+        if (listeners.empty() || !snapshot.available) {
             StopListening();
             return;
         }
         for (auto it = listening.begin(); it != listening.end();) {
             const Device* d = Find(it->first);
-            if (!d || d->state != State::Active || links.find(it->first) == links.end()) {
+            if (!d || d->state != State::Active || links.find(it->first) == links.end() || !listeners.count(it->first)) {
                 if (it->second.client)
                     it->second.client->Stop();
                 it = listening.erase(it);
@@ -2331,7 +2312,7 @@ struct Service::Impl
             }
         }
         for (const auto& d : snapshot.inputs) {
-            if (d.state != State::Active || d.bluetooth || listening.count(d.id))
+            if (d.state != State::Active || d.bluetooth || listening.count(d.id) || !listeners.count(d.id))
                 continue;
             auto link = links.find(d.id);
             if (link == links.end() || !link->second.device)
@@ -2632,9 +2613,12 @@ std::wstring Service::NameOf(const std::wstring& id) const
     return full;
 }
 
-void Service::Listen(bool on)
+void Service::Listen(const std::wstring& id, bool on)
 {
-    impl->listeners = std::max(0, impl->listeners + (on ? 1 : -1));
+    if (on)
+        impl->listeners[id]++;
+    else if (auto asked = impl->listeners.find(id); asked != impl->listeners.end() && --asked->second <= 0)
+        impl->listeners.erase(asked);
     impl->SyncListening();
 }
 
@@ -2810,24 +2794,25 @@ bool Service::SetAppMute(const std::wstring& key, bool mute)
 
 bool Service::AppDevicesSupported() const
 {
-    static const bool supported = PolicyConfig() != nullptr;
-    return supported;
+    return impl->app_devices.Get() != nullptr;
 }
 
 bool Service::SetAppDevice(const std::wstring& key, Flow flow, const std::wstring& device_id)
 {
     const App* app = impl->FindApp(key);
-    auto factory = PolicyConfig();
-    if (!app || app->system_sounds || !app->pid || !factory)
+    if (!app || app->system_sounds || !app->pid)
         return false;
+    const DWORD pid = app->pid;
     EDataFlow f = flow == Flow::Output ? eRender : eCapture;
     // (no device: back to the default)
     HString device(device_id.empty() ? std::wstring() : PolicyDeviceId(device_id, f));
     if (!device_id.empty() && !device.Get())
         return false;
     // (both roles, as Windows' own page sets them)
-    bool ok = SUCCEEDED(factory->SetPersistedDefaultAudioEndpoint(app->pid, f, eMultimedia, device.Get()))
-        && SUCCEEDED(factory->SetPersistedDefaultAudioEndpoint(app->pid, f, eConsole, device.Get()));
+    auto set = [&](ERole role) {
+        return impl->Took(impl->app_devices, [&](auto& c) { return c.SetPersistedDefaultAudioEndpoint(pid, f, role, device.Get()); });
+    };
+    bool ok = set(eMultimedia) && set(eConsole);
     hdrlog::Write(ok ? "Audio: an app's %s device set%s" : "Audio: Windows refused an app's %s device",
                   flow == Flow::Output ? "output" : "input", device_id.empty() ? " back to the default" : "");
     return ok;
@@ -2836,12 +2821,12 @@ bool Service::SetAppDevice(const std::wstring& key, Flow flow, const std::wstrin
 std::wstring Service::AppDevice(const std::wstring& key, Flow flow) const
 {
     const App* app = impl->FindApp(key);
-    auto factory = PolicyConfig();
-    if (!app || app->system_sounds || !app->pid || !factory)
+    if (!app || app->system_sounds || !app->pid)
         return {};
     HString device;
-    if (FAILED(factory->GetPersistedDefaultAudioEndpoint(app->pid, flow == Flow::Output ? eRender : eCapture, eMultimedia,
-                                                         device.Put())))
+    if (!impl->Took(impl->app_devices, [&](auto& c) {
+            return c.GetPersistedDefaultAudioEndpoint(app->pid, flow == Flow::Output ? eRender : eCapture, eMultimedia, device.Put());
+        }))
         return {};
     return FromPolicyDeviceId(device.Str());
 }

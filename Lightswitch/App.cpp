@@ -17,6 +17,7 @@
 #include "FlyoutKeys.hpp"
 #include "HdrPrograms.hpp"
 #include "HdrWatch.hpp"
+#include "IconWheel.hpp"
 #include "HdrWish.hpp"
 #include "Hotkeys.hpp"
 #include "Lang.hpp"
@@ -182,6 +183,7 @@ private:
     /// The monitors off while a virtual display is used
     monitor_switch::Switch monitors;
     bool asking_monitors = false; ///< whether they are to stay off
+    HDEVNOTIFY monitor_arrivals = nullptr; ///< while they are off, Windows tells of each that is connected
     hdr_programs::Watcher hdr_for_programs;
     scene_times::Scheduler scenes_by_time;
     update_watch::Watcher new_versions;
@@ -226,6 +228,7 @@ private:
     DWORD wheel_thread_id = 0;
     RECT wheel_bounds {};           ///< where the icon was when the pointer came onto it
     static inline HWND wheel_window = nullptr; ///< (for the hook, which has no context of its own)
+    static inline std::atomic<uint64_t> wheel_area { 0 }; ///< wheel_bounds, for the hook (icon_wheel::Pack); 0: no icon
     int wheel_rest = 0;             ///< a part of a notch left over (fine-grained wheels)
     int wheel_volume = -1;          ///< the volume the wheel set last, until Windows reports it back
     ULONGLONG wheel_volume_until = 0;
@@ -460,6 +463,8 @@ Controller::~Controller()
 {
     if (display_state_notify)
         UnregisterPowerSettingNotification(display_state_notify);
+    if (monitor_arrivals)
+        UnregisterDeviceNotification(monitor_arrivals);
     Stop();
     sessions.reset(); // (the devices are handed back: another copy may have them)
 }
@@ -504,9 +509,8 @@ void Controller::AwayChanged()
     bool returned = std::exchange(nobody_there, now_gone) && !now_gone;
     if (returned && lighting)
         lighting->SomebodyBack();
-    if (hdr.SetAway(now_gone))
-        HdrChanged();
-    HdrWishDue();
+    if (!hdr.SetAway(now_gone))
+        HdrWishDue(); // (else once the state has been read)
 }
 
 /// The brightness service has looked at the displays: whether any of them is on has changed
@@ -1003,6 +1007,7 @@ void Controller::WatchWheel(Icon which)
             int half = MulDiv(12, GetDpiForWindow(window), 96);
             wheel_bounds = { at.x - half, at.y - half, at.x + half, at.y + half };
         }
+        wheel_area = icon_wheel::Pack(wheel_bounds);
     }
     if (!wheel_thread.joinable()) {
         wheel_window = window;
@@ -1042,18 +1047,23 @@ void Controller::StopWheel()
     EndWheelTip();
     wheel_icon = Icon::None;
     wheel_bounds = {};
+    wheel_area = 0;
     wheel_rest = 0;
 }
 
-/// Every mouse event while the pointer is on an icon: the wheel's turns are posted on (the hook
-/// has to return at once), everything goes on to the rest of the system unchanged
+/// Every mouse event while the pointer is on an icon: the wheel's turns over it are posted on (the
+/// hook has to return at once) and go no further, or the taskbar and other programs that read the
+/// wheel there would act on them as well. Everything else goes on to the rest of the system unchanged.
 LRESULT CALLBACK Controller::WheelHook(int code, WPARAM wparam, LPARAM lparam)
 {
     if (code == HC_ACTION && wparam == WM_MOUSEWHEEL && wheel_window) {
         const auto* m = reinterpret_cast<const MSLLHOOKSTRUCT*>(lparam);
-        wheel_sum.fetch_add(static_cast<SHORT>(HIWORD(m->mouseData)));
-        if (!wheel_posted.exchange(true) && !PostMessageW(wheel_window, kMsgIconWheel, 0, 0))
-            wheel_posted = false;
+        if (icon_wheel::Over(wheel_area, m->pt)) {
+            wheel_sum.fetch_add(static_cast<SHORT>(HIWORD(m->mouseData)));
+            if (!wheel_posted.exchange(true) && !PostMessageW(wheel_window, kMsgIconWheel, 0, 0))
+                wheel_posted = false;
+            return 1;
+        }
     }
     return CallNextHookEx(nullptr, code, wparam, lparam);
 }
@@ -1613,7 +1623,7 @@ void Controller::MonitorsSwitched(WPARAM wparam, LPARAM lparam)
     if (!was.fresh)
         return;
     if (!was.done)
-        ShowNotice(was.on ? T(L"No monitor came on. It may be off at its own button, or not connected.") : T(L"Windows didn't switch the monitors off"));
+        ShowNotice(was.on ? T(L"No monitor turned on. Check that it's connected and its power button is on.") : T(L"Windows couldn't turn the monitors off"));
     else if (!was.on && !settings::GetMonitorsUnasked())
         AskMonitorsStayOff();
 }
@@ -1626,11 +1636,16 @@ void Controller::AskMonitorsStayOff()
         return;
     constexpr int kSeconds = 15;
     enum { kStay = 1, kBack, kUnasked };
+    auto text = [](int seconds) {
+        return TN(L"Keep them off? They turn back on in %1 second if you don't answer, in case nobody can see this.|"
+                  L"Keep them off? They turn back on in %1 seconds if you don't answer, in case nobody can see this.", seconds);
+    };
     info_window::Page page;
     page.heading = T(L"The monitors are off");
-    page.text = lang::Fill(T(L"Keep them off? Without an answer they come back on in %1 seconds, in case nobody can see this."), { std::to_wstring(kSeconds) });
+    page.text = text(kSeconds);
     page.percent = 100;
-    page.small_print = T(L"They also come back on when this display goes, when Lightswitch quits and when the PC restarts.");
+    page.small_print = T(L"They also turn back on when this display disconnects, before the PC sleeps, when Lightswitch quits, and when the PC restarts.\n\n"
+                         L"On the lock screen, Windows doesn't let any program turn them on. If the PC locks while they're off, unlock it through this display or restart the PC."); // lang: this display: the virtual one of a remote desktop or streaming program
     page.choices = { { kUnasked, T(L"Don't ask again"), false } };
     page.buttons = { { kStay, T(L"Keep them off") }, { kBack, T(L"Turn them on") } };
     page.enter = page.closes = kBack;
@@ -1654,7 +1669,7 @@ void Controller::AskMonitorsStayOff()
         if (message != WM_TIMER)
             return false;
         const int gone = int(std::min<ULONGLONG>(GetTickCount64() - began, kSeconds * 1000ull));
-        ask.SetProgress(100 - gone / (kSeconds * 10), page.text);
+        ask.SetProgress(100 - gone / (kSeconds * 10), text(std::max(1, kSeconds - gone / 1000)));
         return gone >= kSeconds * 1000 || !monitors.OffByUs(); // (on again meanwhile: nothing left to ask)
     };
     ask.Set(page);
@@ -1681,6 +1696,18 @@ void Controller::MonitorsAgain()
 
 void Controller::MonitorsFollow()
 {
+    // While they are off, Windows tells of a monitor that is connected: see monitor_switch::Keeper
+    if (monitors.OffByUs() && !monitor_arrivals) {
+        DEV_BROADCAST_DEVICEINTERFACE_W filter {};
+        filter.dbcc_size = sizeof(filter);
+        filter.dbcc_devicetype = DBT_DEVTYP_DEVICEINTERFACE;
+        filter.dbcc_classguid = brightness::MonitorInterface();
+        monitor_arrivals = RegisterDeviceNotificationW(window, &filter, DEVICE_NOTIFY_WINDOW_HANDLE);
+    } else if (!monitors.OffByUs() && monitor_arrivals) {
+        UnregisterDeviceNotification(std::exchange(monitor_arrivals, nullptr));
+    }
+    if (monitors.WaitsForLate() && Drives())
+        SetTimer(window, kTimerMonitors, 1500, nullptr);
     // (experimental: without the option no display is asked, and no timer runs for it, but for monitors that
     // are still off: they come on first)
     if (!settings::GetMonitorSwitch()) {
@@ -2323,7 +2350,7 @@ void Controller::HotkeyPressed(hotkeys::Action action)
         hdrlog::Write("Hotkeys: %s", hotkeys::LogName(action));
         const remote::Answer answer = SwitchMonitors("the hotkey");
         if (answer == remote::Answer::NoMonitor)
-            ShowNotice(T(L"The monitors are powered off or disconnected. Use the power button on each monitor to turn it on."));
+            ShowNotice(T(L"The monitors are powered off or disconnected. Turn them on with their power buttons."));
         else if (answer == remote::Answer::NoVirtualDisplay)
             ShowNotice(T(L"You can turn the monitors on or off only while a virtual display is active, such as in a remote session."));
         return;
@@ -2817,7 +2844,13 @@ LRESULT Controller::Handle(UINT message, WPARAM wparam, LPARAM lparam)
         return 0;
 
     case kMsgHdrSwitched:
-        HdrSwitchDone(wparam, lparam);
+        if (bool changed = false; hdr.TakeRead(wparam, lparam, changed)) {
+            if (changed)
+                HdrChanged();
+            HdrWishDue(); // (after a screen saver, whose end nothing tells)
+        } else {
+            HdrSwitchDone(wparam, lparam);
+        }
         return 0;
 
     case kMsgSelfTestDone:
@@ -2854,8 +2887,7 @@ LRESULT Controller::Handle(UINT message, WPARAM wparam, LPARAM lparam)
             audio_tray->FollowTaskbarDpi();
         if (lighting_tray)
             lighting_tray->FollowTaskbarDpi();
-        if (hdr.OnDisplayChange())
-            HdrChanged();
+        hdr.OnDisplayChange();
         if (settings::GetMonitorSwitch() || monitors.OffByUs())
             SetTimer(window, kTimerMonitors, 1500, nullptr); // (once the displays have settled)
         RedetectSoon(1000);
@@ -2868,6 +2900,9 @@ LRESULT Controller::Handle(UINT message, WPARAM wparam, LPARAM lparam)
          * over DDC/CI and the Alienware bridge logged in again just as often. */
         if (wparam == DBT_DEVNODES_CHANGED)
             SetTimer(window, kTimerDevices, 1500, nullptr);
+        else if (wparam == DBT_DEVICEARRIVAL && lparam
+                 && reinterpret_cast<const DEV_BROADCAST_HDR*>(lparam)->dbch_devicetype == DBT_DEVTYP_DEVICEINTERFACE)
+            monitors.Arrived();
         return TRUE;
 
     case WM_POWERBROADCAST:
@@ -2902,6 +2937,8 @@ LRESULT Controller::Handle(UINT message, WPARAM wparam, LPARAM lparam)
                 DWORD state;
                 memcpy(&state, setting->Data, sizeof(state));
                 displays_off = state == 0; // (1: on, 2: dimmed)
+                monitors.Picture(displays_off);
+                MonitorsFollow();
                 AwayChanged();
             }
         }
@@ -2948,11 +2985,7 @@ LRESULT Controller::Handle(UINT message, WPARAM wparam, LPARAM lparam)
         return 0;
 
     case WM_TIMER: {
-        bool hdr_moved = false;
-        if (hdr.OnTimer(wparam, hdr_moved)) {
-            if (hdr_moved)
-                HdrChanged();
-            HdrWishDue(); // (after a screen saver, whose end nothing tells)
+        if (hdr.OnTimer(wparam)) {
             // An answer from the moment of signing in may have been early, and the unlock it waits
             // for is then never told: the lights must not stay dark for it
             if (wparam == kTimerHdrPoll && lock_asked && !sessions::Watch::Locked())

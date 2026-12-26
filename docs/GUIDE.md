@@ -142,7 +142,7 @@ saved-color slot, the gear) and a tooltip says what it does.
   **Link displays** at the foot of the Display page sets all displays with one slider of each kind;
   with HDR on for some displays and off for others, SDR content sets those with HDR on and Monitor
   backlight those with it off. A display that can't be set is named under the slider, with the
-  reason. **Redetect** looks for displays again, and is greyed while it does.
+  reason. **Redetect** looks for displays again, and reads **Looking…** while it does.
   If a display's note asks for DDC/CI: open the monitor's own menu with the buttons on the monitor, switch
   **DDC/CI** on (often under System or Other), then click **Redetect**. Some docks and adapters don't
   pass it on; try a direct cable then.
@@ -202,8 +202,9 @@ saved-color slot, the gear) and a tooltip says what it does.
   leave Windows' desktop and go to sleep, and everything is on the virtual display. A question there
   asks whether they are to stay off; without an answer they come back after 15 seconds. They also come
   back when the virtual display goes, before the PC sleeps, when Lightswitch quits and when the PC
-  restarts, each where it was. When Windows refuses that, on the lock screen for example, Lightswitch goes
-  on trying, and at once when you unlock. The switch is also in the icon's menu, as a hotkey and as `lsw monitors off`. Leave the
+  restarts, each where it was. On the lock screen, Windows
+  lets no program turn them on: if the PC locks while they are off, unlock it through the virtual display,
+  or restart it. Lightswitch keeps trying, and tries at once when you unlock. The switch is also in the icon's menu, as a hotkey and as `lsw monitors off`. Leave the
   monitors switched on when you go: one that is off at its own button can't be turned on by any
   program, and the switch then says so. In front of dark monitors, **Win+P** brings them back too.
   Windows' own Remote Desktop needs none of this: it blanks the monitors itself. It has not been
@@ -470,10 +471,10 @@ written back to it. Lightswitch keeps only which devices you chose and their vol
   device ticked, with **Move up**, **Move down** and **Forget this device**.
 - **Devices that can't be used now** (disabled, or with nothing plugged into their jack) fold
   into one line under the others. Opened, a disabled one has **Enable**.
-- **Input.** The same for microphones. While the page is open, Lightswitch listens to each
-  microphone so its level shows what it hears (Windows shows its microphone-in-use icon
-  meanwhile). It records nothing. Bluetooth microphones are left alone: listening would switch the
-  headset to call quality.
+- **Input.** The same for microphones. A microphone's level shows while an app records from it, and for
+  30 seconds after you change its volume here. Only then does Lightswitch listen to it (Windows shows
+  its microphone-in-use icon meanwhile), and it records nothing. Bluetooth microphones are left
+  alone: listening would switch the headset to call quality.
 - **Volume mixer.** Each app playing sound, with its volume and mute. The **…** button of an app, or a right-click on it,
   has **Play through** and **Record from**, to send that app to another device than the
   default, or back. Windows keeps the choice for the program, as its own "App volume and device

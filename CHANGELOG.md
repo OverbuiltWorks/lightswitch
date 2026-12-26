@@ -13,6 +13,9 @@
 
 - Texts are plainer, in US English throughout. **Look for a new version** is now **Check for updates**.
 - Moving a sound device up or down in its menu only changes the order, as dragging does. The sound stays where it is.
+- **The Audio page no longer uses your microphones when you open it.** A microphone's level shows for 30 seconds after
+  you change its volume, and whenever an app records from it.
+- **Redetect** reads **Looking…** until the displays have answered.
 - **Tab** goes through the flyout from top to bottom: the page, the tabs, then the bottom bar.
 
 ### Fixed
@@ -23,6 +26,17 @@
 - Contrast themes: the tray icons could be invisible, and the selected tab and buttons couldn't be told apart.
 - The name of a group on the Lighting page ran into its **follow** button.
 - The window no longer stands still while OpenRGB is started.
+- **Monitors off** (the experimental switch): on a laptop with Modern Standby they come back before it sleeps. If the
+  virtual display goes first, they come back where they were, with their sizes and scale, also a second monitor that
+  wakes up slowly. **Win+P** after turning them off is no longer undone, and the question counts down.
+- Sound devices, spatial sound and the devices of apps work again by themselves after Windows Audio restarts or was
+  late at sign-in.
+- A refused volume or mute no longer looks as if it had worked for a moment.
+- A slow monitor no longer holds up the SDR content slider of another display, and no slider vanishes while you drag it.
+- Switching HDR leaves the mouse pointer alone in games, and Windows 11 24H2 keeps Auto Color Management on.
+- The **Night light** switch works on Windows 10 versions 1803 and 1809, and keeps following Windows.
+- The wheel over a Lightswitch icon no longer scrolls other things too.
+- The stats page is right on PCs with more than 64 threads, and its clock and weekday in more languages.
 
 ## 0.12.1 (beta) - 2026-12-25
 

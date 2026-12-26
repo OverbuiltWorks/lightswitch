@@ -5,7 +5,7 @@
 
 #include "lighting/NvidiaDdc.hpp"
 #include "lighting/Log.hpp"
-#include "SdrNotice.hpp"
+#include "SdrWriter.hpp"
 #include "SilentMonitors.hpp"
 #include "Theme.hpp"
 #include "WinBuild.h"
@@ -147,6 +147,16 @@ static std::wstring WmiInstanceToInstanceId(const std::wstring& name)
     return ToUpper(s);
 }
 
+static float SdrNits(int percent)
+{
+    return hdrctl::kSdrWhiteMinNits + percent * (hdrctl::kSdrWhiteMaxNits - hdrctl::kSdrWhiteMinNits) / 100.f;
+}
+
+/// How long after its last value a slider counts as being moved (see KeepWhileSet), and how long a held
+/// one does that isn't moved
+static constexpr auto set_rest = std::chrono::milliseconds(1500);
+static constexpr auto held_most = std::chrono::seconds(30);
+
 struct Service::Worker
 {
     /* A detection's lines about one display, held back until it is known whether anything
@@ -207,11 +217,6 @@ struct Service::Worker
          * through the NVIDIA driver's I2C route (nvapi); then the raw route is used instead. */
         bool ddc_via_nv = false;
         nvddc::Display nv;
-        /* "SDR content brightness" is written with a request Windows doesn't document; where a
-         * build, driver or remote session refuses it, the display is shown as not adjustable
-         * (until the next detection) instead of a slider that snaps back. */
-        bool sdr_write_failed = false;
-
         // WMI
         std::wstring wmi_instance;
         unsigned wmi_steps = 100; ///< from its darkest level to its brightest
@@ -339,8 +344,9 @@ struct Service::Worker
     /// A look (Probe) found something the flyout shows changed: a brightness, a control back
     bool shown_changed = false;
 
-    /// Windows took an SDR content brightness write (see SdrNotice.hpp)
-    bool sdr_written = false;
+    /// Writes the SDR content brightness; here it is only read, last at `sdr_read_at`
+    SdrWriter* sdr = nullptr;
+    unsigned sdr_read_at = 0;
 
     // Whether any display counts as on (see Judge). A first "none on" is confirmed by a second
     // one at least confirm_after later: a monitor busy with an HDR or mode switch is silent for
@@ -822,6 +828,8 @@ struct Service::Worker
         ReleasePhysicalMonitors();
         displays.clear();
         ddc_missing = false;
+        if (sdr)
+            sdr->Forget();
 
         for (auto& info : hdrctl::ListScreens(&listing_complete)) {
             Display d;
@@ -1044,9 +1052,7 @@ struct Service::Worker
     Method GetMethod(const Display& d, Kind kind) const
     {
         if (kind == Kind::SdrContent)
-            return d.info.state != hdrctl::State::Unavailable && d.wmi_instance.empty() && !d.sdr_write_failed
-                ? Method::SdrWhite
-                : Method::None;
+            return d.info.state != hdrctl::State::Unavailable && d.wmi_instance.empty() ? Method::SdrWhite : Method::None;
         if (!d.wmi_instance.empty())
             return Method::WMI;
         if (d.ddc_ok)
@@ -1088,6 +1094,7 @@ struct Service::Worker
 
         std::vector<std::pair<std::wstring, int>> wmi_values;
         bool wmi_queried = false;
+        sdr_read_at = sdr ? sdr->Now() : 0;
 
         /* Each display's own HDR state, read again: one display can be switched (in Windows'
          * settings, by a game) while the PC as a whole stays "on", which starts no detection */
@@ -1196,24 +1203,10 @@ struct Service::Worker
                 }
                 break;
             case Method::SdrWhite:
-                {
-                    float nits = hdrctl::kSdrWhiteMinNits + percent * (hdrctl::kSdrWhiteMaxNits - hdrctl::kSdrWhiteMinNits) / 100.f;
-                    ok = hdrctl::WriteSdrWhite(d.info.id, nits);
-                    why = "refused by Windows";
-                    if (ok) {
-                        d.nits = nits;
-                        sdr_written = true;
-                    } else if (!d.sdr_write_failed) {
-                        d.sdr_write_failed = true;
-                        hdrlog::Write("Brightness: %ls: Windows refused the SDR content brightness request (build %lu); "
-                                      "shown as not adjustable",
-                                      d.info.name.c_str(), winbuild::Current());
-                    }
-                }
-                break;
+                break; // (SdrWriter's)
             }
             if (ok)
-                (kind == Kind::SdrContent ? d.sdr_percent : d.percent) = percent;
+                d.percent = percent;
             NoteWrite(d, kind, percent, route, !ok,
                       (ok ? std::string("ok") : why) + (missed ? " (the linked value, which it missed while it had no control)" : ""));
             return ok;
@@ -1238,13 +1231,7 @@ struct Service::Worker
     void NoteWrite(const Display& d, Kind kind, int percent, const char* route, bool failed, const std::string& outcome)
     {
         char line[512];
-        if (kind == Kind::SdrContent)
-            snprintf(line, sizeof(line), "Brightness: %ls SDR content brightness set to %d%% (%ld nits): %s", d.info.name.c_str(), percent,
-                     std::lround(hdrctl::kSdrWhiteMinNits + percent * (hdrctl::kSdrWhiteMaxNits - hdrctl::kSdrWhiteMinNits) / 100.f),
-                     outcome.c_str());
-        else
-            snprintf(line, sizeof(line), "Brightness: %ls backlight set to %d%%%s: %s", d.info.name.c_str(), percent, route,
-                     outcome.c_str());
+        snprintf(line, sizeof(line), "Brightness: %ls backlight set to %d%%%s: %s", d.info.name.c_str(), percent, route, outcome.c_str());
         auto& w = written[{ d.key, kind }];
         w.line = line;
         w.at = clock::now();
@@ -1513,15 +1500,90 @@ struct Service::Worker
             s.sdr.percent = s.sdr.method != Method::None ? d.sdr_percent : std::nullopt;
             s.sdr.applies = Applies(d, Kind::SdrContent);
             s.nits = d.nits;
+            s.output = d.info.id;
             result.push_back(std::move(s));
         }
         return result;
     }
 };
 
+/* An SDR content brightness change is told to Chromium-based programs as a work area setting
+ * change (see SdrNotice.hpp), sent only to their hidden top-level windows (class names
+ * beginning with "Chrome_WidgetWin_"): each browser process reads the level again on the one
+ * it watches display changes on, while a visible one would only recalculate its frame. While
+ * the slider moves only the programs with such a window on screen (visible, not minimised)
+ * are told; once it rests, all of them. Nothing goes to any other program: no other is known
+ * to read the level again on it, and sent to every program it cost Explorer alone about
+ * 0.4 s of CPU each time. SendNotifyMessage hands it to other threads' windows without
+ * waiting for them, so a hung window holds up nothing here; no window is activated by it. */
+static void TellChromium(SdrNotice::Send to)
+{
+    static std::once_flag said;
+    std::call_once(said, [] {
+        hdrlog::Write("Brightness: SDR content brightness changes are told to Chromium-based programs as a work area "
+                      "change, sent only to their hidden windows: about four times a second while the slider moves to "
+                      "those with a window on screen, and to all of them once it has rested (Windows announces none, "
+                      "and such a program reads the level again only on such a message or when it is clicked)");
+    });
+    struct Window
+    {
+        HWND hwnd;
+        DWORD process;
+        bool visible, on_screen;
+    };
+    std::vector<Window> windows;
+    EnumWindows(
+        [](HWND hwnd, LPARAM param) -> BOOL {
+            static constexpr wchar_t prefix[] = L"Chrome_WidgetWin_";
+            wchar_t name[64];
+            int len = GetClassNameW(hwnd, name, static_cast<int>(std::size(name)));
+            if (len >= static_cast<int>(std::size(prefix)) - 1 && wcsncmp(name, prefix, std::size(prefix) - 1) == 0) {
+                DWORD process = 0;
+                GetWindowThreadProcessId(hwnd, &process);
+                bool visible = IsWindowVisible(hwnd);
+                reinterpret_cast<std::vector<Window>*>(param)->push_back({ hwnd, process, visible, visible && !IsIconic(hwnd) });
+            }
+            return TRUE;
+        },
+        reinterpret_cast<LPARAM>(&windows));
+    // (while it moves: the processes with a Chromium window on screen)
+    std::vector<DWORD> on_screen;
+    if (to == SdrNotice::Send::moving)
+        for (const auto& w : windows)
+            if (w.on_screen)
+                on_screen.push_back(w.process);
+    for (const auto& w : windows) {
+        if (w.visible)
+            continue;
+        if (to == SdrNotice::Send::moving && std::find(on_screen.begin(), on_screen.end(), w.process) == on_screen.end())
+            continue;
+        SendNotifyMessageW(w.hwnd, WM_SETTINGCHANGE, SPI_SETWORKAREA, 0);
+    }
+}
+
 Service::Service(HWND notify_wnd, UINT notify_msg, bool remember)
     : notify_wnd(notify_wnd), notify_msg(notify_msg), remember(remember)
 {
+    /* It is written with a request Windows doesn't document; where a build, driver or remote session
+     * refuses it, the display is shown as not adjustable (until the next detection) instead of a
+     * slider that snaps back. */
+    sdr = std::make_unique<SdrWriter>(SdrWriter::Calls {
+        [](const SdrWriter::Target& t, int percent) { return hdrctl::WriteSdrWhite(t.output, SdrNits(percent)); },
+        [this](bool refused) {
+            if (refused) {
+                {
+                    std::lock_guard lock(mutex);
+                    want_publish = true;
+                }
+                cond.notify_all();
+            }
+            PostMessageW(this->notify_wnd, this->notify_msg, 0, 0);
+        },
+        TellChromium,
+        [](const SdrWriter::Target& t, int percent, bool ok) {
+            hdrlog::Write("Brightness: %ls SDR content brightness set to %d%% (%ld nits): %s", t.name.c_str(), percent, std::lround(SdrNits(percent)),
+                          ok ? "ok" : "refused by Windows; shown as not adjustable");
+        } });
     thread = std::thread([this]() { ThreadFunc(); });
 }
 
@@ -1534,6 +1596,7 @@ Service::~Service()
     cond.notify_all();
     if (thread.joinable())
         thread.join();
+    sdr.reset(); // (it calls back into this)
 }
 
 void Service::Refresh(bool redetect)
@@ -1542,6 +1605,7 @@ void Service::Refresh(bool redetect)
         std::lock_guard lock(mutex);
         want_refresh = true;
         want_redetect |= redetect;
+        detecting |= redetect;
     }
     cond.notify_all();
 }
@@ -1550,28 +1614,46 @@ void Service::SetBrightness(const std::wstring& key, Kind kind, int percent)
 {
     {
         std::lock_guard lock(mutex);
-        pending[{ key, kind }] = percent;
+        last_set[{ key, kind }] = clock::now();
+        if (kind == Kind::Backlight)
+            pending[{ key, kind }] = percent;
         // Optimistically update the state, so readers see the new value right away
         for (auto& s : state) {
             if (s.key == key && s.Of(kind).method != Method::None && s.Of(kind).applies)
                 s.Of(kind).percent = percent;
         }
     }
-    cond.notify_all();
+    if (kind == Kind::SdrContent)
+        sdr->Set(key, percent);
+    else
+        cond.notify_all();
 }
 
 void Service::SetBrightnessAll(Kind kind, int percent)
 {
     {
         std::lock_guard lock(mutex);
-        std::erase_if(pending, [kind](const auto& p) { return p.first.second == kind; });
-        pending_all[kind] = percent;
+        if (kind == Kind::Backlight) {
+            pending.clear();
+            pending_all[kind] = percent;
+        }
         for (auto& s : state) {
+            last_set[{ s.key, kind }] = clock::now();
             if (s.Of(kind).method != Method::None && s.Of(kind).applies)
                 s.Of(kind).percent = percent;
         }
     }
-    cond.notify_all();
+    if (kind == Kind::SdrContent)
+        sdr->SetAll(percent);
+    else
+        cond.notify_all();
+}
+
+/// Called with the lock held
+bool Service::BeingSet(const std::wstring& key, Kind kind, clock::time_point now) const
+{
+    auto it = last_set.find({ key, kind });
+    return it != last_set.end() && now - it->second < (dragging ? clock::duration(held_most) : clock::duration(set_rest));
 }
 
 void Service::SetBacklightInHdr(bool on)
@@ -1624,25 +1706,39 @@ bool Service::IsReady() const
 
 void Service::PublishState(std::vector<DisplayState> new_state)
 {
+    std::vector<SdrWriter::Target> targets;
     {
         std::lock_guard lock(mutex);
-        // Values that are still pending take precedence over what was read from the hardware
+        const auto now = clock::now();
+        kept_until.reset();
         for (auto& s : new_state) {
-            for (Kind kind : { Kind::Backlight, Kind::SdrContent }) {
-                auto& control = s.Of(kind);
-                if (control.method == Method::None || !control.applies)
-                    continue;
-                if (auto it = pending.find({ s.key, kind }); it != pending.end())
+            if (s.sdr.method == Method::SdrWhite && sdr->Refused(s.key))
+                s.sdr = {};
+            const bool sdr_applies = s.sdr.method == Method::SdrWhite && s.sdr.applies;
+            targets.push_back({ s.key, s.name, s.output, s.hdr_state, sdr_applies });
+            // Values not written yet, or written since the hardware was read, count over what was read
+            if (const auto set = sdr_applies ? sdr->Shown(s.key, worker->sdr_read_at) : std::nullopt) {
+                s.sdr.percent = *set;
+                s.nits = SdrNits(*set);
+            }
+            if (auto& control = s.backlight; control.method != Method::None && control.applies) {
+                if (auto it = pending.find({ s.key, Kind::Backlight }); it != pending.end())
                     control.percent = it->second;
-                else if (auto all = pending_all.find(kind); all != pending_all.end())
+                else if (auto all = pending_all.find(Kind::Backlight); all != pending_all.end())
                     control.percent = all->second;
-                else if (auto flying = in_flight.find({ s.key, kind }); flying != in_flight.end())
+                else if (auto flying = in_flight.find({ s.key, Kind::Backlight }); flying != in_flight.end())
                     control.percent = flying->second;
             }
+            const auto was = std::find_if(state.begin(), state.end(), [&](const DisplayState& d) { return d.key == s.key; });
+            for (Kind kind : { Kind::Backlight, Kind::SdrContent })
+                if (was != state.end() && KeepWhileSet(*was, s, kind, BeingSet(s.key, kind, now)))
+                    kept_until = now + set_rest;
         }
+        std::erase_if(last_set, [&](const auto& e) { return now - e.second > held_most; });
         state = std::move(new_state);
         ready = true;
     }
+    sdr->Displays(std::move(targets));
     PostMessageW(notify_wnd, notify_msg, 0, 0);
 }
 
@@ -1651,6 +1747,7 @@ void Service::ThreadFunc()
     SetThreadDescription(GetCurrentThread(), L"Lightswitch brightness");
     worker = std::make_unique<Worker>();
     worker->remember = remember;
+    worker->sdr = sdr.get();
     worker->LoadKnown();
 
     // A monitor that had no brightness route gets another look a little later (twice per
@@ -1692,65 +1789,10 @@ void Service::ThreadFunc()
     std::map<Kind, LinkedSet> linked_sets;
     static constexpr auto linked_hold = std::chrono::seconds(45);
 
-    /* An SDR content brightness change is told to Chromium-based programs as a work area setting
-     * change (see SdrNotice.hpp), sent only to their hidden top-level windows (class names
-     * beginning with "Chrome_WidgetWin_"): each browser process reads the level again on the one
-     * it watches display changes on, while a visible one would only recalculate its frame. While
-     * the slider moves only the programs with such a window on screen (visible, not minimised)
-     * are told; once it rests, all of them. Nothing goes to any other program: no other is known
-     * to read the level again on it, and sent to every program it cost Explorer alone about
-     * 0.4 s of CPU each time. SendNotifyMessage hands it to other threads' windows without
-     * waiting for them, so a hung window holds up nothing here; no window is activated by it. */
-    SdrNotice sdr_notice;
-    bool sdr_notice_said = false;
-    auto announce_sdr = [&](SdrNotice::Send to) {
-        if (to == SdrNotice::Send::none)
-            return;
-        if (!std::exchange(sdr_notice_said, true))
-            hdrlog::Write("Brightness: SDR content brightness changes are told to Chromium-based programs as a work area "
-                          "change, sent only to their hidden windows: about four times a second while the slider moves to "
-                          "those with a window on screen, and to all of them once it has rested (Windows announces none, "
-                          "and such a program reads the level again only on such a message or when it is clicked)");
-        struct Window
-        {
-            HWND hwnd;
-            DWORD process;
-            bool visible, on_screen;
-        };
-        std::vector<Window> windows;
-        EnumWindows(
-            [](HWND hwnd, LPARAM param) -> BOOL {
-                static constexpr wchar_t prefix[] = L"Chrome_WidgetWin_";
-                wchar_t name[64];
-                int len = GetClassNameW(hwnd, name, static_cast<int>(std::size(name)));
-                if (len >= static_cast<int>(std::size(prefix)) - 1 && wcsncmp(name, prefix, std::size(prefix) - 1) == 0) {
-                    DWORD process = 0;
-                    GetWindowThreadProcessId(hwnd, &process);
-                    bool visible = IsWindowVisible(hwnd);
-                    reinterpret_cast<std::vector<Window>*>(param)->push_back({ hwnd, process, visible, visible && !IsIconic(hwnd) });
-                }
-                return TRUE;
-            },
-            reinterpret_cast<LPARAM>(&windows));
-        // (while it moves: the processes with a Chromium window on screen)
-        std::vector<DWORD> on_screen;
-        if (to == SdrNotice::Send::moving)
-            for (const auto& w : windows)
-                if (w.on_screen)
-                    on_screen.push_back(w.process);
-        for (const auto& w : windows) {
-            if (w.visible)
-                continue;
-            if (to == SdrNotice::Send::moving && std::find(on_screen.begin(), on_screen.end(), w.process) == on_screen.end())
-                continue;
-            SendNotifyMessageW(w.hwnd, WM_SETTINGCHANGE, SPI_SETWORKAREA, 0);
-        }
-    };
-
     for (;;) {
         std::unique_lock lock(mutex);
         auto wake = [&]() {
-            return quit || want_redetect || want_refresh || !pending.empty() || !pending_all.empty() || watch_epoch != seen_epoch
+            return quit || want_redetect || want_refresh || want_publish || !pending.empty() || !pending_all.empty() || watch_epoch != seen_epoch
                 || watch != seen_watch;
         };
         bool from_retry = false, from_look = false, timed_out = false;
@@ -1760,8 +1802,8 @@ void Service::ThreadFunc()
         // (the writes of a slider let go are said in the log a moment later)
         if (auto say_at = worker->SayWrittenAt(); say_at && (!deadline || *say_at < *deadline))
             deadline = say_at;
-        if (auto notice_at = sdr_notice.DueAt(); notice_at && (!deadline || *notice_at < *deadline))
-            deadline = notice_at;
+        if (kept_until && (!deadline || *kept_until < *deadline))
+            deadline = kept_until;
         if (deadline) {
             if (!cond.wait_until(lock, *deadline, wake)) {
                 timed_out = true;
@@ -1774,6 +1816,10 @@ void Service::ThreadFunc()
                 }
                 if (look_at && *look_at <= now)
                     from_look = true;
+                if (kept_until && *kept_until <= now) {
+                    kept_until.reset();
+                    want_publish = true;
+                }
             }
         } else {
             cond.wait(lock, wake);
@@ -1785,6 +1831,7 @@ void Service::ThreadFunc()
 
         bool redetect = std::exchange(want_redetect, false);
         bool refresh = std::exchange(want_refresh, false);
+        bool publish = std::exchange(want_publish, false);
         auto sets = std::move(pending);
         pending.clear();
         auto set_all = std::move(pending_all);
@@ -1854,10 +1901,9 @@ void Service::ThreadFunc()
             }
         }
         worker->SayWritten();
-        announce_sdr(sdr_notice.Take(clock::now()));
         // A look (or the log's moment) alone that changed nothing to be seen tells nobody
         bool shown_changed = std::exchange(worker->shown_changed, false);
-        if (timed_out && !redetect && !refresh && sets.empty() && set_all.empty() && !presence_changed && !shown_changed)
+        if (timed_out && !redetect && !refresh && !publish && sets.empty() && set_all.empty() && !presence_changed && !shown_changed)
             continue;
         if (refresh)
             worker->ReadAll();
@@ -1907,24 +1953,18 @@ void Service::ThreadFunc()
             if (auto it = linked_sets.find(target.second); it != linked_sets.end() && ok)
                 it->second.waiting.erase(target.first);
             /* Publish after each slow change (DDC/CI or WMI, up to a fraction of a second each),
-             * for quicker feedback with several slow displays. Not after an SDR content write:
-             * it takes milliseconds, so the state after the whole round follows soon enough. A
-             * state published mid-round can still show one display new and another old (a
-             * backlight write may fall between two SDR content writes); the flyout keeps the
-             * mark of a slider being moved, so such a state makes it write nothing again. */
-            if (sets.size() > 1 && target.second == Kind::Backlight)
+             * for quicker feedback with several slow displays. A state published mid-round can
+             * show one display new and another old; the flyout keeps the mark of a slider being
+             * moved, so such a state makes it write nothing again. */
+            if (sets.size() > 1)
                 PublishState(worker->BuildState());
         }
-        if (std::exchange(worker->sdr_written, false))
-            sdr_notice.Written(clock::now());
-
+        {
+            std::lock_guard lock(mutex);
+            detecting = want_redetect;
+        }
         PublishState(worker->BuildState());
     }
-    // A change not yet followed by a "rested" notice gets it on the way out, or an idle window
-    // would keep the old level until it is clicked
-    if (sdr_notice.RestedOwed())
-        announce_sdr(SdrNotice::Send::rested);
-
     worker.reset();
 }
 
@@ -1948,10 +1988,14 @@ bool NoDisplayOn(std::wstring& why)
     return true;
 }
 
+GUID MonitorInterface()
+{
+    return { 0xe6f07b5f, 0xee97, 0x4a90, { 0xb0, 0x76, 0x33, 0xf5, 0x7b, 0xf4, 0xea, 0xa7 } };
+}
+
 std::wstring MonitorList()
 {
-    // GUID_DEVINTERFACE_MONITOR
-    static GUID monitor = { 0xe6f07b5f, 0xee97, 0x4a90, { 0xb0, 0x76, 0x33, 0xf5, 0x7b, 0xf4, 0xea, 0xa7 } };
+    static GUID monitor = MonitorInterface();
     for (int attempt = 0; attempt < 3; attempt++) {
         ULONG chars = 0;
         if (CM_Get_Device_Interface_List_SizeW(&chars, &monitor, nullptr, CM_GET_DEVICE_INTERFACE_LIST_PRESENT) != CR_SUCCESS)

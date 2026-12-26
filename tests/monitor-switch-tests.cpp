@@ -37,6 +37,7 @@ public:
     bool stubborn = false;         ///< a monitor stays on whatever is asked
     bool saved = false;            ///< someone told Windows to store a desktop
     int applied = 0;
+    bool standby = false;          ///< a PC with Modern Standby
 
     static bool Virtual(UINT32 id) { return id >= 10; }
     bool Has(UINT32 id) const { return std::find(connected.begin(), connected.end(), id) != connected.end(); }
@@ -105,7 +106,12 @@ public:
             on.clear();
         return ERROR_SUCCESS;
     }
-    bool IsVirtual(const DISPLAYCONFIG_PATH_INFO& path) override { return Virtual(path.targetInfo.id); }
+    bool IsVirtual(const DISPLAYCONFIG_PATH_INFO& path) override
+    {
+        // (as the real one: an adapter that has gone answers nothing, and then nothing says it was virtual)
+        return Virtual(path.targetInfo.id) && Has(path.targetInfo.id);
+    }
+    bool SleepsWithPicture() override { return standby; }
 
     int Monitors() const { return int(std::count_if(on.begin(), on.end(), [](const auto& d) { return !Virtual(d.first); })); }
     void Unplug(UINT32 id)
@@ -191,6 +197,48 @@ void RoundTests()
     Check(!on.done && w.on.size() == 1, "no monitor there: said so, and the virtual display stays");
 }
 
+/// What went first, or comes last, must not cost the others their places
+void PlacesTests()
+{
+    // Windows remembers something else, so that a fall back to it can be told apart
+    auto odd_desk = [] {
+        PretendWindows w = Desk();
+        w.remembered = { { kLeft, { 0, 0 } }, { kRight, { -500, 7 } } };
+        return w;
+    };
+    Desktop before;
+    PretendWindows w = odd_desk();
+    SwitchOff(w, before);
+    w.Unplug(kTablet);
+    Outcome on = SwitchOn(w, before);
+    Check(on.done && w.Monitors() == 2 && w.on[kLeft].x == 0 && w.on[kRight].x == 100 && w.on[kRight].y == 0 && on.late.empty(),
+          "the virtual display went first: the monitors are where they were");
+
+    // The virtual display was the main one: the nearest monitor takes its place, the other stays beside it
+    w = odd_desk();
+    w.on = { { kTablet, { 0, 0 } }, { kLeft, { 100, 20 } }, { kRight, { 200, 20 } } };
+    SwitchOff(w, before);
+    w.Unplug(kTablet);
+    on = SwitchOn(w, before);
+    Check(on.done && w.Monitors() == 2 && w.on[kLeft].x == 0 && w.on[kLeft].y == 0 && w.on[kRight].x == 100 && w.on[kRight].y == 0,
+          "the main display went first: another one is at 0, 0, and all keep their places to one another");
+
+    // A monitor that sleeps deeply: said to be missing
+    w = odd_desk();
+    SwitchOff(w, before);
+    w.Unplug(kTablet);
+    w.Unplug(kRight);
+    on = SwitchOn(w, before);
+    Check(on.done && w.Monitors() == 1 && on.late.size() == 1 && on.late[0].target_id == kRight, "one of two monitors came on: the other is still expected");
+
+    // All as it was: nothing to leave out
+    w = Desk();
+    SwitchOff(w, before);
+    std::vector<Display> displays;
+    w.List(displays);
+    Check(!WithoutGone(before, displays), "every display is still there");
+}
+
 void TroubleTests()
 {
     Desktop before;
@@ -243,6 +291,28 @@ void KeeperTests()
     Check(look(k, 8000) == Next::Over && !k.Off(), "twice, not for ever");
     k.WentOff(1000);
     Check(look(k, 1000 + Keeper::restless_ms) == Next::Over, "later it was somebody's wish");
+    // Win+P, while the monitors sleep but stay connected: that is somebody's wish, too
+    w = Desk();
+    SwitchOff(w, before);
+    k.WentOff(1000);
+    Check(look(k, 2500) == Next::Nothing, "off");
+    w.on[kLeft] = { 100, 0 };
+    Check(look(k, 12000) == Next::Over && !k.Off(), "monitors that were connected all along are on: switched on by hand, and left on");
+    // One that drops off its cable as it falls asleep and reports in again
+    w = Desk();
+    SwitchOff(w, before);
+    k.WentOff(1000);
+    w.Unplug(kLeft);
+    Check(look(k, 9000) == Next::Nothing, "it has dropped off");
+    w.connected.push_back(kLeft);
+    w.on[kLeft] = { 100, 0 };
+    Check(look(k, 12000) == Next::OffAgain, "it reported in again and Windows lit it: off again");
+    // ... so quickly that no look saw it, but Windows said so
+    k.WentOff(1000);
+    Check(look(k, 7000) == Next::Over, "(without a word from Windows: by hand)");
+    k.WentOff(1000);
+    k.Arrived(11000);
+    Check(look(k, 12500) == Next::OffAgain, "Windows said that one was connected: off again");
     // Somebody wants them on, whatever stands in the way at first
     w = Desk();
     SwitchOff(w, before);
@@ -394,6 +464,86 @@ void LetGoTests()
         p.Finish();
         Check(w.Monitors() == 2 && w.on[kRight].x == 100 && !p.monitors.OffByUs(), "on once, where they were");
     }
+    // A PC with Modern Standby falls asleep with its picture, without another word, and wakes up locked
+    {
+        PretendWindows w = Desk();
+        w.standby = true;
+        Program p(w);
+        p.TurnOff();
+        p.monitors.Picture(true);
+        Check(p.Finish().on && w.Monitors() == 2 && !p.monitors.OffByUs() && !p.noted, "the picture goes off: the monitors are back before the PC sleeps");
+        const int applied = w.applied;
+        for (int i = 0; i < 5; i++) { // (their coming on turned the picture on, and it goes off again after a while)
+            p.monitors.Picture(false);
+            p.monitors.Check();
+            p.monitors.Picture(true);
+            p.monitors.Check();
+        }
+        Check(!p.monitors.Busy() && w.applied == applied && w.Monitors() == 2, "once, however often the picture goes and comes");
+    }
+    // ... where it was locked before the picture went: refused until the unlock, not forgotten
+    {
+        PretendWindows w = Desk();
+        w.standby = true;
+        Program p(w);
+        p.TurnOff();
+        w.refuse = ERROR_ACCESS_DENIED;
+        p.monitors.Picture(true);
+        Check(!p.Finish().done && p.monitors.OffByUs() && p.monitors.BackWanted() && p.noted, "refused on the lock screen: still wanted");
+        p.monitors.Picture(false);
+        Check(p.monitors.Busy() && !p.Finish().done && p.monitors.BackWanted(), "tried as the picture returns, on the lock screen still");
+        w.refuse = 0;
+        p.monitors.Again();
+        Check(p.Finish().done && w.Monitors() == 2, "unlocked: on");
+    }
+    // Any other PC: Windows turns the picture off after a while without input, and the stream goes on
+    {
+        PretendWindows w = Desk();
+        Program p(w);
+        p.TurnOff();
+        const int applied = w.applied;
+        p.monitors.Picture(true);
+        p.monitors.Check();
+        p.monitors.Picture(false);
+        Check(!p.monitors.Busy() && p.monitors.OffByUs() && w.applied == applied && w.Monitors() == 0, "the picture rests: the monitors stay off");
+        p.monitors.PutBack(2000); // (sleep is told of there)
+        Check(w.Monitors() == 2, "it sleeps: on");
+        p.Finish();
+    }
+    // The second monitor takes longer to wake up, and Windows would put both elsewhere
+    {
+        PretendWindows w = Desk();
+        w.remembered = { { kLeft, { 0, 0 } }, { kRight, { -500, 0 } } };
+        Program p(w);
+        p.TurnOff();
+        w.Unplug(kTablet);
+        w.Unplug(kRight);
+        p.monitors.Check();
+        Check(p.Finish().done && w.Monitors() == 1 && !p.monitors.OffByUs() && p.monitors.WaitsForLate(), "one is on, the other is waited for");
+        p.monitors.Check();
+        Check(!p.monitors.Busy() && p.monitors.WaitsForLate(), "nothing to do before it is there");
+        w.connected.push_back(kRight);
+        w.on[kRight] = { -500, 0 }; // (Windows, as it reports in)
+        p.monitors.Check();
+        Check(p.monitors.Busy() && p.Finish().done && w.on[kRight].x == 100 && !p.monitors.WaitsForLate(), "it is there: where it was");
+        const int applied = w.applied;
+        p.monitors.Check();
+        Check(!p.monitors.Busy() && w.applied == applied, "and that is all");
+    }
+    // ... and Windows puts it where it was by itself: nothing blinks once more
+    {
+        PretendWindows w = Desk();
+        Program p(w);
+        p.TurnOff();
+        w.Unplug(kRight);
+        p.monitors.Back("the test");
+        p.Finish();
+        const int applied = w.applied;
+        w.connected.push_back(kRight);
+        w.on[kRight] = { 100, 0 };
+        p.monitors.Check();
+        Check(!p.monitors.Busy() && !p.monitors.WaitsForLate() && w.applied == applied, "back in its place by itself: left alone");
+    }
     // They were never off: nothing is touched
     {
         PretendWindows w = Desk();
@@ -424,6 +574,7 @@ int MonitorSwitchTests()
     failed = 0;
     OfferTests();
     RoundTests();
+    PlacesTests();
     TroubleTests();
     KeeperTests();
     LetGoTests();

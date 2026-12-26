@@ -108,7 +108,7 @@ int Run(const remote::Request& request)
     DestroyWindow(window);
     if (!sent)
         return Say(kNotRunning, error == ERROR_ACCESS_DENIED ? "Lightswitch runs with administrator rights. Run lsw from a prompt with them too"
-                                                             : "Lightswitch is running but doesn't answer. Try again in a moment");
+                                                             : "Lightswitch is running but isn't responding. Try again in a moment");
     if (int(result) & int(Answer::Status)) {
         const bool on = (int(result) & 0x100) != 0;
         std::printf("Lighting: %s, brightness %d%%\n", on ? "on" : "off", int(result) & 0xFF);
@@ -120,15 +120,15 @@ int Run(const remote::Request& request)
             PrintScenes(text);
         return 0;
     case Answer::NothingOn:
-        return Say(kNoDeviceOn, "done, but no lighting device is switched on. Choose one on Lightswitch's Lighting page");
+        return Say(kNoDeviceOn, "done, but no lighting device is turned on. Turn one on in Lightswitch's Lighting tab");
     case Answer::NoSuchScene:
-        return Say(kNoSuchScene, "there is no scene of that name. \"lsw scene list\" shows them");
+        return Say(kNoSuchScene, "no scene has that name. \"lsw scene list\" shows them all");
     case Answer::NoVirtualDisplay:
-        return Say(kNoVirtualDisplay, "the monitors can only be switched while a virtual display is used, by a remote desktop program for example");
+        return Say(kNoVirtualDisplay, "you can turn the monitors on or off only while a virtual display is active, such as in a remote session");
     case Answer::MonitorsSwitchedOff:
-        return Say(kNotEnabled, "this is experimental. Switch it on first in Lightswitch's settings menu, under Experimental");
+        return Say(kNotEnabled, "this feature is experimental. Turn it on first in Lightswitch's settings menu, under Experimental");
     case Answer::NoMonitor:
-        return Say(kNoMonitor, "the monitors are off at their own buttons, or not connected. Only their buttons can turn them on");
+        return Say(kNoMonitor, "the monitors are powered off or disconnected. Turn them on with their power buttons");
     case Answer::MonitorsAreOn:
     case Answer::MonitorsAreOff:
         std::printf("Monitors: %s\n", Answer(int(result)) == Answer::MonitorsAreOn ? "on" : "off");

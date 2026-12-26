@@ -3,6 +3,7 @@ add_executable(Lightswitch
                App.hpp
                App.cpp
                HdrWatch.hpp
+               IconWheel.hpp
                HdrWatch.cpp
                MonitorSwitch.hpp
                MonitorSwitch.cpp
@@ -28,6 +29,7 @@ add_executable(Lightswitch
                Brightness.cpp
                SilentMonitors.hpp
                SdrNotice.hpp
+               SdrWriter.hpp
                Access.hpp
                Access.cpp
                Flyout.hpp
@@ -44,6 +46,7 @@ add_executable(Lightswitch
                FlyoutPage.hpp
                Audio.hpp
                AudioChoices.hpp
+               AudioInterfaces.hpp
                NovaLite.hpp
                NovaLite.cpp
                PipeWatch.hpp
@@ -152,6 +155,7 @@ add_executable(Lightswitch
                lighting/LianLi.cpp
                lighting/LianLiRadio.hpp
                lighting/ScreenPicture.hpp
+               lighting/StatsRules.hpp
                lighting/ScreenPicture.cpp
                lighting/ScreenPanel.hpp
                lighting/ScreenPanel.cpp
