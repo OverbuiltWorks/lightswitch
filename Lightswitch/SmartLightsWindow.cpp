@@ -641,8 +641,7 @@ struct Window
         MeasureButtons();
         for (int i = 0; i < kColumns; i++)
             ListView_SetColumnWidth(list, i, MulDiv(ListView_GetColumnWidth(list, i), int(dpi), int(old_dpi)));
-        SetWindowPos(hwnd, nullptr, suggested.left, suggested.top, suggested.right - suggested.left, suggested.bottom - suggested.top,
-                     SWP_NOZORDER | SWP_NOACTIVATE);
+        window_parts::MoveTo(hwnd, suggested);
         Layout();
     }
 };

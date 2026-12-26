@@ -5,6 +5,7 @@
 
 #include "Hotkeys.hpp"
 #include "KeyNames.hpp"
+#include "Presets.hpp"
 #include "SmartLightsWindow.hpp"
 #include "UpdateCore.hpp"
 #include "WindowParts.hpp"
@@ -128,6 +129,21 @@ void AddressTests()
     Check(CleanAddress(L"").empty() && CleanAddress(L"  http://  ").empty(), "nothing typed");
 }
 
+/// The scenes menu stays on the screen, however many scenes are saved
+void ScenesMenuTests()
+{
+    constexpr size_t ready = 9;
+    for (size_t rows : { size_t(14), size_t(18), size_t(24), size_t(33), size_t(60) })
+        for (size_t saved : { size_t(0), size_t(3), size_t(8), size_t(12), size_t(28), size_t(200) }) {
+            const auto fit = presets_ui::FitMenu(saved, ready, rows);
+            // (as BuildMenu makes it: two headings, three lines, Undo, Save, four menus)
+            const size_t shown = fit.saved + (fit.saved < saved) + (fit.ready_apart ? 1 : ready) + 11;
+            Check(fit.saved <= saved && (shown <= rows + 1 || fit.saved <= 3), "the scenes menu fits the screen");
+        }
+    const auto few = presets_ui::FitMenu(4, ready, 33);
+    Check(few.saved == 4 && !few.ready_apart, "with few scenes all of them are in it");
+}
+
 void EnterTests()
 {
     using window_parts::EnterPresses;
@@ -190,6 +206,7 @@ int DialogTests()
     ColumnTests();
     HotkeyTests();
     AddressTests();
+    ScenesMenuTests();
     EnterTests();
     KeyTests();
     ScrollTests();

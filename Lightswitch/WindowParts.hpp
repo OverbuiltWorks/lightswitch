@@ -41,6 +41,18 @@ inline RECT FitInto(const RECT& work, int x, int y, int width, int height)
     return { x, y, x + width, y + height };
 }
 
+/// Moved to a monitor with another scale (WM_DPICHANGED): where Windows puts it, but no larger than there is room there
+inline void MoveTo(HWND hwnd, const RECT& suggested)
+{
+    MONITORINFO mi = { sizeof(mi) };
+    GetMonitorInfoW(MonitorFromRect(&suggested, MONITOR_DEFAULTTONEAREST), &mi);
+    RECT to = suggested;
+    // (only where it is too large: a window dragged half over the edge is where the user wants it)
+    if (to.right - to.left > mi.rcWork.right - mi.rcWork.left || to.bottom - to.top > mi.rcWork.bottom - mi.rcWork.top)
+        to = FitInto(mi.rcWork, to.left, to.top, to.right - to.left, to.bottom - to.top);
+    SetWindowPos(hwnd, nullptr, to.left, to.top, to.right - to.left, to.bottom - to.top, SWP_NOZORDER | SWP_NOACTIVATE);
+}
+
 /// Where a window goes that gets `wider`: as far left as it takes to stay in `work`, and no wider than that
 inline RECT Widened(const RECT& work, const RECT& frame, int wider)
 {

@@ -587,8 +587,7 @@ struct Window
         font = window_parts::Refont(hwnd, font, dpi);
         field = window_parts::Measure(hwnd, font);
         // (moved first: the columns are measured by the room on the monitor the window is on)
-        SetWindowPos(hwnd, nullptr, suggested.left, suggested.top, suggested.right - suggested.left,
-                     suggested.bottom - suggested.top, SWP_NOZORDER | SWP_NOACTIVATE);
+        window_parts::MoveTo(hwnd, suggested);
         MeasureColumns();
         Fit();
     }

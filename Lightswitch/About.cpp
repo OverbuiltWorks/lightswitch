@@ -25,7 +25,7 @@ info_window::Page AboutPage()
     info_window::Page page;
     page.icon = true;
     page.heading = lang::Fill(T(L"Lightswitch %1"), { update::Wide(update_window::OwnVersion().Text()) }); // lang: %1 is the version
-    page.text = T(L"HDR, brightness, sound and RGB lighting from one icon by the clock.");
+    page.text = T(L"Control HDR, brightness, sound and RGB lighting from the taskbar.");
     page.small_print = T(L"Free software under the GNU General Public License, version 3 or later. It comes with no warranty.");
     page.link = { LINK_MAKER, T(L"Built by Overbuilt Works") };
     page.buttons = { { BTN_CLOSE, T(L"Close") } };
@@ -38,7 +38,7 @@ void Show(HWND owner)
     // Asked for again while it is open: that one comes to the front
     static HWND open = nullptr;
     if (open) {
-        SetForegroundWindow(open);
+        SetForegroundWindow(GetLastActivePopup(open));
         return;
     }
     info_window::Window window;

@@ -326,8 +326,7 @@ struct Window
         dpi = new_dpi;
         font = window_parts::Refont(hwnd, font, dpi);
         field = window_parts::Measure(hwnd, font);
-        SetWindowPos(hwnd, nullptr, suggested.left, suggested.top, suggested.right - suggested.left,
-                     suggested.bottom - suggested.top, SWP_NOZORDER | SWP_NOACTIVATE);
+        window_parts::MoveTo(hwnd, suggested);
         FitHeight();
     }
 
@@ -861,8 +860,7 @@ struct Window
         field = window_parts::Measure(hwnd, font);
         for (int i = 0; i < 3; i++)
             ListView_SetColumnWidth(list, i, MulDiv(ListView_GetColumnWidth(list, i), int(dpi), int(old_dpi)));
-        SetWindowPos(hwnd, nullptr, suggested.left, suggested.top, suggested.right - suggested.left,
-                     suggested.bottom - suggested.top, SWP_NOZORDER | SWP_NOACTIVATE);
+        window_parts::MoveTo(hwnd, suggested);
         Layout();
     }
 
@@ -1588,8 +1586,7 @@ struct Window
         for (int i = 0; i < 6; i++)
             ListView_SetColumnWidth(list, i, MulDiv(ListView_GetColumnWidth(list, i), int(dpi), int(old_dpi)));
         columns.clear(); // (made to fit anew, unless they are the user's)
-        SetWindowPos(hwnd, nullptr, suggested.left, suggested.top, suggested.right - suggested.left,
-                     suggested.bottom - suggested.top, SWP_NOZORDER | SWP_NOACTIVATE);
+        window_parts::MoveTo(hwnd, suggested);
         LayoutChildren();
     }
 
@@ -2009,8 +2006,11 @@ bool PickScreenPicture(HWND owner, lighting::Engine& engine)
     ofn.nMaxFile = 1024;
     ofn.lpstrTitle = T(L"Picture or GIF for the Universal Screen");
     ofn.Flags = OFN_FILEMUSTEXIST | OFN_HIDEREADONLY | OFN_NOCHANGEDIR;
-    if (!GetOpenFileNameW(&ofn))
-        return false;
+    {
+        dark_window::ProgramsTheme theme;
+        if (!GetOpenFileNameW(&ofn))
+            return false;
+    }
     // Read again: the Stats page window or the flyout may have changed the screen meanwhile
     scr = engine.GetScreen();
     scr.picture = file;
@@ -2030,15 +2030,24 @@ bool PickScreenBackground(HWND owner, lighting::Engine& engine)
     ofn.lpstrFilter = filter.c_str();
     ofn.lpstrFile = file;
     ofn.nMaxFile = 1024;
-    ofn.lpstrTitle = T(L"Background picture for the stats page (Cancel keeps the current one)");
+    ofn.lpstrTitle = T(L"Background picture for the stats page");
     ofn.Flags = OFN_FILEMUSTEXIST | OFN_HIDEREADONLY | OFN_NOCHANGEDIR;
     std::wstring path = scr.background;
-    if (GetOpenFileNameW(&ofn))
-        path = file;
-    if (modal::QuitRequested())
-        return false; // the dialog was closed for a quit: no picker after it
-    if (path.empty())
+    // One that is there may only be meant to be moved, or taken away: asked first, so that Cancel, here and
+    // in the choice of a file, is just that
+    constexpr int choose = 1000, adjust = 1001;
+    const int what = path.empty() ? choose
+                                  : info_window::Ask(owner, T(L"Lightswitch — Screen background"),
+                                                     T(L"Change the background of the stats page?\n\nChoose another picture, or move, zoom or remove the current one."),
+                                                     { { choose, T(L"&Choose a picture…") }, { adjust, T(L"&Adjust or remove…") }, { IDCANCEL, T(L"Cancel") } }, choose, IDCANCEL);
+    if (what == IDCANCEL || modal::QuitRequested())
         return false;
+    if (what == choose) {
+        dark_window::ProgramsTheme theme;
+        if (!GetOpenFileNameW(&ofn) || modal::QuitRequested())
+            return false; // (closed for a quit: no window after it)
+        path = file;
+    }
     screen::Crop crop = path == scr.background ? scr.background_crop : screen::Crop {};
     bool horizontal = scr.rotation == screen::Rotation::Right || scr.rotation == screen::Rotation::Left;
     auto result = screen_background::Pick(owner, path, horizontal, crop);
