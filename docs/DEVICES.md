@@ -293,7 +293,7 @@ add one is in the [guide](GUIDE.md#smart-lights).
   off, when the PC sleeps or shuts down and when Lightswitch quits. A light that doesn't answer is
   tried again less and less often, at most five minutes apart; **Rescan** tries at once.
 
-**Off means dark.** (Smart lights are given back instead, unless **Dark with the PC** is checked for
+**Off means dark.** (Smart lights are given back instead, unless **Off with the PC** is checked for
 them.)
 
 - The master Lighting switch turns everything that is turned on dark, and keeps it dark

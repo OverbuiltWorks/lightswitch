@@ -135,7 +135,7 @@ std::wstring Say(const Problem& p)
     return {};
 }
 
-Page::Choice TellChoice(bool tell) { return { CHK_TELL, T(L"&Tell me about new versions (asks GitHub once a week)"), tell }; }
+Page::Choice TellChoice(bool tell) { return { CHK_TELL, T(L"&Tell me about new versions (checks GitHub once a week)"), tell }; }
 
 } // namespace
 

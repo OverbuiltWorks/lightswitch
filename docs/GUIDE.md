@@ -367,7 +367,8 @@ been tried so far, so please report a key that is in the wrong place on yours.
   select many at once: All, Letters, Numbers, WASD, Arrows, F keys, Modifiers and Number pad on a
   keyboard; All, Every other, First half and Second half on other zones; and on both **Colored**,
   everything with a color of its own. With **Ctrl** they add to the selection.
-- **Press a key** selects the keys you press, until you click or a few seconds after the last one.
+- **Press a key** selects the keys you press, until you click or a few seconds after the last one. **Esc** twice or
+  **Shift+Esc** ends it at once.
 - **Color:** the base colors, black (the key stays dark), your saved colors or a palette, and the
   hue and saturation bars. The arrow at the end of the second row chooses what that row shows.
 - **Clear** gives the selected keys back to the look, **Clear all** every key, whatever is selected.
@@ -405,21 +406,20 @@ the PC. This was tried with simulated lights only so far, so please report how y
      select the lamps you want (**Ctrl+A** selects all) and press **Add**.
    - **Nanoleaf:** press **Pair**, then hold the controller's power button for 5 to 7 seconds, until
      its light flashes.
-3. On the Lighting page, switch the light on under **Smart lights**. Until then it is left alone.
+3. Press **Turn on** there, or turn the light on under **Smart lights** on the Lighting page. Until then it is left alone.
    The switch of the group is for all of them at once.
 
 A light has the name it has in its own app. Rename it there, and Lightswitch follows the next time it
 connects to the light.
 
-**Not found?** Type its address and press **Look there**. The light's own app or your router's list of
+**Not found?** Type or paste its IP address and press **Check**. The light's own app or your router's list of
 devices shows the address. Only addresses on a home network are taken. If the router gives a light
 another address later, Lightswitch finds it again.
 
 **When you are away from the PC.** Smart lights light the room, so they stay as they are while the
 PC is locked or its displays are off. (With the Screen effect, the last colors stay.) When Lighting
 is turned off, the PC sleeps or shuts down, or Lightswitch quits, each light goes back to what it
-showed before. After sleep the lights come on again once you have unlocked the PC. Check **Dark with
-the PC (locked, asleep, shut down)** to have a light go off with the PC's own lights instead.
+showed before. After sleep the lights come on again once you have unlocked the PC. Check **Off with the PC (when it is locked, asleep or shut down)** to have a light go off with the PC's own lights instead.
 
 **Forget** asks first, then gives the light back and removes it from this PC, with its key when no
 other lamp needs it. A Hue Bridge keeps
@@ -647,8 +647,7 @@ then the same items as the gear's menu under **Settings** and **Help and trouble
   one asks, nothing extra is loaded.
 - In **Key colors**, **Tab** goes from one group of controls to the next and the arrow keys move over
   the keys. **Space** selects, **Shift** with an arrow key selects several, **Ctrl+A** all.
-  **Delete** clears, **Ctrl+Z** and **Ctrl+Y** undo and redo, and **Esc** closes and asks if
-  something isn't saved. Screen readers read each key with its color and whether it is selected.
+  **Delete** clears, **Ctrl+Z** and **Ctrl+Y** undo and redo, and **Esc** or **Cancel** closes and asks if something isn't saved. Screen readers read each key with its color and whether it is selected.
 - The Smart lights window reads out what to do next ("Press the round button on the Hue Bridge now")
   when it changes.
 
@@ -764,7 +763,7 @@ By itself, nothing outside your PC. This is all there is:
 | GitHub (github.com, api.github.com and \*.githubusercontent.com) | You choose **Check for updates**, click the notice about a new version, or press **Update now** | Don't choose it |
 | The servers that say whether a signing certificate was revoked (Microsoft's, for Lightswitch's own) | You press **Update now** in a signed copy, and Windows doesn't know yet | Don't choose it |
 | GitHub (api.github.com) | Once a week while **Tell me about new versions** is checked | Leave it unchecked, as it is at first |
-| Your home network, to look for smart lights | You press **Find smart lights** or **Look there**. Also when a light you added and turned on doesn't answer, as it may have another address now | Don't press them, and add no smart lights |
+| Your home network, to look for smart lights | You press **Find smart lights** or **Check**. Also when a light you added and turned on doesn't answer, as it may have another address now | Don't press them, and add no smart lights |
 | The smart lights you added | While they are turned on in Lightswitch, and to pair, give back or forget them | Turn them off on the Lighting page, or press **Forget** |
 | OpenRGB on this PC (127.0.0.1) | While Lightswitch runs. This never leaves the PC | Nothing to keep off |
 

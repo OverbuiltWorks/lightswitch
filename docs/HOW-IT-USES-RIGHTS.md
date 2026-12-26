@@ -447,7 +447,7 @@ programs can write, such as Downloads.
   unchecked and don't choose **Check for updates**.
 - **Smart lights on your home network, only if you use them.**
   - *Looking for them:* when you press **Find smart lights** (mDNS through Windows' own DNS service,
-    and Govee's multicast question to 239.255.255.250) or **Look there** (the address you typed). A
+    and Govee's multicast question to 239.255.255.250) or **Check** (the address you typed). A
     light you added and turned on that doesn't answer, or answers as another one, is looked for
     the same way, as the router may have given it another address.
   - *Talking to them:* only to the lights you added (or are pairing), and only while they are

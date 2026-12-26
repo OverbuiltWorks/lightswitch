@@ -7,6 +7,27 @@
 language: de
 name: Deutsch
 
+# ---- About.cpp ----
+
+# %1 is the version
+en: Lightswitch %1
+de:
+
+en: Control HDR, brightness, sound and RGB lighting from the taskbar.
+de:
+
+en: Free software under the GNU General Public License, version 3 or later. It comes with no warranty.
+de:
+
+en: Built by Overbuilt Works
+de:
+
+en: Close
+de: Schließen
+
+en: About Lightswitch
+de:
+
 # ---- Access.cpp ----
 
 # for a screen reader: the kind of control, as Windows calls it
@@ -24,11 +45,11 @@ en: white
 de:
 
 # a color, as a screen reader says it: "Color white"
-en: grey
+en: gray
 de:
 
 # a color, as a screen reader says it: "Color white"
-en: dark grey
+en: dark gray
 de:
 
 # a color, as a screen reader says it: "Color light red"
@@ -141,6 +162,9 @@ de:
 
 # ---- App.cpp ----
 
+en: The HDR display is off or not connected
+de:
+
 # between the items of a list
 en: ,\s
 de: ,\s
@@ -156,7 +180,7 @@ en: Audio has its own icon
 de:
 
 # max 250
-en: Audio now has its own notification icon. Windows put it under the ^ arrow. Drag it onto the taskbar to keep it in view.
+en: Audio now has its own notification icon. Windows placed it under the ^ arrow. Drag it onto the taskbar to keep it in view.
 de:
 
 # the audio or lighting page goes back into the main window
@@ -190,12 +214,40 @@ de:
 en: %1, battery %2
 de:
 
+en: No monitor turned on. Check that it's connected and its power button is on.
+de:
+
+en: Windows couldn't turn the monitors off
+de:
+
+en: Keep them off? They turn back on in %1 second if you don't answer, in case nobody can see this.|Keep them off? They turn back on in %1 seconds if you don't answer, in case nobody can see this.
+de:
+
+en: The monitors are off
+de:
+
+# this display: the virtual one of a remote desktop or streaming program
+en: They also turn back on when this display disconnects, before the PC sleeps, when Lightswitch quits, and when the PC restarts.\n\nOn the lock screen, Windows doesn't let any program turn them on. If the PC locks while they're off, unlock it through this display or restart the PC.
+de:
+
+en: Don't ask again
+de:
+
+en: Keep them off
+de:
+
+en: Turn them on
+de:
+
+en: Lightswitch — Monitors
+de:
+
 # the title of a notification; max 60
 en: Lighting has its own icon
 de:
 
 # max 250
-en: Lighting now has its own notification icon. Windows put it under the ^ arrow. Drag it onto the taskbar to keep it in view.
+en: Lighting now has its own notification icon. Windows placed it under the ^ arrow. Drag it onto the taskbar to keep it in view.
 de:
 
 # opens a window
@@ -217,32 +269,44 @@ de:
 en: Not available on this PC
 de:
 
-# max 250
-en: The board runs its fans again.
+en: &Hide
+de:
+
+en: &Keep
+de:
+
+en: The monitors are powered off or disconnected. Turn them on with their power buttons.
+de:
+
+en: You can turn the monitors on or off only while a virtual display is active, such as in a remote session.
 de:
 
 # max 250
-en: Lightswitch runs the fans from now on, by the CPU's temperature. The pump stays with the board.
+en: Motherboard controls the fans again.
 de:
 
 # max 250
-en: The fans may still run at the speed Lightswitch set. Restart the PC to give them back to the board.
+en: Lightswitch now controls the fans based on CPU temperature. Motherboard controls the pump.
 de:
 
 # max 250
-en: Switch on Memory temperatures and CPU fan first, then choose again.
+en: The fans may still be running at the speed Lightswitch set. Restart the PC to return control to the motherboard.
 de:
 
 # max 250
-en: The board still runs the fans: none can be taken now. Close other programs that set fans, then choose again.
+en: Turn on Memory temperatures and CPU fan first, then try again.
 de:
 
 # max 250
-en: The fans' service couldn't be changed. Choose again to retry.
+en: No fans can be controlled right now, so the motherboard still controls them. Close other fan control programs, then try again.
 de:
 
 # max 250
-en: The sensor helper didn't finish within a minute. Check Case and CPU fans in the menu, then choose again.
+en: Couldn't change the fan control service. Try again.
+de:
+
+# max 250
+en: The sensor helper didn't finish within a minute. Check Case and CPU fans in the menu, then try again.
 de:
 
 # max 250
@@ -250,11 +314,11 @@ en: Nothing was changed. Administrator rights were not granted.
 de:
 
 # max 250
-en: The fans couldn't be changed. Check the diagnostics log for details.
+en: Couldn't change the fans. Check the diagnostics log for details.
 de:
 
 # max 250
-en: The self-test is running. It only reads data and doesn't change any device. The report opens in about 30 seconds.
+en: Self-test running. It only reads data and doesn't change any device. The report opens in about 30 seconds.
 de:
 
 # max 250
@@ -266,19 +330,19 @@ en: Memory temperatures and CPU fan are off. The sensor helper and its scheduled
 de:
 
 # max 250
-en: The sensor helper didn't finish within a minute. Memory temperatures and CPU fan may not have been switched on.
+en: The sensor helper didn't finish within a minute. Memory temperatures and CPU fan may not have been turned on.
 de:
 
 # max 250
-en: The sensor helper didn't finish within a minute. Memory temperatures and CPU fan may not have been switched off.
+en: The sensor helper didn't finish within a minute. Memory temperatures and CPU fan may not have been turned off.
 de:
 
 # max 250
-en: Memory temperatures and CPU fan couldn't be switched on. The setting couldn't be saved, and the sensor helper's scheduled task couldn't be removed. Choose it again to retry.
+en: Couldn't turn on Memory temperatures and CPU fan. The setting couldn't be saved, and the sensor helper's scheduled task couldn't be removed. Try again.
 de:
 
 # max 250
-en: The sensor helper's task was removed, but its setting couldn't be deleted, so the menu still shows Memory temperatures and CPU fan as on. Choose it again to retry.
+en: The sensor helper's task was removed, but its setting couldn't be deleted, so the menu still shows Memory temperatures and CPU fan as on. Try again.
 de:
 
 en: Administrator rights were not granted.
@@ -317,7 +381,7 @@ de:
 en: Turn it on in the format's own app or in Windows Sound settings
 de:
 
-en: The licence has expired or doesn't cover this device
+en: The license has expired or doesn't cover this device
 de:
 
 # a format for spatial sound
@@ -446,17 +510,14 @@ en: %1 more device|%1 more devices
 de:
 
 # a line that shows such sound devices; %1 is how many
-en: Just enabled (%1)
-de:
-
-# sound devices; %1 is how many
 en: Disabled (%1)
 de:
 
-# sound devices; %1 is how many
+# a line that shows such sound devices; %1 is how many
 en: Not plugged in (%1)
 de:
 
+# a line that shows such sound devices; %1 is how many
 en: Disabled or not plugged in (%1)
 de:
 
@@ -537,7 +598,7 @@ de:
 en: Sound is going through this device now
 de:
 
-en: Microphone input level
+en: Microphone input level. Lightswitch listens for 30 seconds after you change its volume, and records nothing
 de:
 
 en: An app is recording from this microphone
@@ -556,11 +617,7 @@ en: The level shows only while an app uses it. Measuring it here would switch th
 de:
 
 # a microphone's input level
-en: The level shows only while an app uses it
-de:
-
-# an app's sound devices
-en: Right-click to choose its devices
+en: The level shows while an app uses it, and for 30 seconds after you change its volume here
 de:
 
 # %1 is an app or a sound device
@@ -582,11 +639,11 @@ en: Set as the default input device
 de:
 
 # %1 is another sound device
-en: Default device. Click to unset and move sound to %1
+en: Default device. Click to switch default output to %1
 de:
 
 # %1 is another microphone
-en: Default device. Click to unset and move recording to %1
+en: Default device. Click to switch default input to %1
 de:
 
 # for sound
@@ -597,10 +654,14 @@ en: Set as the default device for calls
 de:
 
 # %1 is another sound device
-en: Default device for calls. Click to unset and move calls to %1
+en: Default device for calls. Click to switch calls to %1
 de:
 
 en: Default device for calls
+de:
+
+# %1 is an app
+en: Choose the sound devices for %1
 de:
 
 en: More options: disable, properties
@@ -632,6 +693,9 @@ en: Click to play sound through this device
 de:
 
 en: Click to record from this device
+de:
+
+en: Drag it, or press Alt+Up or Alt+Down, to change the order
 de:
 
 en: Noise control off
@@ -677,10 +741,10 @@ de:
 en: %1 has no audio enhancements
 de:
 
-en: Audio enhancements are on for %1. Click to switch them off
+en: Audio enhancements are on for %1. Click to turn them off
 de:
 
-en: Audio enhancements are off for %1. Click to switch them on
+en: Audio enhancements are off for %1. Click to turn them on
 de:
 
 # %1 is a sound device
@@ -816,6 +880,10 @@ de:
 
 # for a screen reader; %1 is a sound device
 en: Audio enhancements, %1
+de:
+
+# a place in a list: "2 of 4"
+en: %1 of %2
 de:
 
 # a sound device; after its name and a comma
@@ -1002,13 +1070,13 @@ en: Lightswitch quick guide
 de:
 
 # the names are those in the menu
-en: To see this again: right-click the icon, then Help and troubleshooting, Quick guide.
+en: To see this again, right-click the icon and select Help and troubleshooting > Quick guide.
 de:
 
 en: &Start Lightswitch when I sign in
 de:
 
-en: &Tell me about new versions (asks GitHub once a week)
+en: &Tell me about new versions (checks GitHub once a week)
 de:
 
 # a button
@@ -1025,25 +1093,32 @@ de:
 
 # ---- FirstRun.hpp ----
 
-en: Lightswitch is the small sun next to the clock. If you don't see it, it is behind the ^ arrow: drag it onto the taskbar to keep it in sight.
+en: Look for the small sun icon next to the clock. If you don't see it, select the ^ arrow and drag the icon onto the taskbar.
 de:
 
 # a line of a list, after a dot; "it" is the icon; the tabs' names are those in the program
-en: Click it for the tabs: Display (HDR and brightness), Lighting and Audio.
+en: Click it to open the Display (HDR and brightness), Lighting, and Audio tabs.
+de:
+
+en: Click it to open the Display (brightness), Lighting, and Audio tabs.
 de:
 
 # "it" is the icon
-en: Right-click it for scenes, hotkeys and the other settings.
+en: Scroll over it to change the brightness of all displays at once.
 de:
 
 # "it" is the icon
-en: Middle-click it to switch HDR.
+en: Right-click it for scenes, hotkeys, and other settings.
 de:
 
-en: Your lights stay as they are. Lightswitch only controls the ones you switch on, on the Lighting tab, and gives them back to their own software when you quit.
+# "it" is the icon
+en: Middle-click it to turn HDR on or off.
 de:
 
-en: No account and no tracking, and it never runs with administrator rights.
+en: Your lights stay as they are until you turn them on in the Lighting tab. When you quit, they return to their own software.
+de:
+
+en: No account, no tracking, and no administrator rights needed for everyday use.
 de:
 
 # ---- Flyout.cpp ----
@@ -1060,9 +1135,6 @@ de: Einstellungen und Hilfe
 en: HDR: %1
 de: HDR: %1
 
-en: The HDR display is off or not connected
-de:
-
 en: Turn HDR on or off. You can also middle-click the tray icon.
 de: HDR ein- oder ausschalten. Das geht auch mit einem Mittelklick auf das Symbol im Infobereich.
 
@@ -1074,6 +1146,12 @@ de: Die gesamte Beleuchtung ein- oder ausschalten
 
 en: Windows display settings
 de: Windows-Anzeigeeinstellungen
+
+en: Turn off the PC's monitors and keep using the virtual display. If the PC locks meanwhile, only the virtual display shows the lock screen.
+de:
+
+en: Turn the PC's monitors back on
+de:
 
 en: Linked because there are too many displays to list separately
 de: Gekoppelt, weil es zu viele Bildschirme sind, um sie einzeln aufzuführen
@@ -1087,6 +1165,10 @@ de: Gemeinsame Regler für alle Bildschirme verwenden
 en: Look for displays again
 de: Erneut nach Bildschirmen suchen
 
+# DDC/CI is what the setting is called in monitors' own menus; Redetect: the button
+en: DDC/CI lets the PC set a monitor's brightness. Open the monitor's own menu with its buttons, turn on DDC/CI, then click Redetect. Some docks and adapters don't pass it on.
+de:
+
 # the small USB screen in the PC (Universal Screen)
 en: Restart the screen's USB connection, like unplugging and replugging its cable. Needs administrator rights.
 de:
@@ -1095,6 +1177,10 @@ en: Restarting OpenRGB…
 de:
 
 en: Restart OpenRGB
+de:
+
+# beside a switch: the PC's screens on or off; max 24
+en: Monitors
 de:
 
 # it: the small USB screen in the PC; "Reconnect" is the button below
@@ -1153,6 +1239,9 @@ de: Audio ein eigenes Symbol im Infobereich geben
 en: Give lighting its own tray icon
 de: Der Beleuchtung ein eigenes Symbol im Infobereich geben
 
+en: Looking for displays
+de:
+
 en: Redetect displays
 de: Bildschirme neu suchen
 
@@ -1197,6 +1286,14 @@ en: %1 is not on USB
 de:
 
 en: HDR: the HDR display is off or not connected
+de:
+
+# beside the grayed switch "Monitors": why it can't turn them on; max 34
+en: Powered off manually
+de:
+
+# on the button Redetect while it looks for displays; max 16
+en: Looking…
 de:
 
 # a switch: what the small USB screen in the PC shows; max 14
@@ -1250,17 +1347,53 @@ de:
 en: LED &colors…
 de:
 
+en: C&lear all key colors…
+de:
+
+en: Cl&ear all LED colors…
+de:
+
 en: &Number of LEDs…
 de:
 
 en: &Split into parts…
 de:
 
-# winget is Windows' own installer; the command in quotes stays
-en: Install OpenRGB now?\n\nLightswitch will run "winget install OpenRGB.OpenRGB". winget opens its own window and may ask you to accept its source terms and for administrator rights. If winget isn't available, the OpenRGB website opens instead.\n\nOpenRGB is a separate free program with its own licence.
+en: Lightswitch — Key colors
+de:
+
+en: Lightswitch — LED colors
+de:
+
+en: Clear the colors of all single keys on this device?\n\nThey show its normal look again. Saved scenes keep their colors.
+de:
+
+en: Clear the colors of all single LEDs on this device?\n\nThey show its normal look again. Saved scenes keep their colors.
+de:
+
+# a button: the colors are gone
+en: C&lear
+de:
+
+# a button: the colors are gone
+# a button: OpenRGB is installed
+# a button: the changes are dropped
+# a button
+# a button; max 12
+# a question; %1 is a time or an event in a list: "07:00", "When game.exe starts"
+# a button: the light is not Lightswitch's any more
+en: Cancel
 de:
 
 en: Lightswitch — Install OpenRGB
+de:
+
+# winget is Windows' own installer; the command in quotes stays
+en: Install OpenRGB now?\n\nLightswitch will run "winget install OpenRGB.OpenRGB". winget opens its own window and may ask you to accept its source terms and for administrator rights. If winget isn't available, the OpenRGB website opens instead.\n\nOpenRGB is a separate free program with its own license.
+de:
+
+# a button: OpenRGB is installed
+en: &Install
 de:
 
 # what the small USB screen in the PC shows
@@ -1270,7 +1403,7 @@ de:
 
 # ---- HdrPrograms.cpp ----
 
-en: Pick a program by one of its windows:
+en: Choose a program by one of its windows:
 de:
 
 # the heading of a column: windows' titles, programs' file names; max 18
@@ -1278,17 +1411,21 @@ en: Window
 de:
 
 # the heading of a column: windows' titles, programs' file names; max 18
+# for a screen reader: the name of a field, a program's file name
 en: Program
 de:
 
 en: Add
 de:
 
-# a button; max 12
-en: Cancel
+# for a screen reader: the name of a list
+en: Programs with an open window
 de:
 
-en: HDR turns on while any of these programs is running, and goes back to its previous setting when they all close.
+en: No other program has a window open
+de:
+
+en: HDR turns on while any of these programs is running and returns to its previous setting when they have all closed.
 de:
 
 en: Add a running program…
@@ -1300,8 +1437,9 @@ de:
 en: Remove
 de:
 
-en: Close
-de: Schließen
+# for a screen reader: the name of a list
+en: Programs that turn on HDR
+de:
 
 en: Lightswitch — Add a running program
 de:
@@ -1342,6 +1480,9 @@ de: Beleuchtung dunkler
 en: Microphone mute on / off
 de: Mikrofon stumm ein / aus
 
+en: Monitors on / off
+de:
+
 # the key, as it is on the keyboards of the language
 en: Ctrl +\s
 de: Strg +\s
@@ -1358,10 +1499,36 @@ de: Umschalt +\s
 en: key %1
 de: Taste %1
 
+# in a hotkey box: no key
+en: None
+de:
+
+# a kind of device: lights for a room or a desk
+en: Scene
+de:
+
+# for a screen reader: a button; %1 is what the shortcut does: "Next scene"
+en: Clear the shortcut for %1
+de:
+
+# for a screen reader; %1 is the row's number
+en: Scene %1
+de:
+
+# for a screen reader; %1 is the row's number
+en: Shortcut of scene %1
+de:
+
+en: No scene
+de:
+
 en: Click a box and press the keys. Include Ctrl or Alt, or use F13 to F24 on their own. The shortcuts work in any program while Lightswitch is running.
 de: Klicken Sie in ein Feld und drücken Sie die Tasten. Strg oder Alt muss dabei sein; nur F13 bis F24 gehen auch allein. Die Tastenkürzel funktionieren in jedem Programm, solange Lightswitch läuft.
 
 en: More shortcuts appear here once this PC has an HDR display or a lighting device.
+de:
+
+en: To give a scene its own shortcut, choose the scene from a list first.
 de:
 
 en: Clear
@@ -1374,41 +1541,51 @@ de: Nehmen Sie Strg oder Alt dazu, damit die Taste weiter zum Schreiben funktion
 en: Already used for %1.
 de: Wird schon für „%1“ verwendet.
 
+en: Choose a scene first.
+de:
+
 # %1 is a shortcut, like Ctrl + L
 en: Another program already uses %1.
 de: Ein anderes Programm verwendet %1 bereits.
 
 # %1 is a shortcut
-en: Windows refused %1.
-de: Windows hat %1 abgelehnt.
+en: Windows doesn't allow %1.
+de:
+
+# %1 is a shortcut, like Ctrl + Alt + E; %2 the character it types: €
+en: Saved. On this keyboard, %1 also types “%2” (as AltGr does). Choose other keys if you need that character.
+de:
 
 en: Lightswitch — Hotkeys
 de: Lightswitch – Tastenkürzel
 
 # ---- KeyColorsView.hpp ----
 
-en: This keyboard isn’t connected now. Save keeps its colors for when it is back.
+en: This keyboard isn’t connected. Save keeps its colors until it is connected again.
 de:
 
-en: This device isn’t connected now. Save keeps its colors for when it is back.
+en: This device isn’t connected. Save keeps its colors until it is connected again.
 de:
 
-en: Press the keys you want to select. This ends when you click, or a few seconds after the last key.
+en: Press the keys you want to select. To finish, press Esc twice, click anywhere, or wait a few seconds.
 de:
 
-en: This keyboard isn’t lit now. Which LED is under which key may only show once it is switched on.
+en: This keyboard isn’t lit right now. Which LED belongs to which key may only be known once it is turned on.
 de:
 
-en: This keyboard isn’t lit now, so its colors show once it is. Select keys, then choose a color.
+en: This keyboard isn’t lit right now. Its colors appear once it is turned on. Select keys, then choose a color.
 de:
 
-en: These LEDs aren’t lit now, so their colors show once they are. Select LEDs, then choose a color.
+en: These LEDs aren’t lit right now. Their colors appear once they are turned on. Select LEDs, then choose a color.
 de:
 
-en: Click keys or drag over them, then choose a color. The other keys keep the look.
+en: On this keyboard, neighboring keys share a light and change together. Drag a box around keys or click one, then choose a color. Ctrl adds more.
 de:
 
-en: Click LEDs or drag over them, then choose a color. The other LEDs keep the look.
+en: Drag a box around keys or click one, then choose a color. Ctrl adds more. The other keys follow the lighting.
+de:
+
+en: Drag a box around LEDs or click one, then choose a color. Ctrl adds more. The other LEDs follow the lighting.
 de:
 
 en: No key selected
@@ -1459,10 +1636,25 @@ de:
 en: My colors
 de:
 
-en: shows the look
+en: follows the lighting
 de:
 
-en: None
+# a button: no key or LED keeps a color of its own; max 14
+en: Clear all
+de:
+
+# a button; max 14
+en: Undo
+de:
+
+en: Redo
+de:
+
+en: Save
+de:
+
+# a button: selects the keys or LEDs with a color of their own; max 12
+en: Colored
 de:
 
 en: Press a key
@@ -1475,16 +1667,19 @@ de:
 en: Saturation
 de:
 
-en: Undo
+en: The LEDs of this device aren’t known yet.
 de:
 
-en: Redo
+en: Selects the keys that have a color of their own
 de:
 
-en: Save
+en: Selects the LEDs that have a color of their own
 de:
 
-en: This device hasn’t said yet which LEDs it has.
+en: All keys follow the lighting again. Undo brings the colors back.
+de:
+
+en: All LEDs follow the lighting again. Undo brings the colors back.
 de:
 
 en: Select keys by pressing them on the keyboard
@@ -1508,13 +1703,19 @@ de:
 en: Colors in this row: %1
 de:
 
-en: The selected keys show the look again
+en: The selected keys follow the lighting again
 de:
 
-en: The selected LEDs show the look again
+en: The selected LEDs follow the lighting again
 de:
 
 en: Select %1
+de:
+
+en: Select the keys with a color of their own
+de:
+
+en: Select the LEDs with a color of their own
 de:
 
 en: Select none
@@ -1541,19 +1742,22 @@ de:
 
 # ---- KeyColorsWindow.cpp ----
 
-en: Lightswitch — Key colors
-de:
-
-en: Lightswitch — LED colors
-de:
-
 en: &Replace with the selected color
 de:
 
 en: &Save the selected color here
 de:
 
+# a button: the changes are dropped
 en: Save your changes?
+de:
+
+# a button: the changes are dropped
+en: &Save
+de:
+
+# a button: the changes are dropped
+en: Do&n't save
 de:
 
 # ---- KeyNames.cpp ----
@@ -1718,6 +1922,44 @@ en: Number pad %1
 de:
 
 en: LED %1
+de:
+
+en: Sleep
+de:
+
+en: Browser back
+de:
+
+en: Browser forward
+de:
+
+en: Browser refresh
+de:
+
+en: Browser stop
+de:
+
+en: Browser search
+de:
+
+en: Browser favorites
+de:
+
+en: Browser home
+de:
+
+en: Mail
+de:
+
+en: Media player
+de:
+
+# a key that opens Windows' "This PC"
+en: This PC
+de:
+
+# a key that opens the calculator
+en: Calculator
 de:
 
 # ---- Lang.cpp ----
@@ -1935,10 +2177,6 @@ de:
 en: Peripheral
 de:
 
-# a kind of device: lights for a room or a desk
-en: Scene
-de:
-
 en: Notification light
 de:
 
@@ -2125,10 +2363,10 @@ de:
 en: Untested
 de:
 
-en: Untested, off until you switch it on
+en: Untested, off until you turn it on
 de:
 
-en: Made from public information and never tried on a real one. Please say on GitHub whether it works.
+en: Support is based on public information and hasn't been tested on real hardware. Please report on GitHub whether it works.
 de:
 
 en: Wireless fans
@@ -2137,22 +2375,22 @@ de:
 en: %1 fans of %2
 de:
 
-en: Set to follow the mainboard’s lighting
+en: Set to follow the motherboard’s lighting
 de:
 
-en: What is set to follow the mainboard’s lighting takes no colors: change that in L-Connect.
+en: Devices set to follow the motherboard’s lighting can’t be controlled here. Change this in L-Connect.
 de:
 
-en: Doesn’t answer
+en: Not responding
 de:
 
 en: Check that it has power and is on the same network as this PC. Lightswitch keeps trying.
 de:
 
-en: Has to be paired again
+en: Needs to be paired again
 de:
 
-en: It no longer knows Lightswitch. Open “Smart lights…” and press Pair.
+en: It no longer recognizes Lightswitch. Open “Smart lights…” and select Pair.
 de:
 
 en: Not the bridge you paired
@@ -2161,7 +2399,7 @@ de:
 en: It answers with another certificate, so nothing is sent to it. If you reset or replaced the bridge, pair it again in “Smart lights…”.
 de:
 
-en: Doesn’t take colors
+en: Doesn’t accept colors
 de:
 
 en: In WLED, open Config > Sync Interfaces and turn on “Receive UDP realtime”.
@@ -2173,22 +2411,22 @@ de:
 en: Another program uses UDP port 4002, where Govee lights answer. Close it, then Rescan.
 de:
 
-en: Restarting: closing OpenRGB…
+en: Restarting OpenRGB: closing…
 de:
 
-en: Restarting: OpenRGB is closed, starting it again…
+en: Restarting OpenRGB: starting again…
 de:
 
-en: Restarting: OpenRGB is starting…
+en: Starting OpenRGB…
 de:
 
-en: Restarting: OpenRGB is back, looking for its devices…
+en: OpenRGB is running. Looking for devices…
 de:
 
 en: Initializing: %1 device so far…|Initializing: %1 devices so far…
 de:
 
-en: OpenRGB did not come back. Start it yourself, or try again.
+en: OpenRGB didn't start. Try again, or start it yourself.
 de:
 
 en: Restart complete: %1 device|Restart complete: %1 devices
@@ -2200,7 +2438,8 @@ de:
 en: %1 device|%1 devices
 de:
 
-en: OpenRGB isn't installed
+# follows "OpenRGB: "
+en: not installed (a free program that controls many more devices)
 de:
 
 en: OpenRGB isn't running. This version can't be limited to this PC. Update it.
@@ -2248,8 +2487,17 @@ de:
 en: The Razer devices have been locked for over 10 seconds. Restart Synapse, or turn on “Drive Razer devices directly” in Lighting setup.
 de:
 
+# follows "Razer: "; in quotes: the start of the option's text below it
+en: Synapse 4 doesn't show colors from other programs. Turn on “Drive Razer devices directly”.
+de:
+
 # a small USB screen from Lian Li; max 24
 en: Vision 9.2 screen
+de:
+
+# a button: all lights show the main color; max 14
+# a button; max 14
+en: Match all
 de:
 
 # ---- LightingPanel.cpp ----
@@ -2283,10 +2531,10 @@ de:
 en: No GPU temperature available.
 de:
 
-en: Windows gives no picture of the main display now, so the lights show this look's color. It is tried again every two seconds.
+en: Can't capture primary display; retrying every 2s. Until then, the lights show this look's color.
 de:
 
-en: There is no sound to follow now, so the lights show the first color. A program may have the sound output for itself, or no output is connected.
+en: No sound to follow, so the lights show the first color. Another app may have exclusive use of the output, or no output device is connected.
 de:
 
 # Reaction: how fast lights that follow the sound change; both: beside a slider; max 16
@@ -2300,10 +2548,30 @@ de:
 en: Brightness
 de: Helligkeit
 
+en: Use the main brightness
+de:
+
+en: Use the group's brightness
+de:
+
 en: Use the main colors
 de:
 
 en: Use the group's colors
+de:
+
+# a small button: a color for each of them; max 8
+en: Keys
+de:
+
+# a small button: a color for each of them; max 8
+# the heads of a list's columns; Part: of a row of LEDs
+# the heads of a list's columns
+en: LEDs
+de:
+
+# a small button: a color for each of them; max 8
+en: %1 LED|%1 LEDs
 de:
 
 # max 42
@@ -2322,9 +2590,6 @@ de:
 en: %1 device · %2 on|%1 devices · %2 on
 de:
 
-en: %1 LED|%1 LEDs
-de:
-
 # … is what the button shows; max 44
 en: Set its LED count with the … button
 de:
@@ -2341,15 +2606,21 @@ de:
 en: Built-in mode
 de:
 
-en: No lighting devices found so far; any that turn up appear here. Display and Audio work without them.
+en: No lighting devices found. New ones appear here automatically. Display and Audio work without them.
+de:
+
+en: No lighting devices found. When you connect one, it appears here with its colors, effects, and scenes. Display and Audio work without one.
 de:
 
 # a button: look for devices again
 en: Rescan
 de:
 
+en: OpenRGB was not installed. Check your internet connection and try again, or get it from openrgb.org.
+de:
+
 # %1: names: "ASUS, RGB memory"
-en: OpenRGB isn't installed. It may be able to control the lighting on hardware found here: %1.
+en: The free program OpenRGB isn't installed. It may be able to control the lighting on hardware found here: %1.
 de:
 
 en: Install OpenRGB
@@ -2364,16 +2635,24 @@ de:
 en: This OpenRGB version can't be limited to this PC, so Lightswitch won't start it. Update OpenRGB, or start its server yourself.
 de:
 
-en: Starting OpenRGB for motherboard, memory and other lighting…
+en: Starting OpenRGB for motherboard, memory, and other lighting…
 de:
 
-en: OpenRGB is installed but not running. Start it to control motherboard, memory and other lighting.
+en: OpenRGB is installed but not running. Start it to control motherboard, memory, and other lighting.
 de:
 
 en: Start OpenRGB
 de:
 
 en: OpenRGB's server is open to your network, not just this PC, so other devices can connect to it unless a firewall blocks port 6742. To change this, set the SDK server host in OpenRGB. Lightswitch still uses it.
+de:
+
+# %1: programs: "Lian Li L-Connect, Alienware Command Center"
+en: These programs are running and may control devices listed here: %1. Open Lighting setup to resolve this.
+de:
+
+# max 28
+en: Lighting setup…
 de:
 
 # %1: a program; %2: what it controls: "Corsair devices, and Corsair memory and coolers"; %3: whole sentences
@@ -2401,31 +2680,30 @@ de:
 en: Open Dynamic Lighting settings
 de:
 
-en: Each device keeps its own lighting until you switch it on: all at once here, or one by one below.
+en: Devices keep their own lighting until you turn them on, all at once here or one by one below.
 de:
 
-en: Switch on a device to control it. Until then, each device keeps its own lighting.
+en: Turn on a device to control it. Until then, it keeps its own lighting.
 de:
 
 # a button: all devices
-en: Switch on all
+en: Turn on all
 de:
 
-en: Lighting is off, so switched-on devices are dark. Quitting Lightswitch hands them back to their own software.
+en: Lighting is off, so the devices you control are dark. Quit Lightswitch to return them to their own software.
 de:
 
 # opens the menu of saved lighting; max 16
 en: Scenes…
 de:
 
-# max 28
-en: Lighting setup…
-de:
-
 en: Smart lights…
 de:
 
 en: Find smart lights…
+de:
+
+en: A light in this group has its own color, shown by the small dot. Click to change the group's.
 de:
 
 en: This group has its own color, shown by the small dot. Click to change it.
@@ -2476,13 +2754,37 @@ de:
 en: Shows whatever plays on this PC, from low notes in the first color to high notes in the second
 de:
 
+en: Hide this device's zones
+de:
+
+en: Show this device's zones
+de:
+
 en: Hide this group's devices
 de:
 
 en: Show this group's devices
 de:
 
+en: Color single keys
+de:
+
+en: Color single LEDs
+de:
+
+en: Follow the group's color, effect and brightness
+de:
+
+en: Follow the main color, effect and brightness
+de:
+
 en: Save the current lighting as a scene, or load a saved one
+de:
+
+en: Give every light the main color, effect and brightness
+de:
+
+en: Bring back the colors from before “Match all”
 de:
 
 en: Set LED counts, split headers, restart OpenRGB, open the log or run the self-test
@@ -2495,6 +2797,10 @@ en: Move lighting back into the Lightswitch flyout
 de:
 
 en: This device has no per-LED control. Choose one of its built-in modes.
+de:
+
+# for screen readers: opens a device's list; %1: its name
+en: %1 zones
 de:
 
 # for screen readers: opens a group's list; %1: "Keyboard"
@@ -2534,7 +2840,7 @@ de:
 
 # ---- LightingSetup.cpp ----
 
-en: Tick the items to show on the Universal Screen’s stats page and set their order (left to right, or top to bottom on a vertical screen). Changes apply immediately.
+en: Check the items to show on the Universal Screen’s stats page and set their order (left to right, or top to bottom on a vertical screen). Changes apply immediately.
 de:
 
 en: Move up
@@ -2580,6 +2886,10 @@ de:
 en: Choose…
 de:
 
+# for a screen reader: the name of a list
+en: Items on the stats page
+de:
+
 en: Lightswitch — Stats page
 de:
 
@@ -2594,7 +2904,7 @@ en: %1 of %2 LEDs are in parts. The last %3 become a part named Rest.
 de:
 
 # %1 and %2: numbers of LEDs
-en: The parts add up to %1 LEDs, but the zone has %2. LEDs past the end are cut off.
+en: The parts add up to %1 LEDs, but the zone has %2. The extra ones are left out.
 de:
 
 # %1: a number of LEDs (2 or more); %2: the zone's name; "Identify" is the button
@@ -2614,11 +2924,6 @@ de:
 
 # the heads of a list's columns; Part: of a row of LEDs
 en: Part
-de:
-
-# the heads of a list's columns; Part: of a row of LEDs
-# the heads of a list's columns
-en: LEDs
 de:
 
 # the heads of a list's columns; Part: of a row of LEDs
@@ -2648,15 +2953,30 @@ de:
 en: Apply
 de:
 
+# for a screen reader: the name of a list; the parts of a row of LEDs
+en: Parts
+de:
+
+# for a screen reader: the name of a number field
+en: LEDs in each part
+de:
+
+en: Enter a number from 1 to %1 for the LEDs in each part.
+de:
+
+en: Lightswitch — Lighting setup
+de:
+
 # a window's title; %1: the name of a row of LEDs
 en: Lightswitch — Split %1
 de:
 
 # a button: the selected device or zone
-en: Switch on
+# a button: the selected light
+en: Turn on
 de:
 
-en: Switch off
+en: Turn off
 de:
 
 en: Restarting…
@@ -2707,7 +3027,7 @@ de:
 en: %1 is running
 de:
 
-en: All lighting devices and zones found. Lightswitch doesn't change a device until you switch it on, here or on the Lighting page.
+en: These are the lighting devices and zones found on this PC. Lightswitch doesn't change a device until you turn it on, here or on the Lighting page.
 de:
 
 # header: the plug on the motherboard
@@ -2715,10 +3035,10 @@ en: Set the LED count for each addressable header (most fans have 12). A header 
 de:
 
 # Rescan: the button below
-en: If a device is missing or misbehaving, try Rescan or restart OpenRGB.
+en: If a device is missing or doesn't work correctly, try Rescan or restart OpenRGB.
 de:
 
-en: If a device is missing or misbehaving, try Rescan.
+en: If a device is missing or doesn't work correctly, try Rescan.
 de:
 
 en: When asking for help, attach the self-test report.
@@ -2727,7 +3047,10 @@ de:
 en: Lighting control: on
 de:
 
-en: Lighting control: off (switched-on devices are dark)
+en: Lighting control: off
+de:
+
+en: Lighting control: off (devices that are turned on stay dark)
 de:
 
 # %1: how OpenRGB is: "5 devices"
@@ -2776,10 +3099,14 @@ de:
 en: Drive Razer devices directly (not through Synapse’s Chroma SDK)
 de:
 
-en: Open the log
+en: Open diagnostics log
 de:
 
 en: Run the self-test
+de:
+
+# for a screen reader: the name of a list
+en: Lighting devices
 de:
 
 # a question; %1: programs: "a and b"
@@ -2790,9 +3117,6 @@ en: Lightswitch — Close other lighting programs
 de:
 
 en: No lighting devices found so far
-de:
-
-en: Lightswitch — Lighting setup
 de:
 
 # a kind of files in a file dialog; %1: "*.png; *.jpg"
@@ -2807,7 +3131,19 @@ de:
 en: Picture or GIF for the Universal Screen
 de:
 
-en: Background picture for the stats page (Cancel keeps the current one)
+en: Background picture for the stats page
+de:
+
+en: Lightswitch — Screen background
+de:
+
+en: Change the background of the stats page?\n\nChoose another picture, or move, zoom or remove the current one.
+de:
+
+en: &Choose a picture…
+de:
+
+en: &Adjust or remove…
 de:
 
 # ---- Main.cpp ----
@@ -2819,9 +3155,16 @@ de:
 en: Lightswitch doesn't run with administrator rights. Start it normally, not with "Run as administrator". User Account Control is off on this account, so every program gets administrator rights.
 de:
 
+# a button
+en: &Replace settings
+de:
+
 # ---- Menus.cpp ----
 
-en: Use &HDR: the HDR display is off or not connected
+en: Use &HDR: display off or not connected
+de:
+
+en: Turn the &monitors on
 de:
 
 en: St&ats page: the Universal Screen isn't connected
@@ -2830,34 +3173,64 @@ de:
 en: &Not available on this PC
 de:
 
-en: &HDR: no display with HDR found (some have it switched off in their own menu)
+en: &HDR: no HDR display found (it may be off in the monitor's menu)
 de:
 
-en: Windows hasn't reported a display with HDR on this PC.\n\nMany monitors have HDR switched off in their own menu. Switch it on there, then choose Redetect on the Display page.\n\nUse HDR, HDR for programs and Monitor backlight while HDR is on then appear in the menu, and the HDR switch in the window.
+en: Windows hasn't reported a display with HDR on this PC.\n\nMany monitors have HDR turned off in their own menu. Turn it on there, then select Redetect on the Display page.\n\nThe HDR switch and the HDR menu items then appear.
+de:
+
+en: &Night light: Windows setting not available
+de:
+
+en: Lightswitch couldn't read the Windows Night light setting, so its switch is hidden.\n\nIf you've never used Night light on this PC, turn it on once in Windows Settings, under System > Display. The switch then appears. If it doesn't, this display or graphics driver doesn't support Night light, or this version of Windows stores the setting in a format Lightswitch doesn't support.
 de:
 
 en: &Lighting: no lighting device found (connect one, or install OpenRGB)
 de:
 
-en: Lightswitch hasn't found a lighting device on this PC.\n\nConnect one, or install OpenRGB, which adds support for many mainboards, graphics cards and memory. The Lighting page finds new devices by itself and says what to do.\n\nThe lighting switch, scenes and lighting options then appear.
+en: Lightswitch hasn't found a lighting device on this PC.\n\nConnect one, or install OpenRGB, which adds support for many motherboards, graphics cards, and memory. The Lighting page detects new devices automatically.\n\nThe lighting switch, colors, scenes, and options then appear.
 de:
 
 en: &Stats page: needs a Lian Li Universal Screen on USB
 de:
 
-en: The stats page is shown on a Lian Li Universal Screen (8.8 inch), and none has been found on USB.\n\nWhen one is connected, the Screen tab and the Stats page item appear.
+en: The stats page needs a Lian Li Universal Screen (8.8 inch), and none was found on USB.\n\nWhen one is connected, the Screen tab and the Stats page item appear.
 de:
 
-en: &Memory temperatures and CPU fan: the program folder isn't protected
+en: &Memory temperatures and CPU fan: program folder isn't protected
 de:
 
-en: &Memory temperatures and CPU fan: needs the installed version
+en: &Memory temperatures and CPU fan: requires the installed version
 de:
 
-en: Reading them needs a helper with administrator rights. It is only used from a folder that other users and programs can't change, and this one can be changed.\n\nInstall Lightswitch with its installer, for all users, to use it.
+en: This feature uses a helper with administrator rights. For your security, it only runs from a folder that standard users can't modify.\n\nTo use it, install Lightswitch for all users with the installer.
 de:
 
-en: Reading them needs a helper that comes with the installed version of Lightswitch, not with the portable one.
+en: This feature uses a helper that is included with the installed version of Lightswitch, not the portable version.
+de:
+
+en: &HDR display not connected…
+de:
+
+en: Your HDR display is off or not connected, so its controls are grayed out.\n\nIf you no longer use it, you can hide them. They reappear when you connect an HDR display.\n\nHide the HDR controls?
+de:
+
+en: Second &display not connected…
+de:
+
+en: Only one display is connected, so Link displays is grayed out.\n\nIf you no longer use a second display, you can hide the switch. It reappears when you connect one.\n\nHide Link displays?
+de:
+
+en: &Lighting devices not connected…
+de:
+
+en: No lighting device is connected.\n\nIf you no longer use any, you can hide the lighting switch, scenes, and options. They reappear when a lighting device is found. Your colors and scenes are kept.\n\nHide the lighting controls?
+de:
+
+en: &Universal Screen not connected…
+de:
+
+en: The Universal Screen isn't connected on USB, so the Stats page item is grayed out.\n\nIf you no longer use it, you can hide the item. It reappears when you connect a Universal Screen.\n\nHide the Stats page item?
 de:
 
 en: S&cenes
@@ -2897,10 +3270,13 @@ de:
 en: My scenes
 de:
 
+en: More scenes
+de:
+
 en: Ready-made scenes (colors only)
 de:
 
-en: U&ndo “%1” (back to the colors before)
+en: U&ndo “%1” (back to the lighting before)
 de:
 
 en: &Save the current lighting as a scene…
@@ -2918,13 +3294,14 @@ en: Save a &copy
 de:
 
 # behind it is the list of scenes
+# a button: the scene is gone
 en: &Delete
 de:
 
 en: The scene's colors are set, but no lighting device has been found. The Lighting page says what to do.
 de:
 
-en: The scene's colors are set, but no device is switched on. Switch on the devices you want to light on the Lighting page.
+en: The scene's colors are set, but no device is turned on. Turn on the devices you want to light on the Lighting page.
 de:
 
 en: Save a copy
@@ -2933,7 +3310,13 @@ de:
 en: Name for the copy:
 de:
 
+# a button: the scene gets the new contents
 en: A scene named “%1” already exists. Replace it?
+de:
+
+# a button: the scene gets the new contents
+# a question; %1 is a time or an event in a list: "07:00", "When game.exe starts"
+en: &Replace
 de:
 
 en: Save scene
@@ -2948,7 +3331,8 @@ de:
 en: Replace the scene “%1” with the current lighting?
 de:
 
-en: Delete the scene “%1”? The current lighting won’t change.
+# a button: the scene is gone
+en: Delete the scene “%1”?\n\nThe current lighting won’t change.
 de:
 
 en: Rename scene
@@ -2996,6 +3380,9 @@ de:
 en: Use &HDR
 de: &HDR verwenden
 
+en: Turn the &monitors off
+de:
+
 en: L&ighting…
 de: Be&leuchtung…
 
@@ -3032,8 +3419,13 @@ de: M&onitorhelligkeit auch bei HDR
 en: Li&ghting options
 de:
 
-en: Lighting off &when locked or asleep
-de: Beleuchtung aus bei &Sperre oder Standby
+# before: Lighting off &when locked or asleep
+# before: Beleuchtung aus bei &Sperre oder Standby
+en: Turn off lighting &when locked or asleep
+de:
+
+en: Turn off lighting when the &monitors are off
+de:
 
 en: Lighting in its own notification i&con
 de: Be&leuchtung mit eigenem Infobereichssymbol
@@ -3061,20 +3453,31 @@ de: Einstellungen e&xportieren…
 en: &Import settings…
 de:
 
+en: E&xperimental
+de:
+
+en: Turn off &monitors while using a virtual display
+de:
+
 en: Help and &troubleshooting
 de: Hilfe und &Problembehandlung
 
 en: Quick &guide…
 de: &Kurzanleitung…
 
-en: &Full guide (opens your browser)
-de: &Vollständige Anleitung (öffnet den Browser)
+# before: &Full guide (opens your browser)
+# before: &Vollständige Anleitung (öffnet den Browser)
+en: &Full guide (opens in browser)
+de:
 
 en: &Run the self-test
 de: Selbsttest aus&führen
 
 en: Open &diagnostics log
 de: &Diagnoseprotokoll öffnen
+
+en: &About Lightswitch…
+de:
 
 en: Lightswitch needs Windows 10 version 1803 or later.
 de: Lightswitch benötigt Windows 10, Version 1803 oder höher.
@@ -3088,8 +3491,8 @@ de: HDR aus
 en: No HDR display
 de: Kein HDR-Bildschirm
 
-en: Windows did not switch HDR.
-de: Windows hat HDR nicht umgeschaltet.
+en: Windows couldn't switch HDR. Try again.
+de:
 
 # the brightness of ordinary (not HDR) content; %d is a number, nits its unit
 en: SDR %d nits
@@ -3126,8 +3529,10 @@ de: Nicht regelbar: DDC/CI in den Menüs der Monitore einschalten
 en: Not adjustable while displays are duplicated
 de: Nicht regelbar, solange die Anzeige dupliziert ist
 
-en: Not adjustable: a virtual display
-de: Nicht regelbar: ein virtueller Bildschirm
+# before: Not adjustable: a virtual display
+# before: Nicht regelbar: ein virtueller Bildschirm
+en: Not adjustable: virtual display
+de:
 
 en: Not adjustable: virtual displays
 de: Nicht regelbar: virtuelle Bildschirme
@@ -3211,7 +3616,7 @@ de:
 en: a device not currently connected
 de:
 
-en: Each scene is applied at its time or event, along with the sound device and microphone chosen for it. Changes you make by hand stay until the next one.
+en: Each scene is applied at its time or event, along with the sound device and microphone chosen for it. Changes you make yourself stay until the next one.
 de:
 
 # before a list: "At a time", "When a program starts"...; max 12
@@ -3257,25 +3662,61 @@ de:
 en: Mic:
 de:
 
-en: Save your own scenes with Scenes… on the Lighting page.
+# Sound and Mic: the lists above
+en: Scenes need a lighting device. Sound and Mic work without one.
+de:
+
+en: To save your own scenes, use Scenes… on the Lighting page.
+de:
+
+# for a screen reader: the name of a list
+en: Scenes by time and event
+de:
+
+# for a screen reader: the name of a field, a time of day
+en: Time
+de:
+
+# for a screen reader: the name of a list of sound devices
+en: Device that connects
 de:
 
 # %1 is a scene's name
 en: %1 (scene deleted)
 de:
 
-en: Nothing yet: choose when and what below, then Add
+en: Choose a program or enter its file name, such as game.exe.
+de:
+
+en: Choose the sound device that this is for. If none is listed, connect it first.
+de:
+
+en: Choose a scene, a sound device or a microphone to switch to.
+de:
+
+en: Choose a sound device or a microphone to switch to.
+de:
+
+# a scene was added to a list
+en: Added.
 de:
 
 en: Lightswitch — Scenes by time and event
 de:
 
-# ---- ScreenBackground.cpp ----
-
-en: Drag the picture to move it and scroll to zoom. The frame marks what the Universal Screen shows, with the readings on top.
+# a question; %1 is a time or an event in a list: "07:00", "When game.exe starts"
+en: “%1” is already in the list. Replace it?
 de:
 
-en: That picture couldn't be shown here.
+en: Nothing here yet. Choose when and what below, then press Add.
+de:
+
+# ---- ScreenBackground.cpp ----
+
+en: Drag the picture or press the arrow keys to move it. Scroll or press + and − to zoom. The frame shows the part that appears behind the readings on the Universal Screen.
+de:
+
+en: This picture can't be displayed.
 de:
 
 # a button: use this picture
@@ -3285,13 +3726,10 @@ de:
 en: No background
 de:
 
-en: That picture is too large. The maximum is 64 megapixels.
+en: This picture is too large. The maximum is 64 megapixels.
 de:
 
-en: That picture can't be opened.
-de:
-
-en: Lightswitch — Screen background
+en: This picture can't be opened.
 de:
 
 # ---- ScreenPanel.cpp ----
@@ -3352,6 +3790,10 @@ de:
 
 # max 28
 en: Picture: no file chosen
+de:
+
+# %1: a file's name
+en: Picture: preparing %1…
 de:
 
 # %1: why the picture isn't shown: "file not found"
@@ -3472,12 +3914,19 @@ de:
 en: Your previous settings couldn't be backed up to “%1”.
 de:
 
+en: The last import of settings was interrupted, so your previous settings were restored.
+de:
+
+# %1 is a file; "Import settings…" as in the menu
+en: The last import of settings was interrupted, and your previous settings couldn't be fully restored. They are in “%1”. Use Import settings… to restore them.
+de:
+
 en: Another copy of Lightswitch is still running, so the settings were not imported.
 de:
 
 # ---- SmartLightsWindow.cpp ----
 
-en: WLED, Philips Hue, Nanoleaf and Govee lights on your home network. Lightswitch looks for them only when you press “Find smart lights”, only on this network, and afterwards talks only to the lights you add.\n\nWindows may ask whether Lightswitch may use the network. Govee lights need that on private networks; the others work either way.
+en: Control WLED, Philips Hue, Nanoleaf and Govee lights on your home network. Lightswitch searches for them only when you press “Find smart lights”, only on this network, and then connects only to the lights you add.\n\nWindows may ask whether to allow Lightswitch on the network. Govee lights need that on private networks; the others work without it.
 de:
 
 en: Type
@@ -3489,22 +3938,23 @@ de:
 en: Status
 de:
 
-en: Added
+en: Found on your network
 de:
 
-en: Found on your network
+en: Added
 de:
 
 en: Forget
 de:
 
-en: Dark with the PC (locked, asleep, shut down)
+en: Off with the PC (when it is locked, asleep or shut down)
 de:
 
-en: Not found? Its address:
+en: Not found? IP address:
 de:
 
-en: Look there
+# a button: whether there is a light at that address
+en: Check
 de:
 
 en: Find smart lights
@@ -3519,28 +3969,28 @@ de:
 en: Connecting…
 de:
 
-en: Lit by Lightswitch
-de:
-
 en: Off with the PC
 de:
 
-en: Has its own colors
+en: Not the bridge that was paired
 de:
 
-en: Off on the Lighting page
+en: UDP port 4002 is in use
 de:
 
-en: Has to be paired
+en: Needs to be paired
 de:
 
 en: Ready to add
 de:
 
-en: Govee lights couldn’t be looked for: another program uses UDP port 4002. Close it and search again.
+en: Couldn’t search for Govee lights because another program uses UDP port 4002. Close that program and search again.
 de:
 
-en: Looking for smart lights. This takes about ten seconds.
+en: Searching for smart lights. This takes about 10 seconds.
+de:
+
+en: This version of Windows can’t search for WLED, Philips Hue and Nanoleaf lights. Enter the light’s IP address below and press Check. Your router’s list of devices, or the light’s own app, shows it.
 de:
 
 en: No new smart lights found. Check that they have power and are on the same network as this PC. For Govee, turn on LAN Control for the light in the Govee Home app.
@@ -3552,46 +4002,61 @@ de:
 en: Select a light and press Add or Pair.
 de:
 
-en: Select the lights you want and press Add.
+en: Select the lights you want (Ctrl+A for all) and press Add.
 de:
 
-en: Press the round button on the Hue Bridge now. Lightswitch waits up to a minute for it.
+en: Press the round button on the Hue Bridge within one minute.
 de:
 
-en: Hold the power button on the Nanoleaf controller for 5 to 7 seconds, until its light flashes. Lightswitch waits up to a minute for it.
+en: Hold the power button on the Nanoleaf controller for 5 to 7 seconds, until its light flashes. You have one minute.
 de:
 
-en: Paired. Select the lamps you want and press Add.
+en: Paired. Select the lamps you want (Ctrl+A for all) and press Add.
 de:
 
-en: Paired and added. Switch it on under Smart lights on the Lighting page.
+en: Paired and added. Press Turn on to light it, here or later on the Lighting page.
 de:
 
 en: The button wasn’t pressed in time. Press Pair to try again.
 de:
 
-en: Pairing didn’t work: the light refused, or stopped answering. Try again, or switch it off and on first.
+en: Pairing failed: the light refused or stopped responding. Turn the light off and on, then try again.
 de:
 
-en: Asking %1…
+en: Checking %1…
 de:
 
-en: No WLED, Hue, Nanoleaf or Govee light answers at %1.
+en: No WLED, Hue, Nanoleaf or Govee light found at %1. Check the address and that the light has power.
 de:
 
-en: Added. Switch it on under Smart lights on the Lighting page.
+en: Added. Press Turn on to light what you added, here or later on the Lighting page.
 de:
 
 en: The list is full. Forget a light you don’t use, then add this one.
 de:
 
-en: No smart lights added yet. Switch them on, then press “Find smart lights”.
+en: No smart lights added yet. Make sure your lights have power, then press “Find smart lights”.
 de:
 
-en: That isn’t an address on a home network. It looks like 192.168.1.20; your router’s list of devices, or the light’s own app, shows it.
+en: That isn’t an IP address on a home network. It looks like 192.168.1.20. Your router’s list of devices, or the light’s own app, shows it.
 de:
 
+# a question; %1: a light's name
+en: Forget “%1”?
+de:
+
+en: Forget %1 light?|Forget %1 lights?
+de:
+
+en: What Lightswitch lit goes back to how it was, and its settings here are deleted. Nanoleaf lights, and the last light of a Hue Bridge, must be paired again if you want them back.
+de:
+
+# a button: the light is not Lightswitch's any more
 en: Lightswitch — Smart lights
+de:
+
+# a button: the light is not Lightswitch's any more
+en: &Forget
 de:
 
 # ---- Tray.cpp ----
@@ -3625,7 +4090,7 @@ de:
 en: Light up when &microphone is muted
 de:
 
-en: Look for a new &version…
+en: Check for &updates…
 de:
 
 en: New &version: %1…
@@ -3634,14 +4099,14 @@ de:
 en: Memory &temperatures and CPU fan (asks for administrator rights)
 de:
 
-en: Memory temperatures and CPU fan: needs the installed version
+en: Memory temperatures and CPU fan: requires the installed version
 de:
 
-en: Memory temperatures and CPU fan: unavailable, non-administrators can change the program folder
+en: Memory temperatures and CPU fan: program folder isn't protected
 de:
 
-# the mainboard sets the fans' speed
-en: &Board decides
+# the motherboard sets the fans' speed
+en: &Motherboard (BIOS)
 de:
 
 # the fans
@@ -3652,13 +4117,13 @@ de:
 en: &Cooler
 de:
 
-en: Needs Memory temperatures and CPU fan
+en: Requires Memory temperatures and CPU fan
 de:
 
-en: Paused: another program sets the fans. Close it, then choose again.
+en: Paused: another program controls the fans. Close it, then try again.
 de:
 
-en: The board runs the fans for now
+en: Motherboard currently controls the fans
 de:
 
 en: Case and CP&U fans (asks for administrator rights)
@@ -3669,19 +4134,19 @@ de:
 en: Lightswitch was updated to %1
 de:
 
-en: Your settings are as they were.
+en: Your settings are unchanged.
 de:
 
 en: Lightswitch was not updated
 de:
 
-en: The update to %1 didn't get through, so this is the version you had. If Lightswitch also runs for another user of this PC, quit it there first, then try again.
+en: The update to %1 wasn't completed, so you still have the earlier version. If Lightswitch also runs for another user of this PC, quit it there first, then try again.
 de:
 
-en: Lightswitch %1 is out
+en: Lightswitch %1 is available
 de:
 
-en: Click here to see what's new and to update.
+en: Click here to see what's new and update.
 de:
 
 # ---- UpdateWindow.cpp ----
@@ -3689,43 +4154,43 @@ de:
 en: GitHub can't be reached. Check your internet connection, then try again.
 de:
 
-en: GitHub didn't answer in time. Try again in a moment.
+en: GitHub didn't respond in time. Try again in a moment.
 de:
 
 en: The secure connection to GitHub was refused, because its certificate isn't valid on this PC. Check that the PC's date is right. A program or network that inspects secure connections can cause this too.
 de:
 
-en: The network's proxy asks for a sign-in, which Lightswitch doesn't do. Open the release page in your browser instead.
+en: The network's proxy requires a sign-in, which Lightswitch doesn't support. Open the release page in your browser instead.
 de:
 
-en: GitHub has had too many questions from your internet address, and answers again after %1. The release page works meanwhile.
+en: GitHub is limiting requests from your internet address until %1. The release page still works.
 de:
 
-en: GitHub has had too many questions from your internet address. Try again in an hour. The release page works meanwhile.
+en: GitHub is limiting requests from your internet address. Try again in an hour. The release page still works.
 de:
 
-en: GitHub answered with an error (%1). Try again later.
+en: GitHub returned an error (%1). Try again later.
 de:
 
-en: The answer led to an address that isn't GitHub's, so Lightswitch stopped there.
+en: GitHub's answer led to an address that isn't GitHub's, so Lightswitch stopped.
 de:
 
-en: The answer wasn't what GitHub sends. A network that asks for a sign-in in the browser can cause this.
+en: GitHub's answer couldn't be read. A network that asks you to sign in through a browser can cause this.
 de:
 
-en: The download didn't have the size it should have, so it was deleted. Try again.
+en: The download was incomplete or had the wrong size, so it was deleted. Try again.
 de:
 
-en: The files of this version are not all on GitHub yet. Try again later.
+en: Not all files of this version are on GitHub yet. Try again later.
 de:
 
-en: The download is not the file that was published (its checksum is different), so it was deleted. Try again. If it happens again, don't install that file.
+en: The download doesn't match the published file (its checksum is different), so it was deleted. Try again. If it happens again, don't install that file.
 de:
 
-en: The download is of another version than the release says, so it was not used.
+en: The download is a different version than the release says, so it wasn't used.
 de:
 
-en: The download isn't signed by its publisher, so it was not used.
+en: The download couldn't be verified as coming from the same publisher as this copy, so it wasn't used.
 de:
 
 en: An antivirus program stopped the download. If you trust Lightswitch, allow it there, then try again.
@@ -3737,34 +4202,34 @@ de:
 en: The folder Lightswitch runs from can't be changed.
 de:
 
-en: A program file couldn't be replaced (error %1), so all of them were left as they were. Another program, such as an antivirus, may be using it.
+en: A program file couldn't be replaced (error %1), so nothing was changed. Another program, such as an antivirus, may be using it.
 de:
 
-en: The zip couldn't be read, so nothing was changed.
+en: The zip file couldn't be read, so nothing was changed.
 de:
 
 en: The new version couldn't be started (error %1). An antivirus program may have stopped it.
 de:
 
-en: Administrator rights were not given.
+en: Administrator rights weren't granted.
 de:
 
 en: Lightswitch is still running, perhaps for another user of this PC. Quit it there, then try again.
 de:
 
-en: The installer refused the folder Lightswitch is in. Uninstall Lightswitch, then install the new version from the release page. Your settings stay.
+en: The installer can't update the folder Lightswitch is in. Uninstall Lightswitch, then install the new version from the release page. Your settings are kept.
 de:
 
 en: The installer stopped with code %1.
 de:
 
-en: Looking for a new version
+en: Checking for updates
 de:
 
 en: Asking GitHub for the latest release.
 de:
 
-en: Couldn't look for a new version
+en: Couldn't check for updates
 de:
 
 en: Try &again
@@ -3788,7 +4253,7 @@ de:
 en: What's new:
 de:
 
-en: This copy was installed with Scoop, which updates it. Quit Lightswitch, then run this command:
+en: This copy was installed with Scoop, so Scoop updates it. Quit Lightswitch, then run this command:
 de:
 
 en: &Copy command
@@ -3797,19 +4262,16 @@ de:
 en: Lightswitch can't update itself here, because the folder it runs from can't be changed. Get the new version from the release page.
 de:
 
-en: Update now downloads the installer from GitHub (%1 MB) and checks that it is the file published there, by its size and its SHA-256 checksum. Windows then asks for administrator rights. Lightswitch closes for a moment and starts again. Your settings stay.
+en: Update now downloads the installer from GitHub (%1 MB) and checks its size and SHA-256 checksum. Windows then asks for administrator rights. Lightswitch closes for a moment and starts again. Your settings are kept.
 de:
 
-en: Update now downloads the zip from GitHub (%1 MB) and checks that it is the file published there, by its size and its SHA-256 checksum. It then replaces the program's files in this folder and starts Lightswitch again. Your settings stay.
+en: Update now downloads the zip file from GitHub (%1 MB) and checks its size and SHA-256 checksum. It then replaces the program's files in this folder and restarts Lightswitch. Your settings are kept.
 de:
 
-en: The publisher's signature is checked too.
+en: The new version must also be signed by the same publisher as this copy.
 de:
 
-en: The files are not code signed yet: Windows says the publisher is unknown, and the check can't tell whether the release itself was tampered with on GitHub.
-de:
-
-en: The files are not code signed yet: the check can't tell whether the release itself was tampered with on GitHub.
+en: This copy isn't signed, so Lightswitch can only check that the download is the file on GitHub, not who published it.
 de:
 
 en: &Update now
@@ -3824,22 +4286,28 @@ de:
 en: Downloading Lightswitch %1
 de:
 
-en: %1 of %2 MB
+en: Connecting to GitHub… (%1 MB to download)
 de:
 
 en: Updating to Lightswitch %1
 de:
 
-en: The download was checked. Say yes when Windows asks for administrator rights. Lightswitch then closes, and starts again by itself within a minute.
+en: The download was checked. Choose Yes when Windows asks for administrator rights. Lightswitch then closes, and starts again by itself within a minute.
 de:
 
 en: The download was checked. The program's files are being replaced.
 de:
 
-en: You still have version %1, and your settings are as they were.
+en: You still have version %1, and your settings are unchanged.
 de:
 
-en: Lightswitch — New version
+en: Lightswitch — Updates
+de:
+
+en: %1 of %2 MB
+de:
+
+en: Checking the download…
 de:
 
 en: Copied

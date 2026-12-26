@@ -8,6 +8,7 @@
   **Page Up**, **Page Down**, **Home** and **End** scroll a long page, and its scroll bar can be dragged.
 - **Audio:** **Alt+Up** and **Alt+Down** move a sound device in its list, and each app in the volume mixer has a **…**
   button for the devices it plays through and records from.
+- **Smart lights** can be turned on and off in their own window.
 
 ### Changed
 
@@ -15,6 +16,8 @@
 - Moving a sound device up or down in its menu only changes the order, as dragging does. The sound stays where it is.
 - **The Audio page no longer uses your microphones when you open it.** A microphone's level shows for 30 seconds after
   you change its volume, and whenever an app records from it.
+- **Scenes by time and event** asks before it replaces an entry, and **Cancel** in **Key colors** before changes are lost.
+- **Update now** shows connecting and checking, and **Try again** goes on with the version already found.
 - **Redetect** reads **Looking…** until the displays have answered.
 - **Tab** goes through the flyout from top to bottom: the page, the tabs, then the bottom bar.
 
@@ -35,6 +38,16 @@
 - A slow monitor no longer holds up the SDR content slider of another display, and no slider vanishes while you drag it.
 - Switching HDR leaves the mouse pointer alone in games, and Windows 11 24H2 keeps Auto Color Management on.
 - The **Night light** switch works on Windows 10 versions 1803 and 1809, and keeps following Windows.
+- **Settings windows fit small and highly scaled screens**, such as 1366 x 768 at 200 %: buttons wrap, and what still
+  doesn't fit scrolls.
+- **Key colors:** Press a key could keep hold of the keyboard. **Esc** twice, **Shift+Esc** or **Alt+F4** ends it. In a
+  small window, a click on a color could land on a key behind it.
+- **Lighting setup:** **Enter** in the LED count closed the window without setting it, and in the dark theme nothing showed
+  that a group can be closed.
+- **Smart lights:** a pasted address with a space or "http://" was cut short, and another device was asked.
+- **Hotkeys:** media keys have names, and a shortcut that types a character with AltGr is pointed out.
+- **Updates:** the administrator prompt no longer opens behind other windows, and the X is gray while it can't close.
+- The keyboard is no longer lost on a button that goes gray, and lists and **Clear** buttons have names for screen readers.
 - The wheel over a Lightswitch icon no longer scrolls other things too.
 - The stats page is right on PCs with more than 64 threads, and its clock and weekday in more languages.
 
