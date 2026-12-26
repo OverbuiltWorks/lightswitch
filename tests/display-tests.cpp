@@ -9,6 +9,7 @@
 #include "Brightness.hpp"
 #include "DisplayHdr.h"
 #include "HdrWatch.hpp"
+#include "NightLight.hpp"
 #include "SdrWriter.hpp"
 
 #include <atomic>
@@ -173,6 +174,145 @@ void SdrTests()
     }
 }
 
+using Bytes = std::vector<uint8_t>;
+
+constexpr uint64_t kThen = 133'000'000'000'000'000ull; // (a FILETIME, of 2022)
+
+/// The record alone, as Windows writes it: on or off, switched by hand
+Bytes Record(bool on, const Bytes& more = {})
+{
+    Bytes r = { 0x43, 0x42, 0x01, 0x00 };
+    if (on)
+        r.insert(r.end(), { 0x10, 0x00 });
+    r.insert(r.end(), { 0xD0, 0x0A, 0x02, 0xC6, 0x14 });
+    for (uint64_t v = kThen; v; v >>= 7)
+        r.push_back(uint8_t((v & 0x7F) | (v > 0x7F ? 0x80 : 0)));
+    r.insert(r.end(), more.begin(), more.end());
+    r.push_back(0x00);
+    return r;
+}
+
+Bytes Before1903(const Bytes& record)
+{
+    Bytes v = { 0x02, 0x00, 0x00, 0x00 };
+    for (int i = 0; i < 8; i++)
+        v.push_back(uint8_t(kThen >> (8 * i)));
+    v.insert(v.end(), 4, 0x00);
+    v.insert(v.end(), record.begin(), record.end());
+    return v;
+}
+
+Bytes Now(const Bytes& record)
+{
+    Bytes v = { 0x43, 0x42, 0x01, 0x00, 0x0A, 0x02, 0x01, 0x00, 0x2A, 0x06, 0x80, 0xA8, 0xD6, 0xB9, 0x05, 0x2A, 0x2B, 0x0E, uint8_t(record.size()) };
+    v.insert(v.end(), record.begin(), record.end());
+    v.insert(v.end(), 3, 0x00);
+    return v;
+}
+
+void NightLightTests()
+{
+    using namespace nightlight;
+    for (Layout layout : { Layout::Envelope, Layout::Stamped }) {
+        auto stored = [&](const Bytes& record) { return layout == Layout::Stamped ? Before1903(record) : Now(record); };
+        const Bytes off = stored(Record(false)), on = stored(Record(true));
+        Check(Decode(off, layout) && !Decode(off, layout)->on && Decode(on, layout) && Decode(on, layout)->on, "Night light: off and on are told apart");
+        const uint64_t later = kThen + 50'000'000;
+        const Bytes switched = Switched(off, layout, true, later);
+        Check(Decode(switched, layout) && Decode(switched, layout)->on && Decode(switched, layout)->written > Decode(off, layout)->written,
+              "Night light: switched on, and written later than before");
+        const Bytes back = Switched(switched, layout, false, later);
+        Check(Decode(back, layout) && !Decode(back, layout)->on && Decode(back, layout)->written > Decode(switched, layout)->written,
+              "Night light: and off again, later still, though the clock stood still");
+        Check(!Decode(off, layout == Layout::Stamped ? Layout::Envelope : Layout::Stamped), "Night light: one layout isn't taken for the other");
+        for (size_t n = 0; n < on.size(); n++)
+            Check(!Decode(Bytes(on.begin(), on.begin() + ptrdiff_t(n)), layout), "Night light: a value cut short is not understood");
+
+        // Fields a later Windows may add, of every kind Bond has: a text, a wide text, a float, a double, a list
+        // of texts, a set, a map, a structure (with a base) and a number, all behind the known ones
+        const Bytes more = { 0xC9, 0x28, 0x02, 'a', 'b', 0xD2, 0x29, 0x01, 'x', 0x00, 0xC7, 0x2A, 1, 2, 3, 4, 0xC8, 0x2B, 1, 2, 3, 4, 5, 6, 7, 8,
+                             0xCB, 0x2C, 0x09, 0x02, 0x01, 'a', 0x00, 0xCC, 0x2D, 0x05, 0x02, 0x81, 0x01, 0x07, 0xCD, 0x2E, 0x09, 0x03, 0x01, 0x01, 'k', 0x09,
+                             0xCA, 0x2F, 0x05, 0x09, 0x01, 0x25, 0x07, 0x00, 0xE5, 0x00, 0x01, 0x07 };
+        const Bytes richer = stored(Record(false, more));
+        Check(Decode(richer, layout) && !Decode(richer, layout)->on, "Night light: fields of other kinds are passed over");
+        const Bytes richer_on = Switched(richer, layout, true, later);
+        Check(Decode(richer_on, layout) && Decode(richer_on, layout)->on
+                  && std::search(richer_on.begin(), richer_on.end(), more.begin(), more.end()) != richer_on.end(),
+              "Night light: and kept as they were");
+        Check(!Decode(stored(Record(false, { 0xDF, 0x28, 0x01 })), layout), "Night light: a kind that Bond doesn't have is not guessed at");
+        Check(!Decode(stored(Record(false, { 0xCB, 0x2C, 0x03, 0xFF, 0xFF, 0xFF, 0xFF, 0x7F })), layout), "Night light: nor a list longer than the value");
+        Check(!Decode(stored(Record(false, { 0xC2, 0x1E, 0x00 })), layout)->usable, "Night light: can't be used on this PC");
+    }
+}
+
+/// The watch over a key in a file of this test's own
+void NightLightWatchTests()
+{
+    wchar_t folder[MAX_PATH] = {}, file[MAX_PATH] = {};
+    GetTempPathW(MAX_PATH, folder);
+    GetTempFileNameW(folder, L"lsw", 0, file);
+    HKEY hive = nullptr;
+    if (RegLoadAppKeyW(file, &hive, KEY_ALL_ACCESS, REG_PROCESS_APPKEY, 0) != ERROR_SUCCESS) {
+        Check(false, "Night light's watch: no registry file for the test");
+        return;
+    }
+    constexpr UINT kChanged = WM_APP + 7;
+    HWND window = CreateWindowExW(0, L"STATIC", L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, nullptr, nullptr);
+    const std::wstring path = L"Store\\State\\Data";
+    DWORD value = 0;
+    auto write = [&] {
+        value++;
+        RegSetKeyValueW(hive, path.c_str(), L"Data", REG_DWORD, &value, sizeof(value));
+    };
+    {
+        nightlight::Watch watch(window, kChanged, hive, path);
+        /// As the flyout does: at every message the watch is armed again and the value read
+        auto sees = [&] {
+            return Within(5000, [&] {
+                MSG msg {};
+                while (PeekMessageW(&msg, window, kChanged, kChanged, PM_REMOVE))
+                    watch.Rearm();
+                DWORD now = 0, size = sizeof(now);
+                static DWORD seen = 0;
+                if (RegGetValueW(hive, path.c_str(), L"Data", RRF_RT_REG_DWORD, nullptr, &now, &size) == ERROR_SUCCESS && now == value && msg.message == kChanged)
+                    seen = now;
+                return seen == value;
+            });
+        };
+        write();
+        Check(sees(), "Night light's watch: there was no value yet, and now there is one");
+        Sleep(50);
+        write();
+        Check(sees(), "Night light's watch: it changed");
+        for (int i = 0; i < 3; i++) { // (resetting Night light deletes all of it)
+            RegDeleteTreeW(hive, L"Store");
+            MSG msg {};
+            Within(300, [&] {
+                while (PeekMessageW(&msg, window, kChanged, kChanged, PM_REMOVE))
+                    watch.Rearm();
+                return false;
+            });
+            write();
+            Check(sees(), "Night light's watch: deleted and made again, as often as it likes");
+        }
+        // At rest it is quiet: watching doesn't set itself off
+        int messages = 0;
+        Within(300, [&] {
+            MSG msg {};
+            while (PeekMessageW(&msg, window, kChanged, kChanged, PM_REMOVE)) {
+                watch.Rearm();
+                messages++;
+            }
+            return false;
+        });
+        Check(messages <= 6, "Night light's watch: quiet while nothing changes");
+    }
+    DestroyWindow(window);
+    RegCloseKey(hive);
+    for (const wchar_t* end : { L"", L".LOG1", L".LOG2" })
+        DeleteFileW((std::wstring(file) + end).c_str());
+}
+
 } // namespace
 
 int DisplayTests()
@@ -183,5 +323,7 @@ int DisplayTests()
     RequestTests();
     SliderTests();
     SdrTests();
+    NightLightTests();
+    NightLightWatchTests();
     return failed;
 }
