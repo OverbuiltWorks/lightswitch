@@ -95,8 +95,8 @@ constexpr size_t kMaxDataBytes = 1024 * 1024;
 constexpr const wchar_t* kNotMoved[] = { L"Lighting\\Razer", L"Lighting\\Stats", L"Brightness", L"Lighting\\SmartKeys",
                                          L"Lighting\\SmartBefore" };
 
-constexpr const wchar_t* kExportTitle = TLater(L"Lightswitch — Export settings");
-constexpr const wchar_t* kImportTitle = TLater(L"Lightswitch — Import settings");
+constexpr const wchar_t* kExportTitle = TLater(L"Lightswitch - Export settings");
+constexpr const wchar_t* kImportTitle = TLater(L"Lightswitch - Import settings");
 /// The settings an import replaced, in the log's folder. Those of an earlier import get the time of
 /// their file into their name, so that no import destroys the way back to what was there before all of them
 constexpr wchar_t kBeforeImport[] = L"Settings before import.txt";
@@ -104,7 +104,7 @@ constexpr wchar_t kBeforeImport[] = L"Settings before import.txt";
 constexpr wchar_t kImporting[] = L"Import under way";
 
 constexpr const wchar_t* kCantOpen = TLater(L"That file can't be opened.");
-constexpr const wchar_t* kTooBig = TLater(L"That file is too big to be a Lightswitch settings file.");
+constexpr const wchar_t* kTooBig = TLater(L"That file is too large to be a Lightswitch settings file.");
 constexpr const wchar_t* kNotOurs = TLater(L"That file is not a Lightswitch settings file.");
 constexpr const wchar_t* kNewer = TLater(L"That file is from a newer version of Lightswitch and can't be read by this version.");
 constexpr const wchar_t* kTooMany = TLater(L"That file contains more settings than Lightswitch allows.");
@@ -1013,8 +1013,8 @@ void Export(HWND owner)
                 == ERROR_SUCCESS
             && count)
             left_out += std::wstring(L"\n\n")
-                + T(L"The keys of your Hue and Nanoleaf lights aren’t in the file, because anyone who has them could control the lights. "
-                    L"On another PC, pair them again under Smart lights.");
+                + T(L"For security, the file doesn’t include the keys for your Hue and Nanoleaf lights, because anyone who has them could "
+                    L"control the lights. On another PC, pair the lights again under Smart lights.");
         RegCloseKey(keys);
     }
     Tell(owner,
@@ -1127,8 +1127,8 @@ void ImportAtStart(const std::wstring& file)
     DeleteFileW(under_way.c_str());
     hdrlog::Write("Settings: the settings before the import %s", restored ? "are put back" : "could not all be put back");
     std::wstring text = restored ? T(L"Some settings couldn't be saved, so your previous settings were restored.")
-                                 : T(L"Some settings couldn't be saved, and your previous settings couldn't be fully restored. "
-                                     L"Some settings may be back to their defaults.");
+                                 : T(L"Some settings couldn't be saved, and your previous settings couldn't be fully restored. Some may "
+                                     L"have gone back to their defaults.");
     // lang: %1 is a file; "Import settings…" as in the menu
     text += L"\n\n"
         + lang::Fill(saved ? T(L"A backup of your previous settings is in “%1”. Use Import settings… to restore it.")

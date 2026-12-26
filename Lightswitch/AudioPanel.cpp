@@ -958,7 +958,7 @@ struct AudioPanel::Impl
         if (active && !d.default_audio && SwitchingSpatial(d.id))
             append(T(L"Switching spatial sound"), T(L"%1 · switching spatial sound")); // lang: %1 is "Default for calls"
         if (active && !d.default_audio && RefusalFor(d.id))
-            append(T(L"Spatial sound refused"), T(L"%1 · spatial sound refused")); // lang: %1 is "Default for calls"
+            append(T(L"Spatial sound didn't change"), T(L"%1 · spatial sound didn't change")); // lang: %1 is "Default for calls"
         row.status = status;
         row.split = std::min(text_left + Measure(row.text, fmt_label.p) + 1.f, text_right);
         if (!d.adapter.empty() && row.text != d.adapter)
@@ -1863,7 +1863,8 @@ struct AudioPanel::Impl
             const auto& e = elements[level];
             if (e.flow == Flow::Output)
                 return T(L"Sound is going through this device now");
-            return service.Listening(e.id) ? T(L"Microphone input level. Lightswitch listens for 30 seconds after you change its volume, and records nothing")
+            return service.Listening(e.id) ? T(L"Microphone level. Lightswitch listens for 30 seconds after you change the volume. It "
+                                               L"doesn't record anything")
                                            : T(L"An app is recording from this microphone");
         }
         // The device in use, whole; for a microphone whose level only an app's recording shows,
@@ -1874,9 +1875,10 @@ struct AudioPanel::Impl
             // lang: %1 is a sound device
             std::wstring tip = lang::Fill(e.flow == Flow::Output ? T(L"Sound plays through %1") : T(L"Apps record from %1"), { LabelOf(e.id) });
             if (const Device* d = service.Find(e.id); d && d->flow == Flow::Input && d->state == State::Active && !service.Listening(e.id))
-                tip = Sentences(tip, d->bluetooth ? T(L"The level shows only while an app uses it. Measuring it here would switch the headset to "
-                                                      L"call quality") // lang: a microphone's input level
-                                                  : T(L"The level shows while an app uses it, and for 30 seconds after you change its volume here")); // lang: a microphone's input level
+                tip = Sentences(tip, d->bluetooth ? T(L"The level only shows while an app is using the microphone. Measuring it here would "
+                                                      L"switch the headset to call quality") // lang: a microphone's input level
+                                                  : T(L"The level shows while an app is using the microphone and for 30 seconds after you "
+                                                      L"change its volume here")); // lang: a microphone's input level
             return tip;
         }
         int hit = HitTest(x, y);
@@ -1967,7 +1969,7 @@ struct AudioPanel::Impl
                 // whose controls aren't on the page: said here)
                 const std::wstring* why = d->default_audio ? nullptr : RefusalFor(d->id);
                 if (why)
-                    name = Sentences(name, Sentences(T(L"Windows didn't change its spatial sound"), T(why->c_str())));
+                    name = Sentences(name, Sentences(T(L"Windows couldn't change its spatial sound"), T(why->c_str())));
                 else if (!d->default_audio && SwitchingSpatial(d->id))
                     name = Sentences(name, T(L"Windows is switching its spatial sound"));
                 if (d->default_audio)
@@ -1975,7 +1977,7 @@ struct AudioPanel::Impl
                 else
                     name = Sentences(name, d->flow == Flow::Output ? T(L"Click to play sound through this device")
                                                                    : T(L"Click to record from this device"));
-                return rows_shown[d->flow == Flow::Output ? 0 : 1].size() > 1 ? Sentences(name, T(L"Drag it, or press Alt+Up or Alt+Down, to change the order")) : name;
+                return rows_shown[d->flow == Flow::Output ? 0 : 1].size() > 1 ? Sentences(name, T(L"Drag to reorder, or press Alt+Up or Alt+Down")) : name;
             }
         case Kind::Choice:
             if (e.id == L"anc")
@@ -2008,7 +2010,7 @@ struct AudioPanel::Impl
                     return lang::Fill(T(L"%1 has no spatial sound"), { LabelOf(e.id) }); // lang: %1 is a sound device
                 bool known = d && d->spatial >= 0 && d->spatial < int(d->spatial_options.size());
                 if (const std::wstring* why = RefusalFor(e.id))
-                    return Sentences(T(L"Windows didn't change spatial sound"), T(why->c_str()));
+                    return Sentences(T(L"Windows couldn't change spatial sound"), T(why->c_str()));
                 if (SwitchingSpatial(e.id))
                     return lang::Fill(T(L"Windows is switching spatial sound on %1"), { LabelOf(e.id) }); // lang: %1 is a sound device
                 // lang: %1 is a sound device, %2 "Off" or the format's name
@@ -2021,7 +2023,7 @@ struct AudioPanel::Impl
             }
         case Kind::Foot:
             if (e.action == Action::MoveBack)
-                return T(L"Put audio back into the Lightswitch flyout"); // lang: the flyout is the program's main window
+                return T(L"Move audio back into the main Lightswitch window"); // lang: the flyout is the program's main window
             return {};
         default:
             return {};

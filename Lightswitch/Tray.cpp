@@ -505,7 +505,7 @@ void FillFans(HMENU menu, const settings::FanControl& fans, bool sensors_on, boo
     const wchar_t* why = !sensors_on                  ? T(L"Requires Memory temperatures and CPU fan")
         : !fans.profile || fans.driving || helper_busy ? nullptr
         : fans.other_program                          ? T(L"Paused: another program controls the fans. Close it, then try again.")
-                                                      : T(L"Motherboard currently controls the fans");
+                                                      : T(L"The motherboard controls the fans right now");
     if (why) {
         AppendMenuW(sub, MF_SEPARATOR, 0, nullptr);
         AppendMenuW(sub, MF_STRING | MF_GRAYED, CMD_FANS_STATE, why);

@@ -2140,7 +2140,7 @@ struct Engine::Impl
                     d.modes.push_back(Widen(m.name));
             if (ContainsI(c.vendor, "razer") || ContainsI(c.name, "razer") || ContainsI(c.name, "lian li")
                 || ContainsI(c.vendor, "lian li") || ContainsI(c.vendor, "alienware") || ContainsI(c.name, "alienware"))
-                d.note = TLater(L"Lightswitch can also control this device directly. Turn on only one of the two.");
+                d.note = TLater(L"Lightswitch can also control this device directly. Only turn on one of the two.");
             std::set<std::string> zone_names;
             size_t first_led = 0;
             Group first = Group::Other;
@@ -3368,7 +3368,7 @@ struct Engine::Impl
                     d.state = T(L"LED layout is read when turned on"); // lang: max 44
                 if (u.no_protocol_interface) {
                     d.state = T(L"Can’t be reached on this USB connection"); // lang: max 44
-                    d.note = T(L"Windows lists the device but not its lighting interface. Plug it into another USB port, then Rescan.");
+                    d.note = T(L"Windows sees the device but not its lighting. Plug it into another USB port, then press Rescan.");
                 }
                 // (A dock opened only for its mouse is not probed until it is switched on itself:
                 // its layout is then still what the USB listing knows)
@@ -3475,7 +3475,7 @@ struct Engine::Impl
                 d.name.pop_back();
             d.kind = LampKindName(l.kind);
             if (l.kind == lamparray::Kind::Chassis || l.kind == lamparray::Kind::Scene)
-                d.note = T(L"Often the same lighting as a motherboard in OpenRGB. Turn on only one of the two.");
+                d.note = T(L"This is often the same lighting as a motherboard in OpenRGB. Only turn on one of the two.");
             d.group = LampArrayGroup(l.kind);
             d.id_hash = environment::ShortHash(l.id);
             d.can_identify = true;
@@ -3515,7 +3515,7 @@ struct Engine::Impl
                 d.state = T(L"Needs Alienware Command Center’s key file"); // lang: max 44
                 d.note = (m.key_problem.empty() ? std::wstring() : m.key_problem + L" ")
                     // lang: %1: a file's path
-                    + lang::Fill(T(L"Install Alienware Command Center, or copy its AW2725QF_ODMKey.bin to %1, then Rescan."),
+                    + lang::Fill(T(L"Install Alienware Command Center, or copy its AW2725QF_ODMKey.bin to %1, then press Rescan."),
                                  { alienware::UserKeyPath() });
             } else if (!m.supported) {
                 d.state = T(L"Not supported in this version"); // lang: max 44
@@ -3670,7 +3670,8 @@ struct Engine::Impl
     static void SayUntested(DeviceView& d)
     {
         d.state = d.on ? T(L"Untested") : T(L"Untested, off until you turn it on");
-        d.note = T(L"Support is based on public information and hasn't been tested on real hardware. Please report on GitHub whether it works.");
+        d.note = T(L"Support for this device is based on public information and hasn't been tested on real hardware. Please let us know on "
+                   L"GitHub if it works.");
     }
 
     /// The wireless fans, coolers and case lighting paired to the receivers (mutex held)
@@ -3717,7 +3718,7 @@ struct Engine::Impl
         switch (condition) {
         case net::Condition::NotReachable:
             d.state = T(L"Not responding");
-            d.note = T(L"Check that it has power and is on the same network as this PC. Lightswitch keeps trying.");
+            d.note = T(L"Check that it has power and is on the same network as this PC. Lightswitch will keep trying.");
             break;
         case net::Condition::NotPaired:
             d.state = T(L"Needs to be paired again");
@@ -3725,7 +3726,7 @@ struct Engine::Impl
             break;
         case net::Condition::WrongKey:
             d.state = T(L"Not the bridge you paired");
-            d.note = T(L"It answers with another certificate, so nothing is sent to it. If you reset or replaced the bridge, "
+            d.note = T(L"Its security certificate has changed, so Lightswitch won’t send it anything. If you reset or replaced the bridge, "
                        L"pair it again in “Smart lights…”.");
             break;
         case net::Condition::NotListening:
@@ -3734,7 +3735,7 @@ struct Engine::Impl
             break;
         case net::Condition::PortTaken:
             d.state = T(L"Can’t be reached");
-            d.note = T(L"Another program uses UDP port 4002, where Govee lights answer. Close it, then Rescan.");
+            d.note = T(L"Another program is using UDP port 4002, which Govee lights need. Close it, then press Rescan.");
             break;
         default:
             break;
@@ -4355,7 +4356,7 @@ struct Engine::Impl
             st.openrgb_status = TN(L"%1 device|%1 devices", static_cast<long long>(count));
         else
             st.openrgb_status = !st.openrgb_installed ? T(L"not installed (a free program that controls many more devices)") // lang: follows "OpenRGB: "
-                : st.openrgb_too_old                  ? T(L"OpenRGB isn't running. This version can't be limited to this PC. Update it.")
+                : st.openrgb_too_old                  ? T(L"OpenRGB isn't running. This version can't be limited to this PC, so update it first.")
                                                       : T(L"OpenRGB isn't running");
         st.razer_active = razer->IsActive();
         st.razer_status = drive_outputs ? razer->Status() : L"(not started in diagnostics mode)";

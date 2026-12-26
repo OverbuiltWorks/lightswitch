@@ -151,39 +151,35 @@ std::vector<Missing> NotAvailable(const Shape& shape)
     if (shape.hdr == State::Never)
         // lang: menu not available
         list.push_back({ CMD_MISSING_HDR, T(L"&HDR: no HDR display found (it may be off in the monitor's menu)"),
-                         T(L"Windows hasn't reported a display with HDR on this PC.\n\n"
-                           L"Many monitors have HDR turned off in their own menu. Turn it on there, then select Redetect on the "
-                           L"Display page.\n\n"
-                           L"The HDR switch and the HDR menu items then appear.") });
+                         T(L"Windows hasn't found an HDR display on this PC.\n\nMany monitors have HDR turned off in their own menu. Turn "
+                           L"it on there, then click Redetect on the Display page.\n\nThe HDR switch and the HDR menu items will then "
+                           L"appear.") });
     if (!shape.night_light)
         // lang: menu not available
         list.push_back({ CMD_MISSING_NIGHT, T(L"&Night light: Windows setting not available"),
-                         T(L"Lightswitch couldn't read the Windows Night light setting, so its switch is hidden.\n\n"
-                           L"If you've never used Night light on this PC, turn it on once in Windows Settings, under System > Display. The "
-                           L"switch then appears. If it doesn't, this display or graphics driver doesn't support Night light, or this "
-                           L"version of Windows stores the setting in a format Lightswitch doesn't support.") });
+                         T(L"Lightswitch couldn't read the Windows Night light setting, so its switch is hidden.\n\nIf you've never used "
+                           L"Night light on this PC, turn it on once in Windows Settings, under System > Display. The switch should then "
+                           L"appear. If it doesn't, your display or graphics driver doesn't support Night light, or this version of "
+                           L"Windows stores the setting in a way Lightswitch can't read.") });
     if (shape.lighting && shape.lights == State::Never)
         // lang: menu not available
         list.push_back({ CMD_MISSING_LIGHTS, T(L"&Lighting: no lighting device found (connect one, or install OpenRGB)"),
-                         T(L"Lightswitch hasn't found a lighting device on this PC.\n\n"
-                           L"Connect one, or install OpenRGB, which adds support for many motherboards, graphics cards, and memory. "
-                           L"The Lighting page detects new devices automatically.\n\n"
-                           L"The lighting switch, colors, scenes, and options then appear.") });
+                         T(L"Lightswitch hasn't found a lighting device on this PC.\n\nConnect one, or install OpenRGB, which adds support "
+                           L"for many motherboards, graphics cards and memory modules. The Lighting page detects new devices "
+                           L"automatically.\n\nThe lighting switch, colors, scenes and options will then appear.") });
     if (shape.lighting && shape.screen == State::Never)
         // lang: menu not available
         list.push_back({ CMD_MISSING_SCREEN, T(L"&Stats page: needs a Lian Li Universal Screen on USB"),
-                         T(L"The stats page needs a Lian Li Universal Screen (8.8 inch), and none was found on USB.\n\n"
-                           L"When one is connected, the Screen tab and the Stats page item appear.") });
+                         T(L"The stats page needs a Lian Li Universal Screen (8.8 inch), and Lightswitch didn't find one on USB.\n\nThe "
+                           L"Screen tab and the Stats page item appear when you connect one.") });
     if (shape.sensors_missing && !(shape.lights == State::Never && shape.screen == State::Never))
         list.push_back({ CMD_MISSING_SENSORS,
                          shape.sensors_untrusted ? T(L"&Memory temperatures and CPU fan: program folder isn't protected") // lang: menu not available; place sensors
                                                  : T(L"&Memory temperatures and CPU fan: requires the installed version"), // lang: menu not available; place sensors
                          shape.sensors_untrusted
-                             ? T(L"This feature uses a helper with administrator rights. For your security, it only runs from a folder that "
-                                 L"standard users can't modify.\n\n"
-                                 L"To use it, install Lightswitch for all users with the installer.")
-                             : T(L"This feature uses a helper that is included with the installed version of Lightswitch, not the "
-                                 L"portable version.") });
+                             ? T(L"This feature uses a helper with administrator rights. For your security, the helper only runs from a "
+                                 L"folder that standard users can't change.\n\nTo use it, install Lightswitch with its installer.")
+                             : T(L"This feature needs a helper that only comes with the installed version of Lightswitch.") });
     // What was there and isn't now stays where it was, grayed. A program can't tell whether it is only
     // away: that can be said here
     if (shape.hdr == State::Away)
@@ -203,10 +199,9 @@ std::vector<Missing> NotAvailable(const Shape& shape)
     if (shape.lighting && shape.lights == State::Away)
         // lang: menu not available
         list.push_back({ CMD_MISSING_LIGHTS, T(L"&Lighting devices not connected…"),
-                         T(L"No lighting device is connected.\n\n"
-                           L"If you no longer use any, you can hide the lighting switch, scenes, and options. They reappear when a "
-                           L"lighting device is found. Your colors and scenes are kept.\n\n"
-                           L"Hide the lighting controls?"),
+                         T(L"No lighting device is connected.\n\nIf you no longer use any, you can hide the lighting switch, scenes and "
+                           L"options. They reappear when Lightswitch finds a lighting device, and you'll still have your colors and "
+                           L"scenes.\n\nHide the lighting controls?"),
                          availability::Lights });
     if (shape.lighting && shape.screen == State::Away)
         // lang: menu not available

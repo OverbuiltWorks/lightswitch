@@ -89,11 +89,11 @@ int Run(const remote::Request& request)
     bool other = false;
     const HWND asked = FindLightswitch(other);
     if (!asked)
-        return Say(kNotRunning, other ? "Lightswitch is running for another user, so it can't be asked"
+        return Say(kNotRunning, other ? "Lightswitch is running for another user, so lsw can't reach it"
                                       : "Lightswitch isn't running. Start it first (scenes, lights, brightness and monitors need it)");
     HWND window = MakeWindow();
     if (!window)
-        return Say(kNotRunning, "Windows refused what is needed to ask Lightswitch");
+        return Say(kNotRunning, "Windows wouldn't let lsw connect to Lightswitch");
     std::wstring text;
     came = &text;
     remote::Request copy = request;
@@ -107,7 +107,7 @@ int Run(const remote::Request& request)
     came = nullptr;
     DestroyWindow(window);
     if (!sent)
-        return Say(kNotRunning, error == ERROR_ACCESS_DENIED ? "Lightswitch runs with administrator rights. Run lsw from a prompt with them too"
+        return Say(kNotRunning, error == ERROR_ACCESS_DENIED ? "Lightswitch is running as administrator. Run lsw from an administrator prompt"
                                                              : "Lightswitch is running but isn't responding. Try again in a moment");
     if (int(result) & int(Answer::Status)) {
         const bool on = (int(result) & 0x100) != 0;
@@ -124,7 +124,7 @@ int Run(const remote::Request& request)
     case Answer::NoSuchScene:
         return Say(kNoSuchScene, "no scene has that name. \"lsw scene list\" shows them all");
     case Answer::NoVirtualDisplay:
-        return Say(kNoVirtualDisplay, "you can turn the monitors on or off only while a virtual display is active, such as in a remote session");
+        return Say(kNoVirtualDisplay, "you can only turn the monitors on or off while a virtual display is active, such as in a remote session");
     case Answer::MonitorsSwitchedOff:
         return Say(kNotEnabled, "this feature is experimental. Turn it on first in Lightswitch's settings menu, under Experimental");
     case Answer::NoMonitor:
@@ -136,9 +136,9 @@ int Run(const remote::Request& request)
     case Answer::NoLighting:
         return Say(kNotRunning, "Lightswitch's lighting isn't running");
     case Answer::Refused:
-        return Say(kNotRunning, "Lightswitch refused. Its diagnostics log says why");
+        return Say(kNotRunning, "Lightswitch refused the command. See its diagnostics log for the reason");
     default:
-        return Say(kNotRunning, "the Lightswitch that is running is an earlier version without these commands. Restart it after the update");
+        return Say(kNotRunning, "the running copy of Lightswitch is too old for this command. If you just updated, restart Lightswitch");
     }
 }
 

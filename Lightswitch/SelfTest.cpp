@@ -395,7 +395,7 @@ static lighting::Status DemoLianLi(bool untested_on)
             }
     for (size_t i : { 1u, 3u }) {
         st.devices[i].untested = true;
-        st.devices[i].state = untested_on ? L"Untested" : L"Untested, off until you switch it on";
+        st.devices[i].state = untested_on ? L"Untested" : L"Untested, off until you turn it on";
     }
     st.screen_lcd = true;
     return st;

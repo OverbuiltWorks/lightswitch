@@ -107,8 +107,8 @@ std::optional<Notice> Watcher::Finish()
                 notice = { lang::Fill(T(L"Lightswitch was updated to %1"), { name }), T(L"Your settings are unchanged."), false, false };
             else
                 notice = { T(L"Lightswitch was not updated"),
-                           lang::Fill(T(L"The update to %1 wasn't completed, so you still have the earlier version. If Lightswitch also runs for "
-                                        L"another user of this PC, quit it there first, then try again."),
+                           lang::Fill(T(L"The update to %1 didn't finish, so you still have the earlier version. If someone else on this "
+                                        L"PC has Lightswitch open, quit it there first, then try again."),
                                       { name }),
                            true, true };
         }

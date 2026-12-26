@@ -31,7 +31,7 @@ constexpr wchar_t class_name[] = L"LightswitchKeyColors";
 /// A screen reader asked for something: done once its call has returned (see Access.hpp)
 constexpr UINT WM_ACCESS = WM_APP + 1;
 
-const wchar_t* Title(bool keyboard) { return keyboard ? T(L"Lightswitch — Key colors") : T(L"Lightswitch — LED colors"); }
+const wchar_t* Title(bool keyboard) { return keyboard ? T(L"Lightswitch - Key colors") : T(L"Lightswitch - LED colors"); }
 
 struct Window final : public Owner
 {

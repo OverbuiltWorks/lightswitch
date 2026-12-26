@@ -385,7 +385,7 @@ struct Picker : Frame
     void Create(HWND dlg)
     {
         Begin(dlg, 520, 340);
-        Child(L"STATIC", T(L"Choose a program by one of its windows:"), 0, ID_PICK_INTRO);
+        Child(L"STATIC", T(L"Choose a program from the open windows:"), 0, ID_PICK_INTRO);
         list = Child(WC_LISTVIEWW, L"", LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS | WS_TABSTOP, ID_PICK_LIST, WS_EX_CLIENTEDGE);
         ListView_SetExtendedListViewStyle(list, LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER);
         const wchar_t* headers[] = { T(L"Window"), T(L"Program") }; // lang: the heading of a column: windows' titles, programs' file names; max 18
@@ -527,7 +527,7 @@ struct ListWindow : Frame
     void Create(HWND dlg)
     {
         Begin(dlg, 460, 300);
-        Child(L"STATIC", T(L"HDR turns on while any of these programs is running and returns to its previous setting when they have all closed."),
+        Child(L"STATIC", T(L"HDR turns on while any of these programs is running. It goes back to its previous setting once they've all closed."),
               0, ID_INTRO);
         list = Child(WC_LISTVIEWW, L"", LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS | LVS_NOCOLUMNHEADER | WS_TABSTOP, ID_LIST,
                      WS_EX_CLIENTEDGE);
@@ -634,7 +634,7 @@ struct ListWindow : Frame
     void AddRunning()
     {
         Picker picker;
-        if (RunDialog(hwnd, T(L"Lightswitch — Add a running program"), PickerProc, &picker) == IDOK)
+        if (RunDialog(hwnd, T(L"Lightswitch - Add a running program"), PickerProc, &picker) == IDOK)
             Add(picker.chosen);
     }
 
@@ -739,7 +739,7 @@ void Show(HWND owner, const std::function<void()>& changed)
     }
     ListWindow window;
     window.changed = &changed;
-    RunDialog(owner, T(L"Lightswitch — HDR for programs"), ListProc, &window);
+    RunDialog(owner, T(L"Lightswitch - HDR for programs"), ListProc, &window);
 }
 
 } // namespace hdr_programs

@@ -345,8 +345,8 @@ Outcome StartNow(const std::wstring& program)
     const ServiceHandle service = s;
     if (!service)
         return Outcome::ServiceFailed;
-    std::wstring text = L"Runs the fans you gave Lightswitch by the CPU's temperature, and returns them to the motherboard when it stops. "
-                        L"Made by Lightswitch's Case and CPU fans setting; choosing \"Motherboard (BIOS)\" there removes it.";
+    std::wstring text = L"Controls the fans you assigned to Lightswitch based on CPU temperature, and returns them to the motherboard when it stops. "
+                        L"Installed by the Case and CPU fans setting in Lightswitch. To remove it, choose \"Motherboard (BIOS)\" there.";
     SERVICE_DESCRIPTIONW description = { text.data() };
     ChangeServiceConfig2W(service, SERVICE_CONFIG_DESCRIPTION, &description);
     // Started again at once whenever it ends without having said so
@@ -469,15 +469,15 @@ Outcome Unlock(const Printer& print)
 {
     const Look look = LookNow();
     if (!look.found) {
-        print(L"No chip whose fans can be set answered here (an ITE chip, through PawnIO and OpenRGB's LpcIO.bin). Fan control stays locked.");
+        print(L"No supported fan controller was found (it needs an ITE chip, PawnIO and OpenRGB's LpcIO.bin). Fan control stays locked.");
         return Outcome::NothingToTake;
     }
     if (!look.read) {
-        print(L"The chip didn't answer this time, or another program holds the bus. Run this again. Fan control stays locked.");
+        print(L"The fan controller didn't respond, or another program is using the bus. Run this again. Fan control stays locked.");
         return Outcome::NothingToTake;
     }
     wchar_t line[160];
-    swprintf(line, 160, L"Chip ITE IT%04X, CPU %d C. The fans it knows on this mainboard:", unsigned(look.chip), look.degrees);
+    swprintf(line, 160, L"Chip ITE IT%04X, CPU %d C. Known fans on this motherboard:", unsigned(look.chip), look.degrees);
     print(line);
     int yes = 0;
     bool board_known = false;
@@ -489,20 +489,20 @@ Outcome Unlock(const Printer& print)
         print(line);
     }
     if (!board_known) {
-        print(L"Which fan is on which header isn't known for this mainboard. Fan control stays locked.");
+        print(L"Lightswitch doesn't know this motherboard's fan headers. Fan control stays locked.");
         return Outcome::NothingToTake;
     }
     if (!Key(fansettings::key, read_write, true).SetNumber(fansettings::unlocked, 1))
         return Outcome::NotSaved;
     print(L"Fan control is unlocked. No fan was changed.");
     if (!yes) {
-        print(L"None can be taken now. Close other fan programs (FanControl and the like), wait a few seconds and run this again.");
+        print(L"No fans can be controlled right now. Close other fan control programs, such as FanControl, wait a few seconds and run this again.");
         return Outcome::NothingToTake;
     }
     if (!SensorsOn())
-        print(L"Switch on \"Memory temperatures and CPU fan\" in Lightswitch's menu before you go on.");
-    print(L"Next: lsw-sensors fans-quieter or fans-cooler (also in Lightswitch's menu, under Case and CPU fans).");
-    print(L"Back to the board: fans-board. See what it does: fans-status. Off for good: fans-lock.");
+        print(L"Turn on \"Memory temperatures and CPU fan\" in the Lightswitch menu before you continue.");
+    print(L"Next, run lsw-sensors fans-quieter or fans-cooler, or use Case and CPU fans in the Lightswitch menu.");
+    print(L"To return the fans to the motherboard, run fans-board. fans-status shows the current state, and fans-lock locks fan control again.");
     return Outcome::Done;
 }
 
@@ -592,7 +592,7 @@ void Status(const Printer& print)
 {
     const Key k(fansettings::key, KEY_QUERY_VALUE);
     if (k.Number(fansettings::unlocked) != 1) {
-        print(L"Fan control is locked: the board runs its fans.");
+        print(L"Fan control is locked. The motherboard controls the fans.");
         return;
     }
     const uint64_t p = k.Number(fansettings::profile);
@@ -600,9 +600,9 @@ void Status(const Printer& print)
           + (k.Number(fansettings::other_program) ? L" (left alone: another program sets the fans)" : L""));
     const Key now(fansettings::now_key, KEY_QUERY_VALUE);
     const std::wstring state = now.Text(fansettings::state, REG_SZ), history = now.Text(fansettings::history, REG_MULTI_SZ);
-    print(L"Now: " + (state.empty() ? std::wstring(L"the board runs its fans") : state));
+    print(L"Now: " + (state.empty() ? std::wstring(L"the motherboard controls the fans") : state));
     if (Note note; RealHost({})->Notes().Load(note) && note.AnyOurs())
-        print(L"The board's own settings are stored, to give the fans back from.");
+        print(L"The motherboard's original fan settings are saved, so they can be restored.");
     if (!history.empty())
         print(L"Since Windows started:");
     for (size_t at = 0; at < history.size();) {

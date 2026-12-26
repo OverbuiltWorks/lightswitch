@@ -164,7 +164,7 @@ bool RazerChroma::Init()
         result = api->Init();
     }
     if (result != 0) {
-        status = { TLater(L"Chroma SDK failed to start (error %1). Is Synapse running?"), static_cast<long>(result) };
+        status = { TLater(L"Chroma SDK failed to start (error %1). Check that Synapse is running."), static_cast<long>(result) };
         hdrlog::Write("Razer: InitSDK failed: %ld", static_cast<long>(result));
         return false;
     }

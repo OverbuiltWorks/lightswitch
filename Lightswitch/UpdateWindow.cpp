@@ -80,8 +80,8 @@ std::wstring Say(const Problem& p)
     case Error::TimedOut:
         return T(L"GitHub didn't respond in time. Try again in a moment.");
     case Error::Tls:
-        return T(L"The secure connection to GitHub was refused, because its certificate isn't valid on this PC. Check that the PC's date "
-                 L"is right. A program or network that inspects secure connections can cause this too.");
+        return T(L"The secure connection to GitHub failed because its certificate isn't valid on this PC. Check that the date on this PC "
+                 L"is right. Antivirus programs and networks that inspect secure connections can also cause this.");
     case Error::Proxy:
         return T(L"The network's proxy requires a sign-in, which Lightswitch doesn't support. Open the release page in your browser instead.");
     case Error::RateLimited:
@@ -91,9 +91,9 @@ std::wstring Say(const Problem& p)
     case Error::Server:
         return Fill(T(L"GitHub returned an error (%1). Try again later."), { code });
     case Error::Address:
-        return T(L"GitHub's answer led to an address that isn't GitHub's, so Lightswitch stopped.");
+        return T(L"GitHub's response pointed to a site that isn't GitHub, so Lightswitch stopped.");
     case Error::Malformed:
-        return T(L"GitHub's answer couldn't be read. A network that asks you to sign in through a browser can cause this.");
+        return T(L"Lightswitch couldn't read GitHub's response. This can happen on a network that makes you sign in through a browser first.");
     case Error::TooBig:
     case Error::Truncated:
         return T(L"The download was incomplete or had the wrong size, so it was deleted. Try again.");
@@ -103,12 +103,12 @@ std::wstring Say(const Problem& p)
         return T(L"The download doesn't match the published file (its checksum is different), so it was deleted. Try again. If it happens "
                  L"again, don't install that file.");
     case Error::OtherVersion:
-        return T(L"The download is a different version than the release says, so it wasn't used.");
+        return T(L"The download is a different version than expected, so Lightswitch didn't use it.");
     case Error::Signature:
-        return T(L"The download couldn't be verified as coming from the same publisher as this copy, so it wasn't used.");
+        return T(L"Lightswitch couldn't confirm that the download comes from the same publisher as this copy, so it didn't use it.");
     case Error::Disk:
         if (p.detail == ERROR_VIRUS_INFECTED || p.detail == ERROR_VIRUS_DELETED)
-            return T(L"An antivirus program stopped the download. If you trust Lightswitch, allow it there, then try again.");
+            return T(L"Your antivirus program stopped the download. If you trust Lightswitch, allow it there, then try again.");
         return Fill(T(L"A file couldn't be written or read (error %1). Check that there is free space on the drive."), { code });
     case Error::ReadOnly:
         return T(L"The folder Lightswitch runs from can't be changed.");
@@ -124,7 +124,7 @@ std::wstring Say(const Problem& p)
         return T(L"Administrator rights weren't granted.");
     case Error::Installer:
         if (p.detail == 5)
-            return T(L"Lightswitch is still running, perhaps for another user of this PC. Quit it there, then try again.");
+            return T(L"Lightswitch is still running, possibly for another user of this PC. Quit it there, then try again.");
         if (p.detail == 2)
             return T(L"The installer can't update the folder Lightswitch is in. Uninstall Lightswitch, then install the new version from the "
                      L"release page. Your settings are kept.");
@@ -199,7 +199,7 @@ Page LookingPage()
 {
     Page page;
     page.heading = T(L"Checking for updates");
-    page.text = T(L"Asking GitHub for the latest release.");
+    page.text = T(L"Checking GitHub for the latest release.");
     page.percent = -1;
     page.buttons = { { BTN_CANCEL, T(L"Cancel") } };
     page.closes = BTN_CANCEL;
@@ -265,7 +265,7 @@ Page FoundPage(const Version& own, const Release& release, const ThisCopy& here,
         page.small_print += L"\n\n";
         page.small_print += here.is_signed
             ? T(L"The new version must also be signed by the same publisher as this copy.")
-            : T(L"This copy isn't signed, so Lightswitch can only check that the download is the file on GitHub, not who published it.");
+            : T(L"This copy isn't signed, so Lightswitch can check that the download matches the file on GitHub, but it can't check who published it.");
         page.buttons.push_back({ BTN_UPDATE, T(L"&Update now") });
     }
     page.choices = { TellChoice(tell) };
@@ -292,9 +292,8 @@ Page InstallingPage(const Release& release, const ThisCopy& here)
     Page page;
     page.heading = Fill(T(L"Updating to Lightswitch %1"), { Name(release.version) });
     page.text = here.copy == Copy::Installed
-        ? T(L"The download was checked. Choose Yes when Windows asks for administrator rights. Lightswitch then closes, and starts again by "
-            L"itself within a minute.")
-        : T(L"The download was checked. The program's files are being replaced.");
+        ? T(L"Download verified. When Windows asks for administrator rights, choose Yes. Lightswitch then closes and restarts within a minute.")
+        : T(L"Download verified. Lightswitch is replacing the program's files.");
     page.percent = -1;
     return page;
 }
@@ -362,7 +361,7 @@ public:
 
     bool Run()
     {
-        if (!window.Create(T(L"Lightswitch — Updates"), kWidth)) {
+        if (!window.Create(T(L"Lightswitch - Updates"), kWidth)) {
             hdrlog::Write("Update: the window can't be made (error %lu); opening the release page", GetLastError());
             shell_run::OpenAsUser(app_ids::web_releases);
             return false;

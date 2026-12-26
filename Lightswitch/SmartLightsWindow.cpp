@@ -94,10 +94,9 @@ struct Window
         font = lang::UiFont(ncm.lfMessageFont);
         field = window_parts::Measure(hwnd, font);
         Child(L"STATIC",
-              T(L"Control WLED, Philips Hue, Nanoleaf and Govee lights on your home network. Lightswitch searches for them only when you "
-                L"press “Find smart lights”, only on this network, and then connects only to the lights you add.\n\n"
-                L"Windows may ask whether to allow Lightswitch on the network. Govee lights need that on private networks; the others "
-                L"work without it."),
+              T(L"Control WLED, Philips Hue, Nanoleaf and Govee lights on your home network. Lightswitch searches this network when you "
+                L"press “Find smart lights”. After that, it only connects to the lights you add.\n\nWindows may ask whether to allow "
+                L"Lightswitch on the network. Allow it on private networks if you have Govee lights. The others work without it."),
               SS_NOPREFIX, ID_INTRO);
         list = Child(WC_LISTVIEWW, T(L"Smart lights"), LVS_REPORT | LVS_SHOWSELALWAYS | WS_TABSTOP, ID_LIST, WS_EX_CLIENTEDGE);
         ListView_SetExtendedListViewStyle(list, LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER);
@@ -306,7 +305,7 @@ struct Window
     std::wstring Say(const net::Progress& p) const
     {
         std::wstring port = p.port_taken ? std::wstring(L" ")
-                + T(L"Couldn’t search for Govee lights because another program uses UDP port 4002. Close that program and search again.")
+                + T(L"Couldn’t search for Govee lights because another program is using UDP port 4002. Close that program and search again.")
                                          : std::wstring();
         switch (p.state) {
         case State::Searching:
@@ -318,8 +317,9 @@ struct Window
                 pair += !r.added && r.pair;
             }
             // (an old Windows 10: nobody is to look for the fault at the light)
-            const std::wstring old = T(L"This version of Windows can’t search for WLED, Philips Hue and Nanoleaf lights. Enter the light’s IP address below "
-                                       L"and press Check. Your router’s list of devices, or the light’s own app, shows it.");
+            const std::wstring old = T(L"This version of Windows can’t search for WLED, Philips Hue and Nanoleaf lights. Enter the light’s "
+                                       L"IP address below and press Check. You can find the address in the light’s own app or your "
+                                       L"router’s device list.");
             if (!found && p.mdns_unavailable)
                 return old + port;
             if (!found)
@@ -338,7 +338,7 @@ struct Window
         case State::Paired:
             return p.about.rfind("net|hue|", 0) == 0
                 ? T(L"Paired. Select the lamps you want (Ctrl+A for all) and press Add.")
-                : T(L"Paired and added. Press Turn on to light it, here or later on the Lighting page.");
+                : T(L"Paired and added. To light it, press Turn on here or later on the Lighting page.");
         case State::PairingTimedOut:
             return T(L"The button wasn’t pressed in time. Press Pair to try again.");
         case State::PairingFailed:
@@ -348,7 +348,7 @@ struct Window
         case State::NoLightThere:
             return lang::Fill(T(L"No WLED, Hue, Nanoleaf or Govee light found at %1. Check the address and that the light has power."), { asked_address }) + port;
         case State::Added:
-            return T(L"Added. Press Turn on to light what you added, here or later on the Lighting page.");
+            return T(L"Added. To light what you added, press Turn on here or later on the Lighting page.");
         case State::TooMany:
             return T(L"The list is full. Forget a light you don’t use, then add this one.");
         default:
@@ -545,8 +545,8 @@ struct Window
         const std::string ascii = CleanAddress(window_parts::TextOf(Item(ID_ADDRESS)));
         auto ip = net::ReadAddress(ascii);
         if (!ip) {
-            Tell(T(L"That isn’t an IP address on a home network. It looks like 192.168.1.20. Your router’s list of devices, or the light’s "
-                   L"own app, shows it."));
+            Tell(T(L"That isn’t an IP address on a home network. It should look like 192.168.1.20. You can find it in the light’s own app "
+                   L"or your router’s device list."));
             SetFocus(Item(ID_ADDRESS));
             SendMessageW(Item(ID_ADDRESS), EM_SETSEL, 0, -1);
             // (until something else is to be said)
@@ -566,10 +566,10 @@ struct Window
         const std::wstring text = (count == 1 ? lang::Fill(T(L"Forget “%1”?"), { name }) // lang: a question; %1: a light's name
                                               : TN(L"Forget %1 light?|Forget %1 lights?", static_cast<long long>(count)))
             + L"\n\n"
-            + T(L"What Lightswitch lit goes back to how it was, and its settings here are deleted. Nanoleaf lights, and the last light of a Hue "
-                L"Bridge, must be paired again if you want them back.");
+            + T(L"Any light that Lightswitch turned on goes back to how it was, and its settings here are deleted. To use a Nanoleaf light "
+                L"or the last light of a Hue Bridge again, you’ll have to pair it again.");
         const HWND window = hwnd;
-        return info_window::Ask(window, T(L"Lightswitch — Smart lights"), text, { { IDOK, T(L"&Forget") }, { IDCANCEL, T(L"Cancel") } }, IDCANCEL, IDCANCEL) == IDOK // lang: a button: the light is not Lightswitch's any more
+        return info_window::Ask(window, T(L"Lightswitch - Smart lights"), text, { { IDOK, T(L"&Forget") }, { IDCANCEL, T(L"Cancel") } }, IDCANCEL, IDCANCEL) == IDOK // lang: a button: the light is not Lightswitch's any more
             && IsWindow(window);
     }
 
@@ -781,7 +781,7 @@ void Show(lighting::Engine& engine)
     int w = MulDiv(630, dpi, 96), h = MulDiv(560, dpi, 96);
     const RECT& work = mi.rcWork;
     RECT at = window_parts::FitInto(work, (work.left + work.right - w) / 2, (work.top + work.bottom - h) / 2, w, h);
-    HWND hwnd = CreateWindowExW(0, class_name, T(L"Lightswitch — Smart lights"), WS_OVERLAPPEDWINDOW, at.left, at.top, at.right - at.left,
+    HWND hwnd = CreateWindowExW(0, class_name, T(L"Lightswitch - Smart lights"), WS_OVERLAPPEDWINDOW, at.left, at.top, at.right - at.left,
                                 at.bottom - at.top, nullptr, nullptr, g_module, nullptr);
     if (!hwnd) {
         delete instance;

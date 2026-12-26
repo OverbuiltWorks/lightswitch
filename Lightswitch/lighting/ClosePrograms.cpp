@@ -340,10 +340,11 @@ std::wstring ConfirmText(const Plan& plan)
 
     std::wstring how;
     if (windows)
-        how = T(L"Each program is asked to close and is ended after 5 seconds if it's still open. Unsaved work in it is lost.");
+        how = T(L"Lightswitch asks each program to close, and forces it to quit if it's still open after 5 seconds. Save your work in it first, "
+              L"or you'll lose it.");
     if (services)
         how += std::wstring(how.empty() ? L"" : L" ")
-            + T(L"Each background service is stopped and is ended if it's still running after 3 seconds.");
+            + T(L"Lightswitch stops each background service, and forces it to end if it's still running after 3 seconds.");
     paragraphs.push_back(how);
 
     if (plan.NeedsAdmin()) {
@@ -355,16 +356,16 @@ std::wstring ConfirmText(const Plan& plan)
                                         : T(L"Stopping the background services needs administrator rights.");
         paragraphs.push_back(what + L" "
                              + (plan.admin_user ? T(L"Windows will ask once.") // lang: for administrator rights
-                                                : T(L"This account isn't an administrator, so Windows will ask for an "
-                                                    L"administrator's password. Without it, what needs those rights "
-                                                    L"keeps running; the rest is closed all the same.")));
+                                                : T(L"This account isn't an administrator, so Windows will ask for an administrator's "
+                                                    L"password. If you don't enter one, anything that needs it keeps running and the rest "
+                                                    L"still closes.")));
     }
 
     std::wstring back = T(L"Nothing is uninstalled or permanently disabled.");
     if (services)
         // lang: "Startup type" and "Manual" are Windows' own words in its Services window
-        back += std::wstring(L" ") + T(L"Services start again when Windows restarts. To stop one starting, set its Startup type to Manual in "
-                                       L"Windows Services.");
+        back += std::wstring(L" ") + T(L"Services start again when Windows restarts. To prevent that, set the service's Startup type to "
+                                       L"Manual in Windows Services.");
     if (windows)
         back += std::wstring(L" ") + T(L"Closed programs stay closed until you open them again.");
     paragraphs.push_back(back);

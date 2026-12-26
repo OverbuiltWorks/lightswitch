@@ -41,44 +41,45 @@ constexpr int kStatusOff = 1;
 constexpr int kStatusUnavailable = 2;
 
 constexpr char kHelp[] =
-    "lsw " VERSION_STR " - switch HDR and the lighting from the command line (part of Lightswitch)\n"
+    "lsw " VERSION_STR " - control HDR and lighting from the command line (part of Lightswitch)\n"
     "\n"
-    "  lsw hdr on               turn HDR on, on every display that can show it\n"
-    "  lsw hdr off              turn HDR off everywhere\n"
-    "  lsw hdr toggle           off if any display is in HDR, otherwise on\n"
+    "  lsw hdr on               turn HDR on for every display that supports it\n"
+    "  lsw hdr off              turn HDR off on every display\n"
+    "  lsw hdr toggle           turn HDR off if any display has it on, otherwise on\n"
     "  lsw hdr status           print whether HDR is on, off or unsupported\n"
-    "      -m short             one word for the whole PC (the default)\n"
-    "      -m long              that, then a line for each display\n"
+    "      -m short             one word for the whole PC (default)\n"
+    "      -m long              the same, plus a line for each display\n"
     "      -m exitcode          no output; exit 0 when on, 1 when off, 2 when unsupported\n"
     "\n"
-    "  lsw scene list           print the lighting scenes, saved and ready-made\n"
-    "  lsw scene NAME           apply one, for example: lsw scene \"Warm white\"\n"
-    "  lsw lights on            turn the lighting on (or off, or toggle)\n"
-    "  lsw lights status        print whether it is on, and its brightness\n"
-    "  lsw brightness 0-100     set the lighting's brightness\n"
+    "  lsw scene list           list your saved scenes and the ready-made ones\n"
+    "  lsw scene NAME           apply a scene, for example: lsw scene \"Warm white\"\n"
+    "  lsw lights on            turn the lighting on (also: off, toggle)\n"
+    "  lsw lights status        print whether lighting is on, and its brightness\n"
+    "  lsw brightness 0-100     set the lighting brightness\n"
     "\n"
     "  lsw monitors off         turn the PC's monitors off while a virtual display is active (such\n"
-    "                           as a remote session's); a question there confirms it.\n"
+    "                           as in a remote session); it then asks you to confirm.\n"
     "                           Experimental: turn it on in the settings menu first\n"
-    "  lsw monitors on          turn them on again (or toggle, or status)\n"
+    "  lsw monitors on          turn them back on (also: toggle, status)\n"
     "\n"
-    "Scenes, lights, brightness and monitors need Lightswitch to be running, signed in as the same user.\n"
+    "The scene, lights, brightness and monitors commands only work while Lightswitch is running\n"
+    "for the same user.\n"
     "\n"
-    "The word \"hdr\" is optional (lsw on, lsw status -m long). Case does not matter, a mode\n"
-    "may be shortened (-m l), and the option may be written --mode, -m=VALUE, /m or /mode:VALUE.\n"
+    "You can leave out \"hdr\" (lsw on, lsw status -m long). Commands aren't case-sensitive, modes\n"
+    "can be shortened (-m l), and the option can be written --mode, -m=VALUE, /m or /mode:VALUE.\n"
     "\n"
     "Exit codes\n"
-    "  on, off   0 every HDR display ended in the requested state, 1 one did not,\n"
+    "  on, off   0 every HDR display switched as requested, 1 at least one did not,\n"
     "            -1 no display could be switched\n"
-    "  toggle    0 the state changed, 1 it did not or could not be read afterwards,\n"
-    "            -1 no display has HDR or none switched\n"
+    "  toggle    0 HDR changed, 1 it did not change or could not be read afterwards,\n"
+    "            -1 no display supports HDR, or none switched\n"
     "  scene, lights, brightness\n"
     "            0 done, 1 done but no lighting device is turned on, 4 Lightswitch isn't\n"
     "            running or isn't responding, 5 no scene has that name\n"
     "  monitors  0 done or in progress, 4 as above, 6 no virtual display is active,\n"
     "            7 the monitors are powered off or disconnected,\n"
     "            8 the experimental option isn't turned on\n"
-    "  any       3 the command line was not understood, -2 Windows is older than 10 version 1803\n";
+    "  any       3 lsw did not understand the command, -2 Windows is older than Windows 10 1803\n";
 
 /// Console output in UTF-8 (display names can be in any script), with the user's code page
 /// put back on the way out
@@ -296,7 +297,7 @@ int wmain(int argc, wchar_t** argv)
 {
     Utf8Console console;
     if (!winbuild::AtLeast(winbuild::Minimum)) {
-        std::fprintf(stderr, "lsw: this needs Windows 10 version 1803 or later\n");
+        std::fprintf(stderr, "lsw: needs Windows 10 version 1803 or later\n");
         return kTooOld;
     }
 
@@ -322,7 +323,7 @@ int wmain(int argc, wchar_t** argv)
         bool missing_value = false;
         std::optional<std::wstring> value = command == L"status" ? ModeOption(argc, argv, next, missing_value) : std::nullopt;
         if (!value)
-            return Refuse("did not expect \"" + ToUtf8(argv[next]) + "\" here");
+            return Refuse("unexpected argument \"" + ToUtf8(argv[next]) + "\"");
         if (missing_value)
             return Refuse("the mode option needs a value: short, long or exitcode");
         mode = *value;

@@ -509,7 +509,7 @@ Result Pick(HWND owner, const std::wstring& path, bool horizontal, screen::Crop&
         MessageBoxW(owner,
                     picker.too_large ? T(L"This picture is too large. The maximum is 64 megapixels.")
                                      : T(L"This picture can't be opened."),
-                    T(L"Lightswitch — Screen background"), MB_ICONINFORMATION);
+                    T(L"Lightswitch - Screen background"), MB_ICONINFORMATION);
         picker.Release();
         return Result::Cancelled;
     }
@@ -539,7 +539,7 @@ Result Pick(HWND owner, const std::wstring& path, bool horizontal, screen::Crop&
     w = std::min(w, int(area.right - area.left)), h = std::min(h, int(area.bottom - area.top));
     int x = std::max(int(area.left + area.right - w) / 2, int(area.left));
     int y = std::max(int(area.top + area.bottom - h) / 2, int(area.top));
-    HWND hwnd = CreateWindowExW(0, class_name, T(L"Lightswitch — Screen background"), WS_OVERLAPPEDWINDOW, x, y, w, h,
+    HWND hwnd = CreateWindowExW(0, class_name, T(L"Lightswitch - Screen background"), WS_OVERLAPPEDWINDOW, x, y, w, h,
                                 owner, nullptr, picker.hinst, nullptr);
     if (!hwnd) {
         current = nullptr;

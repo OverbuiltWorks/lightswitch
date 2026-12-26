@@ -609,8 +609,8 @@ struct Window
         Begin(dlg, 560, 396);
         bool have_scenes = !scenes.empty();
         bool have_any = have_scenes || !devices.outputs.empty() || !devices.inputs.empty();
-        Child(L"STATIC", T(L"Each scene is applied at its time or event, along with the sound device and microphone chosen "
-                           L"for it. Changes you make yourself stay until the next one."),
+        Child(L"STATIC", T(L"Lightswitch applies each scene at its time or event, along with the sound device and microphone you choose "
+                           L"for it. If you change something yourself, it stays that way until the next one."),
               0, ID_INTRO);
         // Created in tab order
         list = Child(WC_LISTVIEWW, L"", LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS | LVS_NOCOLUMNHEADER | WS_TABSTOP, ID_LIST,
@@ -917,7 +917,7 @@ struct Window
         } else if (rule.trigger == Trigger::DeviceConnects) {
             LRESULT at = SendDlgItemMessageW(hwnd, ID_DEVICE, CB_GETCURSEL, 0, 0);
             if (at < 0 || size_t(at) >= device_ids.size()) {
-                Missing(T(L"Choose the sound device that this is for. If none is listed, connect it first."), ID_DEVICE);
+                Missing(T(L"Choose a sound device. If yours isn't listed, connect it first."), ID_DEVICE);
                 return;
             }
             rule.what = device_ids[size_t(at)];
@@ -971,7 +971,7 @@ struct Window
         const HWND window = hwnd;
         const std::wstring when = WhenText(old, [this](const std::wstring& id) { return DeviceName(id); });
         const size_t count = rules.size();
-        return info_window::Ask(window, T(L"Lightswitch — Scenes by time and event"),
+        return info_window::Ask(window, T(L"Lightswitch - Scenes by time and event"),
                                 // lang: a question; %1 is a time or an event in a list: "07:00", "When game.exe starts"
                                 lang::Fill(T(L"“%1” is already in the list. Replace it?"), { when }), { { IDOK, T(L"&Replace") }, { IDCANCEL, T(L"Cancel") } }, IDOK,
                                 IDCANCEL)
@@ -1051,7 +1051,7 @@ INT_PTR CALLBACK WindowProc(HWND dlg, UINT msg, WPARAM wParam, LPARAM lParam)
             if (code == LVN_ITEMCHANGED)
                 w->UpdateButtons();
             else if (code == LVN_GETEMPTYMARKUP) {
-                window_parts::EmptyListText(lParam, T(L"Nothing here yet. Choose when and what below, then press Add."));
+                window_parts::EmptyListText(lParam, T(L"Nothing here yet. Fill in the fields below, then press Add."));
                 SetWindowLongPtrW(dlg, DWLP_MSGRESULT, TRUE);
                 return TRUE;
             }
@@ -1097,7 +1097,7 @@ void Show(HWND owner, const lighting::Engine& engine, const AudioDevices& device
         window.scenes.push_back(lighting::ready_scenes::Reference(ready));
     window.devices = devices;
     window.changed = &changed;
-    RunDialog(owner, T(L"Lightswitch — Scenes by time and event"), WindowProc, &window);
+    RunDialog(owner, T(L"Lightswitch - Scenes by time and event"), WindowProc, &window);
 }
 
 } // namespace scene_times

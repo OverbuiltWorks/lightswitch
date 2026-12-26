@@ -863,7 +863,7 @@ void Show(HWND window, unsigned seen, const std::vector<std::wstring>* saved)
     // Pressing a shortcut in the window assigns it, so none may be carried out meanwhile
     UnregisterAll(window);
     instance = &win;
-    HWND hwnd = CreateWindowExW(0, class_name, T(L"Lightswitch — Hotkeys"), style, mi.rcWork.left, mi.rcWork.top, MulDiv(400, dpi, 96),
+    HWND hwnd = CreateWindowExW(0, class_name, T(L"Lightswitch - Hotkeys"), style, mi.rcWork.left, mi.rcWork.top, MulDiv(400, dpi, 96),
                                 MulDiv(400, dpi, 96), nullptr, nullptr, g_module, nullptr);
     if (hwnd) {
         win.FitAt(CW_USEDEFAULT, CW_USEDEFAULT);

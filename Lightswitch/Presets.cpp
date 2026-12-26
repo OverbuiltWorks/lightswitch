@@ -210,7 +210,7 @@ bool AskName(HWND owner, const std::wstring& title, const std::wstring& text, st
     t.Word(0), t.Word(0), t.Word(240), t.Word(WORD(78 + lower));
     t.Word(0); // no menu
     t.Word(0); // default class
-    t.String((L"Lightswitch — " + title).c_str());
+    t.String((L"Lightswitch - " + title).c_str());
     t.Word(9);
     t.String(lang::DialogFace());
     t.Item(SS_LEFT | SS_NOPREFIX, 8, 8, 224, 20, id_text, 0x0082, L"");
@@ -236,7 +236,7 @@ bool AskName(HWND owner, const std::wstring& title, const std::wstring& text, st
 /// `yes`: what the button that does it says. Cancel has the focus where something would be lost for good
 bool Ask(HWND owner, const std::wstring& text, const wchar_t* yes, bool careful = false)
 {
-    return info_window::Ask(owner, T(L"Lightswitch — Scenes"), text, { { IDOK, yes }, { IDCANCEL, T(L"Cancel") } }, careful ? IDCANCEL : IDOK, IDCANCEL) == IDOK;
+    return info_window::Ask(owner, T(L"Lightswitch - Scenes"), text, { { IDOK, yes }, { IDCANCEL, T(L"Cancel") } }, careful ? IDCANCEL : IDOK, IDCANCEL) == IDOK;
 }
 
 /// The name of an existing preset that matches without case, or empty
@@ -312,7 +312,7 @@ HMENU BuildMenu(lighting::Engine& engine, UINT dpi)
         AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(for_ready), T(L"Ready-made scenes (colors only)"));
     if (std::wstring scene = engine.UndoablePreset(); !scene.empty()) {
         separator();
-        AppendMenuW(menu, MF_STRING, undo, lang::Fill(T(L"U&ndo “%1” (back to the lighting before)"), { label(scene) }).c_str()); // lang: menu scenes
+        AppendMenuW(menu, MF_STRING, undo, lang::Fill(T(L"U&ndo “%1” (restore the previous lighting)"), { label(scene) }).c_str()); // lang: menu scenes
     }
     separator();
     AppendMenuW(menu, MF_STRING, save_new, T(L"&Save the current lighting as a scene…")); // lang: menu scenes
@@ -343,8 +343,8 @@ std::wstring NoticeFor(lighting::SceneResult result, const lighting::Engine& eng
     if (result != lighting::SceneResult::NothingOn)
         return {};
     if (engine.GetStatus().devices.empty())
-        return T(L"The scene's colors are set, but no lighting device has been found. The Lighting page says what to do.");
-    return T(L"The scene's colors are set, but no device is turned on. Turn on the devices you want to light on the Lighting page.");
+        return T(L"The scene's colors are set, but Lightswitch hasn't found a lighting device. See the Lighting page for what to do.");
+    return T(L"The scene's colors are set, but none of your devices are turned on. You can turn them on from the Lighting page.");
 }
 
 /// The scene `from` (a saved one's name or a ready one's reference) saved again under another name

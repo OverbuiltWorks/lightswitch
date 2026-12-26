@@ -183,8 +183,8 @@ struct Window
         SystemParametersInfoForDpi(SPI_GETNONCLIENTMETRICS, sizeof(ncm), &ncm, 0, dpi);
         font = lang::UiFont(ncm.lfMessageFont);
         Child(L"STATIC",
-              T(L"Check the items to show on the Universal Screen’s stats page and set their order (left to right, or "
-                L"top to bottom on a vertical screen). Changes apply immediately."),
+              T(L"Choose what the Universal Screen’s stats page shows and in what order: left to right, or top to bottom on a vertical "
+                L"screen. Changes apply right away."),
               0, ID_INTRO);
         field = window_parts::Measure(hwnd, font);
         list = Child(WC_LISTVIEWW, L"", LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS | LVS_NOCOLUMNHEADER | WS_TABSTOP,
@@ -520,7 +520,7 @@ void Show(HWND owner, lighting::Engine& engine)
             y = std::max(int(mi.rcWork.top + mi.rcWork.bottom - h) / 2, int(mi.rcWork.top));
         }
     }
-    HWND hwnd = CreateWindowExW(0, class_name, T(L"Lightswitch — Stats page"), WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU, x, y, w, h,
+    HWND hwnd = CreateWindowExW(0, class_name, T(L"Lightswitch - Stats page"), WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU, x, y, w, h,
                                 owner, nullptr, g_module, nullptr);
     if (!hwnd) {
         delete instance;
@@ -636,7 +636,7 @@ struct Window
                               { std::to_wstring(n), total, std::to_wstring(leds - n) });
         else
             // lang: %1 and %2: numbers of LEDs
-            text = lang::Fill(T(L"The parts add up to %1 LEDs, but the zone has %2. The extra ones are left out."),
+            text = lang::Fill(T(L"The parts add up to %1 LEDs, but the zone only has %2. The extra ones are ignored."),
                               { std::to_wstring(n), total });
         SaySum(text);
     }
@@ -919,7 +919,7 @@ struct Window
         case IDCANCEL:
             if (parts != applied) { // (a dozen fans named by hand aren't lost with one click)
                 const HWND window = hwnd;
-                const int answer = info_window::Ask(window, T(L"Lightswitch — Lighting setup"), T(L"Save your changes?"),
+                const int answer = info_window::Ask(window, T(L"Lightswitch - Lighting setup"), T(L"Save your changes?"),
                                                     { { IDYES, T(L"&Save") }, { IDNO, T(L"Do&n't save") }, { IDCANCEL, T(L"Cancel") } }, IDYES, IDCANCEL);
                 if (answer == IDCANCEL || !IsWindow(window))
                     break;
@@ -1019,7 +1019,7 @@ void Show(HWND owner, lighting::Engine& engine, const std::string& key, const st
     GetWindowRect(owner, &orc);
     RECT at = window_parts::FitInto(window_parts::WorkArea(owner), orc.left + MulDiv(80, dpi, 96), orc.top + MulDiv(40, dpi, 96),
                                     MulDiv(500, dpi, 96), MulDiv(560, dpi, 96));
-    std::wstring title = lang::Fill(T(L"Lightswitch — Split %1"), { name }); // lang: a window's title; %1: the name of a row of LEDs
+    std::wstring title = lang::Fill(T(L"Lightswitch - Split %1"), { name }); // lang: a window's title; %1: the name of a row of LEDs
     HWND hwnd = CreateWindowExW(0, class_name, title.c_str(), WS_OVERLAPPEDWINDOW & ~(WS_MINIMIZEBOX | WS_MAXIMIZEBOX),
                                 at.left, at.top, at.right - at.left, at.bottom - at.top, owner, nullptr, g_module, nullptr);
     if (!hwnd) {
@@ -1402,9 +1402,9 @@ struct Window
             text += std::wstring(L" ") + T(L"Set the LED count for each addressable header (most fans have 12). A header with "
                                            L"several chained fans can be split into one row per fan.");
         // lang: Rescan: the button below
-        text += std::wstring(L" ") + (openrgb ? T(L"If a device is missing or doesn't work correctly, try Rescan or restart OpenRGB.")
-                                              : T(L"If a device is missing or doesn't work correctly, try Rescan."));
-        return text + L" " + T(L"When asking for help, attach the self-test report.");
+        text += std::wstring(L" ") + (openrgb ? T(L"If a device is missing or isn't working, try Rescan or restart OpenRGB.")
+                                              : T(L"If a device is missing or isn't working, try Rescan."));
+        return text + L" " + T(L"If you ask for help, attach the self-test report.");
     }
 
     void UpdateStatus()
@@ -1430,7 +1430,7 @@ struct Window
             text += L"\r\n" + lang::Fill(T(L"%1 LCD: %2"), { st.screen_name, st.screen_status });
         for (const auto& c : st.conflicts)
             // lang: %1: a program; %2: whole sentences, what to do about it
-            text += L"\r\n" + lang::Fill(c.windowless ? T(L"%1 runs as background services (no window to quit). %2") : T(L"%1 is running. %2"),
+            text += L"\r\n" + lang::Fill(c.windowless ? T(L"%1 runs in the background, with no window to close. %2") : T(L"%1 is running. %2"),
                                          { c.app, T(c.advice.c_str()) });
         if (st.closing)
             text += std::wstring(L"\r\n") + T(L"Closing the other lighting programs…");
@@ -1753,7 +1753,7 @@ bool AskClosePrograms(HWND owner, lighting::Engine& engine, size_t program)
     cfg.hwndParent = owner ? owner : instance ? instance->hwnd : nullptr;
     cfg.hInstance = g_module;
     cfg.dwFlags = TDF_ALLOW_DIALOG_CANCELLATION | TDF_POSITION_RELATIVE_TO_WINDOW;
-    cfg.pszWindowTitle = T(L"Lightswitch — Close other lighting programs");
+    cfg.pszWindowTitle = T(L"Lightswitch - Close other lighting programs");
     cfg.pszMainIcon = plan.NeedsAdmin() ? TD_SHIELD_ICON : nullptr;
     cfg.pszMainInstruction = instruction.c_str();
     cfg.pszContent = content.c_str();
@@ -1902,7 +1902,7 @@ void Show(lighting::Engine& engine, unsigned seen)
     w = std::min(w, int(mi.rcWork.right - mi.rcWork.left)), h = std::min(h, int(mi.rcWork.bottom - mi.rcWork.top));
     int x = std::max(int(mi.rcWork.left + mi.rcWork.right - w) / 2, int(mi.rcWork.left));
     int y = std::max(int(mi.rcWork.top + mi.rcWork.bottom - h) / 2, int(mi.rcWork.top));
-    HWND hwnd = CreateWindowExW(0, class_name, T(L"Lightswitch — Lighting setup"), WS_OVERLAPPEDWINDOW, x, y, w, h,
+    HWND hwnd = CreateWindowExW(0, class_name, T(L"Lightswitch - Lighting setup"), WS_OVERLAPPEDWINDOW, x, y, w, h,
                                 nullptr, nullptr, g_module, nullptr);
     if (!hwnd) {
         delete instance;
@@ -1993,7 +1993,7 @@ bool PickScreenBackground(HWND owner, lighting::Engine& engine)
     // in the choice of a file, is just that
     constexpr int choose = 1000, adjust = 1001;
     const int what = path.empty() ? choose
-                                  : info_window::Ask(owner, T(L"Lightswitch — Screen background"),
+                                  : info_window::Ask(owner, T(L"Lightswitch - Screen background"),
                                                      T(L"Change the background of the stats page?\n\nChoose another picture, or move, zoom or remove the current one."),
                                                      { { choose, T(L"&Choose a picture…") }, { adjust, T(L"&Adjust or remove…") }, { IDCANCEL, T(L"Cancel") } }, choose, IDCANCEL);
     if (what == IDCANCEL || modal::QuitRequested())

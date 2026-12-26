@@ -1644,7 +1644,7 @@ void Controller::MonitorsSwitched(WPARAM wparam, LPARAM lparam)
     if (!was.fresh)
         return;
     if (!was.done)
-        ShowNotice(was.on ? T(L"No monitor turned on. Check that it's connected and its power button is on.") : T(L"Windows couldn't turn the monitors off"));
+        ShowNotice(was.on ? T(L"No monitor turned on. Check that at least one is connected and powered on.") : T(L"Windows couldn't turn the monitors off"));
     else if (!was.on && !settings::GetMonitorsUnasked())
         AskMonitorsStayOff();
 }
@@ -1658,20 +1658,21 @@ void Controller::AskMonitorsStayOff()
     constexpr int kSeconds = 15;
     enum { kStay = 1, kBack, kUnasked };
     auto text = [](int seconds) {
-        return TN(L"Keep them off? They turn back on in %1 second if you don't answer, in case nobody can see this.|"
-                  L"Keep them off? They turn back on in %1 seconds if you don't answer, in case nobody can see this.", seconds);
+        return TN(L"Keep them off? They'll turn back on in %1 second unless you answer, in case you can't see this message.|Keep them off? "
+                  L"They'll turn back on in %1 seconds unless you answer, in case you can't see this message.", seconds);
     };
     info_window::Page page;
     page.heading = T(L"The monitors are off");
     page.text = text(kSeconds);
     page.percent = 100;
-    page.small_print = T(L"They also turn back on when this display disconnects, before the PC sleeps, when Lightswitch quits, and when the PC restarts.\n\n"
-                         L"On the lock screen, Windows doesn't let any program turn them on. If the PC locks while they're off, unlock it through this display or restart the PC."); // lang: this display: the virtual one of a remote desktop or streaming program
+    page.small_print = T(L"They also turn back on when this display disconnects, when the PC sleeps or restarts and when you quit "
+                         L"Lightswitch.\n\nWindows doesn't let any program turn monitors on from the lock screen. If the PC locks while "
+                         L"they're off, unlock it from this display or restart it."); // lang: this display: the virtual one of a remote desktop or streaming program
     page.choices = { { kUnasked, T(L"Don't ask again"), false } };
     page.buttons = { { kStay, T(L"Keep them off") }, { kBack, T(L"Turn them on") } };
     page.enter = page.closes = kBack;
     info_window::Window ask;
-    if (!ask.Create(T(L"Lightswitch — Monitors"), 400)) {
+    if (!ask.Create(T(L"Lightswitch - Monitors"), 400)) {
         monitors.Back("the question that couldn't be asked");
         MonitorsFollow();
         return;
@@ -2373,7 +2374,7 @@ void Controller::HotkeyPressed(hotkeys::Action action)
         if (answer == remote::Answer::NoMonitor)
             ShowNotice(T(L"The monitors are powered off or disconnected. Turn them on with their power buttons."));
         else if (answer == remote::Answer::NoVirtualDisplay)
-            ShowNotice(T(L"You can turn the monitors on or off only while a virtual display is active, such as in a remote session."));
+            ShowNotice(T(L"You can only turn the monitors on or off while a virtual display is active, such as in a remote session."));
         return;
     }
     if (action == Action::HdrOnOff) {
@@ -2549,8 +2550,8 @@ void Controller::FansDone(int profile, bool started, unsigned long exit_code)
     sensor_helper_busy = false;
     hdrlog::Write("Fans: the helper's %s ended with %lu", profile == 0 ? "fans-board" : profile == 1 ? "fans-quieter" : "fans-cooler", exit_code);
     if (exit_code == 0) {
-        Balloon(profile == 0 ? T(L"Motherboard controls the fans again.") // lang: max 250
-                             : T(L"Lightswitch now controls the fans based on CPU temperature. Motherboard controls the pump.")); // lang: max 250
+        Balloon(profile == 0 ? T(L"The motherboard controls the fans again.") // lang: max 250
+                             : T(L"Lightswitch now controls the fans based on CPU temperature. The motherboard still controls the pump.")); // lang: max 250
         return;
     }
     // (the chip didn't answer while they were given back: only that calls for doing something)
@@ -2559,7 +2560,7 @@ void Controller::FansDone(int profile, bool started, unsigned long exit_code)
         : exit_code == 11                 ? T(L"No fans can be controlled right now, so the motherboard still controls them. Close other fan control programs, then try again.") // lang: max 250
         : exit_code == 12                 ? T(L"Couldn't change the fan control service. Try again.") // lang: max 250
         : exit_code == ~0ul && started    ? T(L"The sensor helper didn't finish within a minute. Check Case and CPU fans in the menu, then try again.") // lang: max 250
-        : exit_code == ~0ul               ? T(L"Nothing was changed. Administrator rights were not granted.") // lang: max 250
+        : exit_code == ~0ul               ? T(L"Nothing was changed because administrator rights weren't granted.") // lang: max 250
                                           : T(L"Couldn't change the fans. Check the diagnostics log for details."); // lang: max 250
     Balloon(text, NIIF_WARNING);
 }
@@ -2572,7 +2573,7 @@ void Controller::SelfTestClicked()
         return;
     selftest_running = true;
     hdrlog::Write("Self-test: started from the menu");
-    Balloon(T(L"Self-test running. It only reads data and doesn't change any device. The report opens in about 30 seconds.")); // lang: max 250
+    Balloon(T(L"The self-test is running. It only reads data, so your devices won't change. The report opens in about 30 seconds.")); // lang: max 250
     HWND reply_to = window;
     std::wstring exe = settings::ExePath();
     std::thread([reply_to, exe] {
@@ -2602,8 +2603,8 @@ void Controller::MemoryTemperaturesDone(bool wanted, bool started, unsigned long
     if (exit_code == 0 && wanted == now_on) {
         // (said on every PC: these are the only places that use them)
         // lang: max 250
-        Balloon(now_on ? T(L"Memory temperatures and CPU fan are on. The Lian Li Universal Screen's stats page and the Heat effect "
-                           L"(set to CPU) use them. The sensor helper also resets the screen's USB connection if it drops out.")
+        Balloon(now_on ? T(L"Memory temperatures and CPU fan are on. The Lian Li Universal Screen's stats page uses them, and so does the "
+                           L"Heat effect when it's set to CPU. The sensor helper also resets the screen's USB connection if it drops out.")
                        : T(L"Memory temperatures and CPU fan are off. The sensor helper and its scheduled task were removed.")); // lang: max 250
         return;
     }
@@ -2634,11 +2635,11 @@ void Controller::MemoryTemperaturesDone(bool wanted, bool started, unsigned long
                 NIIF_WARNING);
         return;
     }
-    std::wstring reason = T(L"Administrator rights were not granted.");
+    std::wstring reason = T(L"Administrator rights weren't granted.");
     if (exit_code == 4)
-        reason = T(L"The helper refused because non-administrators can change the program folder.");
+        reason = T(L"The sensor helper won't run from this folder because people without administrator rights can change it.");
     else if (exit_code == 5)
-        reason = T(L"The Task Scheduler refused the change."); // lang: a part of Windows
+        reason = T(L"Windows Task Scheduler rejected the change."); // lang: a part of Windows
     else if (exit_code == 8)
         reason = T(L"The setting couldn't be saved.");
     else if (exit_code == 0)

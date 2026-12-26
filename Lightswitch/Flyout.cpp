@@ -620,7 +620,7 @@ struct Flyout::Impl : reader::Host
         if (FlyoutPage* page = CurrentPage(); page && InViewport(y))
             return page->TipAt(x, PanelY(y));
         if (int t = PopOutAt(x, y); t >= 0)
-            return t == kAudioTab ? T(L"Pop out audio to its own tray icon") : T(L"Pop out lighting to its own tray icon");
+            return t == kAudioTab ? T(L"Move audio to its own tray icon") : T(L"Move lighting to its own tray icon");
         // Tabs that show their icons alone say their names here
         if (int at = TabAt(x, y); at >= 0 && tab_icons_only)
             return TabText(Tabs()[at]);
@@ -643,10 +643,11 @@ struct Flyout::Impl : reader::Host
         case Target::Monitors:
             if (monitors_out_of_reach)
                 return T(L"The monitors are powered off or disconnected. Turn them on with their power buttons.");
-            return monitors_on ? T(L"Turn off the PC's monitors and keep using the virtual display. If the PC locks meanwhile, only the virtual display shows the lock screen.") : T(L"Turn the PC's monitors back on");
+            return monitors_on ? T(L"Turn off the PC's monitors and keep using the virtual display. If the PC locks, only the virtual "
+                                   L"display shows the lock screen.") : T(L"Turn the PC's monitors back on");
         case Target::LinkDisplays:
             if (forced_linked)
-                return T(L"Linked because there are too many displays to list separately");
+                return T(L"Linked because there isn't room to list every display");
             if (display_count < 2)
                 return T(L"There is only one display");
             return T(L"Use one set of sliders for all displays");
@@ -658,8 +659,8 @@ struct Flyout::Impl : reader::Host
                 if (tab == kDisplayTab && item.note && Contains(item.caption, x, y)
                     && (item.note_text.ends_with(ui_text::Get(TXT_DDC_OFF)) || item.note_text.ends_with(ui_text::Get(TXT_DDC_OFF_ALL))))
                     // lang: DDC/CI is what the setting is called in monitors' own menus; Redetect: the button
-                    return T(L"DDC/CI lets the PC set a monitor's brightness. Open the monitor's own menu with its buttons, turn on DDC/CI, "
-                             L"then click Redetect. Some docks and adapters don't pass it on.");
+                    return T(L"DDC/CI lets your PC control the monitor's brightness. Turn it on in the monitor's own menu, then click "
+                             L"Redetect. Some docks and adapters block it.");
             return {};
         case Target::ScreenReconnect:
             return T(L"Restart the screen's USB connection, like unplugging and replugging its cable. "
@@ -2209,7 +2210,7 @@ struct Flyout::Impl : reader::Host
             break;
         }
         case Target::PopOut:
-            button(hit.index == kAudioTab ? T(L"Give audio its own tray icon") : T(L"Give lighting its own tray icon"), popout_rects[hit.index]);
+            button(hit.index == kAudioTab ? T(L"Move audio to its own tray icon") : T(L"Move lighting to its own tray icon"), popout_rects[hit.index]);
             break;
         case Target::Slider: {
             const Item& s = items[hit.index];
@@ -4109,9 +4110,11 @@ Flyout::Flyout(brightness::Service& service, lighting::Engine* lighting, audio::
             DestroyMenu(menu);
             if (chosen == 5) {
                 Hide();
-                if (info_window::Ask(nullptr, actions & 16 ? T(L"Lightswitch — Key colors") : T(L"Lightswitch — LED colors"),
-                                     actions & 16 ? T(L"Clear the colors of all single keys on this device?\n\nThey show its normal look again. Saved scenes keep their colors.")
-                                                  : T(L"Clear the colors of all single LEDs on this device?\n\nThey show its normal look again. Saved scenes keep their colors."),
+                if (info_window::Ask(nullptr, actions & 16 ? T(L"Lightswitch - Key colors") : T(L"Lightswitch - LED colors"),
+                                     actions & 16 ? T(L"Clear all key colors on this device?\n\nThe keys go back to the device's normal "
+                                                      L"lighting. Colors in saved scenes aren't affected.")
+                                                  : T(L"Clear all LED colors on this device?\n\nThe LEDs go back to the device's normal "
+                                                      L"lighting. Colors in saved scenes aren't affected."),
                                      { { IDOK, T(L"C&lear") }, { IDCANCEL, T(L"Cancel") } }, IDCANCEL, IDCANCEL) // lang: a button: the colors are gone
                     != IDOK)
                     return 0;
@@ -4129,11 +4132,10 @@ Flyout::Flyout(brightness::Service& service, lighting::Engine* lighting, audio::
         panel_callbacks.install_openrgb = [this]() {
             Hide();
             const int answer = info_window::Ask(
-                nullptr, T(L"Lightswitch — Install OpenRGB"),
-                T(L"Install OpenRGB now?\n\nLightswitch will run \"winget install OpenRGB.OpenRGB\". winget "
-                  L"opens its own window and may ask you to accept its source terms and for administrator "
-                  L"rights. If winget isn't available, the OpenRGB website opens instead.\n\nOpenRGB is a "
-                  L"separate free program with its own license."), // lang: winget is Windows' own installer; the command in quotes stays
+                nullptr, T(L"Lightswitch - Install OpenRGB"),
+                T(L"Install OpenRGB now?\n\nLightswitch will run \"winget install OpenRGB.OpenRGB\" in a new window. winget may ask you to "
+                  L"accept its source terms and to allow administrator rights. If winget isn't available, the OpenRGB website opens "
+                  L"instead.\n\nOpenRGB is a separate free program with its own license."), // lang: winget is Windows' own installer; the command in quotes stays
                 { { IDOK, T(L"&Install") }, { IDCANCEL, T(L"Cancel") } }, IDOK, IDCANCEL); // lang: a button: OpenRGB is installed
             if (answer == IDOK && impl->lighting)
                 impl->lighting->InstallOpenRGB();
@@ -4404,7 +4406,7 @@ void Flyout::PreviewScreenSection(PreviewScreen state)
     impl->screen_mode = int(shows ? screen::Mode::Stats : screen::Mode::Off);
     impl->screen_rotation = int(screen::Rotation::Right);
     impl->screen_backlight = 80;
-    impl->screen_status = shows ? T(L"Stats on a picture") : TC(L"screen", L"Off"); // lang: what the small USB screen in the PC shows
+    impl->screen_status = shows ? T(L"Stats over a picture") : TC(L"screen", L"Off"); // lang: what the small USB screen in the PC shows
     impl->openrgb_installed = true;
     impl->openrgb_service = true;
     impl->Relayout();

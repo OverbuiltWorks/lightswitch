@@ -322,7 +322,7 @@ int Install(const std::wstring& exe)
         Com::Str author(com, L"Lightswitch");
         Com::Str text(com, L"Reads the memory modules' temperatures and the CPU fan's speed for Lightswitch's stats page, "
                            L"and resets the Lian Li Universal Screen's USB port when the screen drops off USB (lsw-sensors.exe). "
-                           L"Made by Lightswitch's \"Memory temperatures and CPU fan\" setting; switching that off removes this task.");
+                           L"Created by the \"Memory temperatures and CPU fan\" setting in Lightswitch. Turning that off removes this task.");
         reg->put_Author(author);
         reg->put_Description(text);
         Release(reg);

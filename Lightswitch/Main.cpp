@@ -151,9 +151,9 @@ int HandOverFromElevated(const CommandLine& args, bool diagnostic_mode)
     }
     // lang: "Run as administrator" and User Account Control as Windows calls them
     const wchar_t* text = shell_is_plain
-        ? T(L"Lightswitch doesn't run with administrator rights. Start it normally, not with \"Run as administrator\".")
-        : T(L"Lightswitch doesn't run with administrator rights. Start it normally, not with \"Run as administrator\". User Account "
-            L"Control is off on this account, so every program gets administrator rights."); // lang: User Account Control as Windows calls it
+        ? T(L"Lightswitch can't run as administrator. Start it again without \"Run as administrator\".")
+        : T(L"Lightswitch can't run as administrator. User Account Control is off for this account, so Windows runs every program as "
+            L"administrator."); // lang: User Account Control as Windows calls it
     MessageBoxW(nullptr, text, app_ids::product, MB_OK | MB_ICONINFORMATION | MB_SETFOREGROUND);
     return 1;
 }

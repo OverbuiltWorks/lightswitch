@@ -2260,7 +2260,7 @@ struct Panel::Impl
         }
         if (s.mode == Mode::Stats) {
             LoadBackground(s);
-            SetStatus({ background.w ? TLater(L"Stats on a picture") : TLater(L"Stats") }); // lang: what the small USB screen shows; max 28
+            SetStatus({ background.w ? TLater(L"Stats over a picture") : TLater(L"Stats") }); // lang: what the small USB screen shows; max 28
             return;
         }
         if (s.picture.empty()) {

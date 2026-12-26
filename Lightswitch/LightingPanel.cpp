@@ -575,7 +575,8 @@ void LightingPanel::AddEditor(float& y, Scope scope, Group group, const std::str
 
     // Screen with no picture to follow: said, since the lights show one plain color then
     if (look.effect == Effect::Screen && status.screen_colors_failed) {
-        const std::wstring text = T(L"Can't capture primary display; retrying every 2s. Until then, the lights show this look's color.");
+        const std::wstring text = T(L"Can't capture the primary display. Trying again every 2 seconds. Until it works, the lights show the "
+                                    L"color you chose.");
         float h = NoticeHeight(text, right - left);
         Element note { Kind::Notice, D2D1::RectF(left, y + 2.f, right, y + 2.f + h), scope, group, key };
         note.text = text;
@@ -586,8 +587,8 @@ void LightingPanel::AddEditor(float& y, Scope scope, Group group, const std::str
 
     // The same for Beat and Spectrum
     if (lighting::IsMusic(look.effect) && status.no_sound_to_follow) {
-        const std::wstring text = T(L"No sound to follow, so the lights show the first color. Another app may have exclusive use of the "
-                                    L"output, or no output device is connected.");
+        const std::wstring text = T(L"Lightswitch can't pick up any sound, so the lights show the first color. Another app may have "
+                                    L"exclusive use of the output device, or none is connected.");
         float h = NoticeHeight(text, right - left);
         Element note { Kind::Notice, D2D1::RectF(left, y + 2.f, right, y + 2.f + h), scope, group, key };
         note.text = text;
@@ -927,7 +928,7 @@ float LightingPanel::Layout(float new_width)
     if (status.devices.empty())
         AddNotice(y,
                   lights_seen ? T(L"No lighting devices found. New ones appear here automatically. Display and Audio work without them.")
-                              : T(L"No lighting devices found. When you connect one, it appears here with its colors, effects, and scenes. "
+                              : T(L"No lighting devices found. When you connect one, it appears here with its colors, effects and scenes. "
                                   L"Display and Audio work without one."),
                   false, Action::Rescan, T(L"Rescan")); // lang: a button: look for devices again
     if (status.openrgb_hint)
@@ -944,26 +945,25 @@ float LightingPanel::Layout(float new_width)
         if (status.OpenRgbRowShown())
             AddNotice(y, T(L"OpenRGB stopped responding. Restart it with the button below."), true); // (the page's own, above the bottom bar)
         else
-            AddNotice(y, T(L"OpenRGB stopped responding. Restart it yourself."), true);
+            AddNotice(y, T(L"OpenRGB stopped responding. Close it and start it again."), true);
     }
     else if (status.openrgb_installed && !status.openrgb_connected && !status.openrgb_service && status.openrgb_too_old)
         AddNotice(y,
-                  T(L"This OpenRGB version can't be limited to this PC, so Lightswitch won't start it. "
-                    L"Update OpenRGB, or start its server yourself."),
+                  T(L"This version of OpenRGB would be open to your whole network, so Lightswitch won't start it. Update OpenRGB, or start "
+                    L"its server yourself."),
                   true);
     else if (status.openrgb_installed && !status.openrgb_connected && !status.openrgb_service)
     {
         // (Lightswitch starts it once; a copy that ended since is started with the button)
         bool starting = status.master && status.openrgb_autostarting;
-        AddNotice(y, starting ? T(L"Starting OpenRGB for motherboard, memory, and other lighting…")
-                              : T(L"OpenRGB is installed but not running. Start it to control motherboard, memory, and other lighting."),
+        AddNotice(y, starting ? T(L"Starting OpenRGB for motherboard, memory and other lighting…")
+                              : T(L"OpenRGB is installed but not running. Start it to control motherboard, memory and other lighting."),
                   false, starting ? Action::None : Action::StartOpenRGB, T(L"Start OpenRGB"));
     }
     if (status.openrgb_all_networks)
         AddNotice(y,
-                  T(L"OpenRGB's server is open to your network, not just this PC, so other devices can connect to it "
-                    L"unless a firewall blocks port 6742. To change this, set the SDK server host in OpenRGB. "
-                    L"Lightswitch still uses it."),
+                  T(L"Other devices on your network can connect to OpenRGB's server unless a firewall blocks port 6742. To limit it to "
+                    L"this PC, change the SDK server host in OpenRGB. Lightswitch keeps working with it either way."),
                   true);
     /* (the advice ends in "then press Rescan": the button is right there; for a program
      * "Close them" closes, the button closes it) */
@@ -974,7 +974,7 @@ float LightingPanel::Layout(float new_width)
             names.push_back(c.app);
         AddNotice(y,
                   // lang: %1: programs: "Lian Li L-Connect, Alienware Command Center"
-                  lang::Fill(T(L"These programs are running and may control devices listed here: %1. Open Lighting setup to resolve this."),
+                  lang::Fill(T(L"These programs are running and may also control your devices: %1. Lighting setup shows what to do about each one."),
                              { lang::List(names) }),
                   true, Action::Setup, T(L"Lighting setup…"));
     }
@@ -982,7 +982,7 @@ float LightingPanel::Layout(float new_width)
         if (status.conflicts.size() > 1)
             break;
         // lang: %1: a program; %2: what it controls: "Corsair devices, and Corsair memory and coolers"; %3: whole sentences
-        const wchar_t* says = c.windowless ? T(L"%1 runs as background services (no window to quit) and may control %2. %3")
+        const wchar_t* says = c.windowless ? T(L"%1 runs in the background, with no window to close, and may control %2. %3")
                                            : T(L"%1 is running and may control %2. %3"); // lang: as the one before
         std::wstring text = lang::Fill(says, { c.app, T(c.holds.c_str()), T(c.advice.c_str()) });
         if (!c.closable) {
@@ -1013,12 +1013,12 @@ float LightingPanel::Layout(float new_width)
         size_t n = lighting::WhatSwitchesOn(status.devices).devices;
         bool all = n > 1 && status.conflicts.empty();
         AddNotice(y,
-                  all ? T(L"Devices keep their own lighting until you turn them on, all at once here or one by one below.")
+                  all ? T(L"Your devices keep their own lighting until you turn them on. Turn them all on here, or pick them one by one below.")
                       : T(L"Turn on a device to control it. Until then, it keeps its own lighting."),
                   false, all ? Action::SwitchOnAll : Action::None, T(L"Turn on all")); // lang: a button: all devices
     }
     else if (any_on && !status.master)
-        AddNotice(y, T(L"Lighting is off, so the devices you control are dark. Quit Lightswitch to return them to their own software."), false);
+        AddNotice(y, T(L"Lighting is off, so the devices you control are dark. To hand them back to their own software, quit Lightswitch."), false);
 
     // ---- The master card: switch, brightness, the main look
     const size_t before_card = elements.size();
@@ -1643,10 +1643,10 @@ std::wstring LightingPanel::TipAt(float x, float y) const
         {
             bool own = HasOwnColors(e.scope, e.group, e.key);
             if (e.scope == Scope::Group && !own && ColorsInside(e.group))
-                return T(L"A light in this group has its own color, shown by the small dot. Click to change the group's.");
+                return T(L"The small dot means that a light in this group has its own color. Click to change the group's color.");
             if (e.scope == Scope::Group)
-                return own ? T(L"This group has its own color, shown by the small dot. Click to change it.") : T(L"Give this group its own color");
-            return own ? T(L"This zone has its own color, shown by the small dot. Click to change it.") : T(L"Give this zone its own color");
+                return own ? T(L"The small dot means that this group has its own color. Click to change it.") : T(L"Give this group its own color");
+            return own ? T(L"The small dot means that this zone has its own color. Click to change it.") : T(L"Give this zone its own color");
         }
     case Kind::CustomSlot:
         return custom_colors[e.index]
@@ -1704,7 +1704,7 @@ std::wstring LightingPanel::TipAt(float x, float y) const
         if (e.action == Action::SmartLights)
             return T(L"WLED, Philips Hue, Nanoleaf and Govee lights on your home network");
         if (e.action == Action::MoveBack)
-            return T(L"Move lighting back into the Lightswitch flyout");
+            return T(L"Move lighting back into the main Lightswitch window");
         return {};
     case Kind::ModePrev:
     case Kind::ModeNext:
