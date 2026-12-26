@@ -386,20 +386,20 @@ private:
     std::wstring Note() const
     {
         if (!connected)
-            return zone.keyboard ? T(L"This keyboard isn’t connected now. Save keeps its colors for when it is back.")
-                                 : T(L"This device isn’t connected now. Save keeps its colors for when it is back.");
+            return zone.keyboard ? T(L"This keyboard isn’t connected. Save keeps its colors until it is connected again.")
+                                 : T(L"This device isn’t connected. Save keeps its colors until it is connected again.");
         if (pressing || note_held)
             return T(L"Press the keys you want to select. To finish, press Esc twice, click anywhere, or wait a few seconds.");
         if (!zone.shown && zone.keyboard && !editor.GetLayout().keys)
-            return T(L"This keyboard isn’t lit now. Which LED is under which key may only show once it is switched on.");
+            return T(L"This keyboard isn’t lit right now. Which LED belongs to which key may only be known once it is turned on.");
         if (!zone.shown)
             return zone.keyboard
-                ? T(L"This keyboard isn’t lit now, so its colors show once it is. Select keys, then choose a color.")
-                : T(L"These LEDs aren’t lit now, so their colors show once they are. Select LEDs, then choose a color.");
+                ? T(L"This keyboard isn’t lit right now. Its colors appear once it is turned on. Select keys, then choose a color.")
+                : T(L"These LEDs aren’t lit right now. Their colors appear once they are turned on. Select LEDs, then choose a color.");
         if (zone.keyboard && editor.GetLayout().shared)
             return T(L"On this keyboard, neighboring keys share a light and change together. Drag a box around keys or click one, then choose a color. Ctrl adds more.");
-        return zone.keyboard ? T(L"Drag a box around keys or click one, then choose a color. Ctrl adds more. The other keys keep the look.")
-                             : T(L"Drag a box around LEDs or click one, then choose a color. Ctrl adds more. The other LEDs keep the look.");
+        return zone.keyboard ? T(L"Drag a box around keys or click one, then choose a color. Ctrl adds more. The other keys follow the lighting.")
+                             : T(L"Drag a box around LEDs or click one, then choose a color. Ctrl adds more. The other LEDs follow the lighting.");
     }
 
     std::wstring Summary() const
@@ -444,7 +444,7 @@ private:
     std::wstring CellColor(int i) const
     {
         uint32_t c = editor.ColorOf(size_t(i));
-        return c == none ? std::wstring(T(L"shows the look")) : reader::ColorName(c);
+        return c == none ? std::wstring(T(L"follows the lighting")) : reader::ColorName(c);
     }
 
     //-----------------------------------------------------------------------
@@ -1356,8 +1356,8 @@ public:
                 tip_text = zone.keyboard ? T(L"Selects the keys that have a color of their own") : T(L"Selects the LEDs that have a color of their own");
                 break;
             case Part::ClearAll:
-                tip_text = zone.keyboard ? T(L"All keys show the look again. Undo brings the colors back.")
-                                         : T(L"All LEDs show the look again. Undo brings the colors back.");
+                tip_text = zone.keyboard ? T(L"All keys follow the lighting again. Undo brings the colors back.")
+                                         : T(L"All LEDs follow the lighting again. Undo brings the colors back.");
                 break;
             case Part::Press: tip_text = T(L"Select keys by pressing them on the keyboard"); break;
             case Part::Swatch:
@@ -1371,7 +1371,7 @@ public:
                 break;
             case Part::Row: tip_text = lang::Fill(T(L"Colors in this row: %1"), { RowName() }); break;
             case Part::Clear:
-                tip_text = zone.keyboard ? T(L"The selected keys show the look again") : T(L"The selected LEDs show the look again");
+                tip_text = zone.keyboard ? T(L"The selected keys follow the lighting again") : T(L"The selected LEDs follow the lighting again");
                 break;
             default: break;
             }

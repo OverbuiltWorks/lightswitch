@@ -82,7 +82,7 @@ std::wstring Say(const Problem& p)
         return T(L"The secure connection to GitHub was refused, because its certificate isn't valid on this PC. Check that the PC's date "
                  L"is right. A program or network that inspects secure connections can cause this too.");
     case Error::Proxy:
-        return T(L"The network's proxy asks for a sign-in, which Lightswitch doesn't do. Open the release page in your browser instead.");
+        return T(L"The network's proxy requires a sign-in, which Lightswitch doesn't support. Open the release page in your browser instead.");
     case Error::RateLimited:
         if (std::wstring time = p.detail ? ClockTime(p.detail) : std::wstring(); !time.empty())
             return Fill(T(L"GitHub is limiting requests from your internet address until %1. The release page still works."), { time });

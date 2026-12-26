@@ -678,7 +678,7 @@ struct Window
                               { std::to_wstring(n), total, std::to_wstring(leds - n) });
         else
             // lang: %1 and %2: numbers of LEDs
-            text = lang::Fill(T(L"The parts add up to %1 LEDs, but the zone has %2. LEDs past the end are cut off."),
+            text = lang::Fill(T(L"The parts add up to %1 LEDs, but the zone has %2. The extra ones are left out."),
                               { std::to_wstring(n), total });
         SaySum(text);
     }
@@ -1134,8 +1134,8 @@ struct Window
     /// The first button of the zone row has room for either of its two texts
     int SwitchWidth() const
     {
-        return std::max(window_parts::ButtonWidth(hwnd, font, T(L"Switch on"), Scale(100), dpi),
-                        window_parts::ButtonWidth(hwnd, font, T(L"Switch off"), Scale(100), dpi));
+        return std::max(window_parts::ButtonWidth(hwnd, font, T(L"Turn on"), Scale(100), dpi),
+                        window_parts::ButtonWidth(hwnd, font, T(L"Turn off"), Scale(100), dpi));
     }
 
     /// The same for the other buttons: room for each text one has in turn
@@ -1429,7 +1429,7 @@ struct Window
         RECT rc;
         GetWindowRect(list, &rc);
         const int room = int(rc.right - rc.left) - 2 * GetSystemMetricsForDpi(SM_CXEDGE, dpi) - GetSystemMetricsForDpi(SM_CXVSCROLL, dpi);
-        columns = window_parts::FitColumns(needed, at_most, room, std::min(needed.back(), Scale(160)), Scale(100));
+        columns = window_parts::FitColumns(needed, at_most, room, std::min(needed.back(), Scale(150)), Scale(90));
         for (int c = 0; c < 6; c++)
             ListView_SetColumnWidth(list, c, columns[size_t(c)]);
     }
@@ -1439,15 +1439,15 @@ struct Window
     static std::wstring IntroText(const lighting::Status& st)
     {
         bool openrgb = st.openrgb_installed || st.openrgb_connected || st.openrgb_service;
-        std::wstring text = T(L"All lighting devices and zones found. Lightswitch doesn't change a device until you switch it on, "
+        std::wstring text = T(L"These are the lighting devices and zones found on this PC. Lightswitch doesn't change a device until you turn it on, "
                               L"here or on the Lighting page.");
         if (st.resizable_zones)
             // lang: header: the plug on the motherboard
             text += std::wstring(L" ") + T(L"Set the LED count for each addressable header (most fans have 12). A header with "
                                            L"several chained fans can be split into one row per fan.");
         // lang: Rescan: the button below
-        text += std::wstring(L" ") + (openrgb ? T(L"If a device is missing or misbehaving, try Rescan or restart OpenRGB.")
-                                              : T(L"If a device is missing or misbehaving, try Rescan."));
+        text += std::wstring(L" ") + (openrgb ? T(L"If a device is missing or doesn't work correctly, try Rescan or restart OpenRGB.")
+                                              : T(L"If a device is missing or doesn't work correctly, try Rescan."));
         return text + L" " + T(L"When asking for help, attach the self-test report.");
     }
 
@@ -1457,7 +1457,7 @@ struct Window
         // A line for each kind of lighting this PC has: none for a maker or a program that isn't here
         std::wstring text = st.master ? T(L"Lighting control: on")
             : st.devices.empty()           ? T(L"Lighting control: off")
-                                           : T(L"Lighting control: off (switched-on devices are dark)");
+                                           : T(L"Lighting control: off (devices that are turned on stay dark)");
         // lang: %1: a program or a maker; %2: how it is: "Connected"
         auto line = [&text](const wchar_t* name, const std::wstring& how) { text += L"\r\n" + lang::Fill(T(L"%1: %2"), { name, how }); };
         if (st.openrgb_installed || st.openrgb_connected || st.openrgb_service || st.openrgb_hint)
@@ -1523,7 +1523,7 @@ struct Window
         using namespace window_parts;
         const Row* r = SelectedRow();
         Enable(hwnd, ID_SWITCH, r && r->supported, list);
-        bool other = SetText(GetDlgItem(hwnd, ID_SWITCH), r && r->device_on && r->zone_on ? T(L"Switch off") : T(L"Switch on"));
+        bool other = SetText(GetDlgItem(hwnd, ID_SWITCH), r && r->device_on && r->zone_on ? T(L"Turn off") : T(L"Turn on"));
         Enable(hwnd, ID_IDENTIFY, r && r->can_identify, list);
         Enable(hwnd, ID_OWN_COLOUR, r && r->own_look, list);
         bool resizable = r && r->resizable;
@@ -1621,7 +1621,7 @@ struct Window
             lg.state = LVGS_COLLAPSIBLE;
             ListView_InsertGroup(list, -1, &lg);
         }
-        Child(WC_BUTTONW, T(L"Switch on"), BS_PUSHBUTTON | WS_TABSTOP, ID_SWITCH); // lang: a button: the selected device or zone
+        Child(WC_BUTTONW, T(L"Turn on"), BS_PUSHBUTTON | WS_TABSTOP, ID_SWITCH); // lang: a button: the selected device or zone
         Child(WC_BUTTONW, T(L"Identify"), BS_PUSHBUTTON | WS_TABSTOP, ID_IDENTIFY); // lang: a button: lights it up, so you see which one it is
         Child(WC_BUTTONW, T(L"Use the group’s color"), BS_PUSHBUTTON | WS_TABSTOP, ID_OWN_COLOUR);
         Child(L"STATIC", T(L"LEDs:"), SS_CENTERIMAGE, ID_LABEL_LEDS); // lang: a number follows

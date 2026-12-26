@@ -396,7 +396,7 @@ void ReaderTests()
     Check(in_window, "every control lies in the window");
     std::wstring key = L"key-" + std::to_wstring(u.Cell(0x149));
     auto page_up = u.Item(key);
-    Check(page_up && page_up->name == L"Page Up" && page_up->value == L"shows the look" && !page_up->on
+    Check(page_up && page_up->name == L"Page Up" && page_up->value == L"follows the lighting" && !page_up->on
               && page_up->role == reader::Role::Switch,
           "a key in words");
     u.view.AccessPress(key);

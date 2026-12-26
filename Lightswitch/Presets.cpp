@@ -344,7 +344,7 @@ std::wstring NoticeFor(lighting::SceneResult result, const lighting::Engine& eng
         return {};
     if (engine.GetStatus().devices.empty())
         return T(L"The scene's colors are set, but no lighting device has been found. The Lighting page says what to do.");
-    return T(L"The scene's colors are set, but no device is switched on. Switch on the devices you want to light on the Lighting page.");
+    return T(L"The scene's colors are set, but no device is turned on. Turn on the devices you want to light on the Lighting page.");
 }
 
 /// The scene `from` (a saved one's name or a ready one's reference) saved again under another name
