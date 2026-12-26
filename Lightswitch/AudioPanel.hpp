@@ -93,6 +93,7 @@ public:
     std::vector<reader::Item> Describe() const override;
     bool WantsTicks() const override { return true; }
     bool Tick() override;
+    bool TickBroughtNews() const override;
     void Shown(bool visible) override;
     void DiscardResources() override;
 

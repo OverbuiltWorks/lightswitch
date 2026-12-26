@@ -347,6 +347,7 @@ struct Service::Worker
     /// Writes the SDR content brightness; here it is only read, last at `sdr_read_at`
     SdrWriter* sdr = nullptr;
     unsigned sdr_read_at = 0;
+    bool detected = false; ///< a detection is over, and nothing was published since
 
     // Whether any display counts as on (see Judge). A first "none on" is confirmed by a second
     // one at least confirm_after later: a monitor busy with an HDR or mode switch is silent for
@@ -1208,7 +1209,7 @@ struct Service::Worker
             if (ok)
                 d.percent = percent;
             NoteWrite(d, kind, percent, route, !ok,
-                      (ok ? std::string("ok") : why) + (missed ? " (the linked value, which it missed while it had no control)" : ""));
+                      (ok ? std::string("ok") : why) + (missed ? " (a value it missed while it had no control)" : ""));
             return ok;
         }
         return false;
@@ -1569,14 +1570,13 @@ Service::Service(HWND notify_wnd, UINT notify_msg, bool remember)
      * slider that snaps back. */
     sdr = std::make_unique<SdrWriter>(SdrWriter::Calls {
         [](const SdrWriter::Target& t, int percent) { return hdrctl::WriteSdrWhite(t.output, SdrNits(percent)); },
-        [this](bool refused) {
-            if (refused) {
-                {
-                    std::lock_guard lock(mutex);
-                    want_publish = true;
-                }
-                cond.notify_all();
+        [this](bool) {
+            // (published again also when it was taken: a value that had waited isn't in what is shown yet)
+            {
+                std::lock_guard lock(mutex);
+                want_publish = true;
             }
+            cond.notify_all();
             PostMessageW(this->notify_wnd, this->notify_msg, 0, 0);
         },
         TellChromium,
@@ -1707,6 +1707,8 @@ bool Service::IsReady() const
 void Service::PublishState(std::vector<DisplayState> new_state)
 {
     std::vector<SdrWriter::Target> targets;
+    if (std::exchange(worker->detected, false))
+        sdr->Detected();
     {
         std::lock_guard lock(mutex);
         const auto now = clock::now();
@@ -1788,6 +1790,16 @@ void Service::ThreadFunc()
     };
     std::map<Kind, LinkedSet> linked_sets;
     static constexpr auto linked_hold = std::chrono::seconds(45);
+    /* And a value for one display alone, set while its control was missing for a moment: its slider stays
+     * while it is dragged (KeepWhileSet), so the last value has to reach the display once the control is back. */
+    struct LateSet
+    {
+        int percent = 0;
+        clock::time_point at;
+        hdrctl::State state = hdrctl::State::Unavailable;
+    };
+    std::map<std::pair<std::wstring, Kind>, LateSet> late_sets;
+    static constexpr auto late_hold = std::chrono::seconds(12);
 
     for (;;) {
         std::unique_lock lock(mutex);
@@ -1866,6 +1878,7 @@ void Service::ThreadFunc()
         }
         if (redetect) {
             worker->Detect();
+            worker->detected = true;
             refresh = true;
             judged = true;
             if ((worker->ddc_missing || worker->PanelMissing()) && late_retries > 0) {
@@ -1924,8 +1937,19 @@ void Service::ThreadFunc()
                     linked.waiting[d.key] = d.info.state;
             }
         }
+        std::erase_if(late_sets, [&](const auto& e) { return now - e.second.at > late_hold || sets.contains(e.first); });
         // A display a linked value didn't reach, that has the control now, gets it
         std::set<std::pair<std::wstring, Kind>> missed;
+        for (const auto& d : worker->displays)
+            for (Kind kind : { Kind::Backlight, Kind::SdrContent }) {
+                const std::pair target { d.key, kind };
+                auto it = late_sets.find(target);
+                if (it == late_sets.end() || !worker->Applies(d, kind))
+                    continue;
+                if (it->second.state == d.info.state && sets.try_emplace(target, it->second.percent).second)
+                    missed.insert(target);
+                late_sets.erase(it);
+            }
         for (auto& [kind, linked] : linked_sets) {
             for (const auto& d : worker->displays) {
                 auto it = linked.waiting.find(d.key);
@@ -1945,6 +1969,10 @@ void Service::ThreadFunc()
         }
         for (const auto& [target, percent] : sets) {
             bool ok = worker->Apply(target.first, target.second, percent, missed.contains(target));
+            if (!ok && !set_all.contains(target.second))
+                for (const auto& d : worker->displays)
+                    if (d.key == target.first && !worker->Applies(d, target.second))
+                        late_sets[target] = { percent, now, d.info.state };
             {
                 // Written (or refused): what the worker now knows of it counts
                 std::lock_guard lock(mutex);

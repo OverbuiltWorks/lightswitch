@@ -168,11 +168,38 @@ void SdrTests()
         desk.refuse = false;
         desk.writer.Forget();
         desk.writer.Displays({ a, b });
-        Check(Within(3000, [&] { return desk.Count() == 1; }) && desk.Last() == std::pair<std::wstring, int> { L"a", 30 },
-              "found anew: the linked value it missed reaches it, not the one set on its own");
+        Check(Within(3000, [&] { return desk.Count() == 2; }) && desk.Last() == std::pair<std::wstring, int> { L"b", 31 },
+              "found anew: the linked value reaches the one that missed it, its own value the one set alone");
         desk.writer.Displays({ a, b });
         Sleep(30);
-        Check(desk.Count() == 1, "once");
+        Check(desk.Count() == 2, "once");
+    }
+    // Set while the displays are being detected: refused by the display as it was, taken by it as it is now
+    {
+        Desk desk;
+        desk.writer.Displays({ a });
+        desk.writer.Forget();
+        desk.refuse = true;
+        desk.writer.Set(L"a", 44);
+        Check(Within(3000, [&] { return desk.writer.Refused(L"a"); }), "refused in the middle of a detection");
+        desk.refuse = false;
+        desk.writer.Detected();
+        Check(!desk.writer.Refused(L"a"), "that says nothing of the display as it is after it");
+        desk.writer.Displays({ a });
+        Check(Within(3000, [&] { return desk.Count() == 1; }) && desk.Last() == std::pair<std::wstring, int> { L"a", 44 }, "and it gets its value");
+    }
+    // Set while its control is missing for a moment
+    {
+        Desk desk;
+        SdrWriter::Target without = a;
+        without.applies = false;
+        desk.writer.Displays({ without });
+        desk.writer.Set(L"a", 20);
+        desk.writer.Set(L"a", 21);
+        Sleep(30);
+        Check(desk.Count() == 0, "no control: nothing is written");
+        desk.writer.Displays({ a });
+        Check(Within(3000, [&] { return desk.Count() == 1; }) && desk.Last() == std::pair<std::wstring, int> { L"a", 21 }, "it is back: the last value");
     }
 }
 

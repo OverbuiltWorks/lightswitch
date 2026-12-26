@@ -25,8 +25,7 @@ to. To report a security problem, see [SECURITY.md](../SECURITY.md).
 - **Update now**, in an installed copy, asks for administrator rights to run the new version's
   installer, after its checks.
 - By itself, Lightswitch connects to nothing outside your PC, only to OpenRGB (127.0.0.1) and Nova
-  Lite's volume pipe on it. It asks GitHub for the latest release when you choose **Look for a new
-  version**, or once a week while **Tell me about new versions** is checked (off at first), and
+  Lite's volume pipe on it. It asks GitHub for the latest release when you choose **Check for updates**, or once a week while **Tell me about new versions** is checked (off at first), and
   **Update now** downloads from there. If you add smart lights, it talks to those on your home
   network. The details are under [What it connects to](#what-it-connects-to).
 - The OpenRGB install that you confirm is downloaded by Windows' package manager (winget). **Full
@@ -433,8 +432,7 @@ programs can write, such as Downloads.
   on a PC with a SteelSeries USB output. While it is missing, Windows tells Lightswitch when it
   comes, and it is looked for every five minutes in case.
 - **GitHub, only when you ask.**
-  `https://api.github.com/repos/OverbuiltWorks/lightswitch/releases/latest`, when you choose **Look
-  for a new version** or click the notice about one, and once a week (up to a day later, so that not
+  `https://api.github.com/repos/OverbuiltWorks/lightswitch/releases/latest`, when you choose **Check for updates** or click the notice about one, and once a week (up to a day later, so that not
   everyone asks at once) while **Tell me about new versions** is checked. After a look that got no
   answer it asks again after 6 to 12 hours, then less and less often. The request holds the address
   and `User-Agent: Lightswitch`, and nothing about you, your PC or your version; GitHub sees your
@@ -598,7 +596,7 @@ Some of the values directly under `HKCU\Software\Lightswitch`:
 | `Brightness\Seen` | Whether this PC has had an HDR display, lighting, a Universal Screen, a Razer device and more than one display, so that only what was never there is left out; and whether you said that the Universal Screen is gone. Not in the settings file |
 | `Brightness\AudioThere` | The ids of the audio devices of your orders that could be used when Lightswitch last looked, so that one that comes while Lightswitch isn't running gets its role back at the next start. Written when that changes, while **Remember audio devices** is on. Not in the settings file |
 | `Brightness\MicsMuted` | The microphones the mute hotkey has muted and nobody has turned on since, so that it switches them on again after a restart too. Not in the settings file |
-| `ExperimentalMonitors` | 1 or 0: **Switch the monitors off while a virtual display is used** (off when the value is missing) |
+| `ExperimentalMonitors` | 1 or 0: **Turn off monitors while using a virtual display** (off when the value is missing) |
 | `Brightness\MonitorsUnasked` | 1 once you checked **Don't ask again** when the monitors were turned off. Not in the settings file |
 | `Brightness\HdrOwed` | 1 while **HDR for programs** has switched HDR on and not off again yet, so that it is still done after a restart; removed then. Not in the settings file |
 | `HdrPrograms` | The **HDR for programs** list: file names only, no paths; removed when the list is empty |
@@ -623,8 +621,7 @@ Some of the values directly under `HKCU\Software\Lightswitch`:
   you switch the master on again or quit; this is kept across a restart.
 - While the session is locked, the displays are off or the PC is going to sleep, everything
   that is turned on is driven black in the same way, and lit again afterwards, unless you
-  turned off **Turn off lighting when locked or asleep** or **Lighting off when the monitors are
-  off**, each for its part. Nothing stored is changed by it.
+  turned off **Turn off lighting when locked or asleep** or **Turn off lighting when the monitors are off**, each for its part. Nothing stored is changed by it.
 - A device you turn off by itself is made dark. An OpenRGB device and the Lian Li devices get
   one last write (black) and are let go. A Razer device, a Windows Dynamic Lighting device and
   an Alienware monitor are held dark, which means written to, for as long as Lightswitch runs,

@@ -227,6 +227,7 @@ private:
     std::thread wheel_thread;
     DWORD wheel_thread_id = 0;
     RECT wheel_bounds {};           ///< where the icon was when the pointer came onto it
+    HWND wheel_over = nullptr;      ///< ... and the window it is in (the taskbar, or the one of hidden icons)
     static inline HWND wheel_window = nullptr; ///< (for the hook, which has no context of its own)
     static inline std::atomic<uint64_t> wheel_area { 0 }; ///< wheel_bounds, for the hook (icon_wheel::Pack); 0: no icon
     int wheel_rest = 0;             ///< a part of a notch left over (fine-grained wheels)
@@ -289,6 +290,7 @@ private:
 
     // The wheel over an icon
     void WatchWheel(Icon which);
+    bool StillOnIcon() const;
     void StopWheel();
     void WheelTurned(int delta);
     void WheelTipFollows();
@@ -971,6 +973,8 @@ void Controller::IconClicked(Icon icon, POINT at, bool by_keyboard)
     // it; that same click must not open it again
     if (now - which->GetLastHideTime() < kSameGestureMs)
         return;
+    // (the flyout may cover the icon: the wheel is its own from here on)
+    StopWheel();
     if (icon == Icon::Audio)
         OpenAudioFlyout(at, by_keyboard);
     else if (icon == Icon::Lighting)
@@ -982,6 +986,21 @@ void Controller::IconClicked(Icon icon, POINT at, bool by_keyboard)
 //---------------------------------------------------------------------------------------------
 // The wheel over a notification icon: the audio icon's volume, the program's icon the displays'
 // brightness (all of them, as Link displays sets them), the lighting icon the lighting's brightness
+
+/// The top window at a place on the screen
+static HWND WindowUnder(POINT at)
+{
+    HWND there = WindowFromPoint(at);
+    return there ? GetAncestor(there, GA_ROOT) : nullptr;
+}
+
+/// Whether the pointer is still on the icon whose wheel is read: in its place, and nothing over it (the
+/// flyout, or whatever is under the ^ arrow's window once that has closed)
+bool Controller::StillOnIcon() const
+{
+    POINT at {};
+    return GetCursorPos(&at) && PtInRect(&wheel_bounds, at) && WindowUnder(at) == wheel_over;
+}
 
 /// The pointer is on an icon (its callback says so as it moves there): its wheel is read until
 /// the pointer leaves it
@@ -1008,6 +1027,8 @@ void Controller::WatchWheel(Icon which)
             wheel_bounds = { at.x - half, at.y - half, at.x + half, at.y + half };
         }
         wheel_area = icon_wheel::Pack(wheel_bounds);
+        // (the shell has just said that the pointer is on the icon: this is the icon's window)
+        wheel_over = WindowUnder(at);
     }
     if (!wheel_thread.joinable()) {
         wheel_window = window;
@@ -1688,7 +1709,7 @@ void Controller::AskMonitorsStayOff()
 /// What Windows refused before may work now
 void Controller::MonitorsAgain()
 {
-    if (!monitors.OffByUs())
+    if (!monitors.OffByUs() && !monitors.HasLate())
         return;
     monitors.Again();
     MonitorsFollow();
@@ -3037,8 +3058,7 @@ LRESULT Controller::Handle(UINT message, WPARAM wparam, LPARAM lparam)
             break;
         case kTimerIconWheel: {
             // The pointer has left the icon: its wheel is no longer read
-            POINT at {};
-            if (!GetCursorPos(&at) || !PtInRect(&wheel_bounds, at))
+            if (!StillOnIcon())
                 StopWheel();
             else
                 WheelTipFollows(); // (a value read back since, such as a display's brightness)

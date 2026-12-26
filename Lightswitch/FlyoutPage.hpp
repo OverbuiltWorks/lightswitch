@@ -76,6 +76,8 @@ public:
     virtual bool WantsTicks() const { return false; }
     /// Called about every 33 ms while the page is on screen and WantsTicks; true: repaint
     virtual bool Tick() { return false; }
+    /// Whether the last Tick changed more than a moving level: something a screen reader tells
+    virtual bool TickBroughtNews() const { return false; }
     /// The page came on screen (the flyout opened on it, or its tab was chosen) or went
     virtual void Shown(bool /*visible*/) {}
     /// Release resources tied to the host's render target (device lost, teardown, preview bitmap)

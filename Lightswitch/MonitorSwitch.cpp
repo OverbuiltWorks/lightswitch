@@ -361,6 +361,8 @@ void Switch::Start(bool on, bool fresh, std::string origin, bool for_late)
         late.clear();
         late_until = GetTickCount64() + late_ms;
     }
+    for_late_now = for_late;
+    late_refused = false;
     busy = true;
     going_off = !on;
     shared->run = ++run;
@@ -394,7 +396,10 @@ Switch::Finished Switch::Finish(WPARAM wparam, LPARAM lparam)
         if (f.done)
             keeper.WentOn();
         std::lock_guard lock(shared->mutex); // (its thread is done with it)
-        late = f.done ? shared->late : std::vector<hdrctl::OutputRef> {};
+        if (f.done || !for_late_now)
+            late = f.done ? shared->late : std::vector<hdrctl::OutputRef> {};
+        else
+            late_refused = true; // (kept, with the places: tried again once unlocked)
         if (!keeper.Off() && late.empty())
             shared->before = {};
     } else if (f.done && f.fresh)
@@ -425,19 +430,22 @@ void Switch::LookForLate()
     std::unique_lock lock(shared->mutex, std::try_to_lock);
     if (!lock)
         return;
-    if (GetTickCount64() >= late_until) {
-        hdrlog::Write("Monitors: %zu of them not reported in; no longer looked for", late.size());
-        late.clear();
-        shared->before = {};
-        return;
-    }
+    // (looked at first: after a sleep the time is over, and it may be there)
     std::vector<Display> displays;
     Desktop now;
-    if (!system.List(displays) || !std::erase_if(late, [&](const auto& id) { return Lists(displays, id); }))
+    const bool listed = system.List(displays);
+    if (!listed || std::none_of(late.begin(), late.end(), [&](const auto& id) { return Lists(displays, id); })) {
+        if (GetTickCount64() >= late_until) {
+            hdrlog::Write("Monitors: %zu of them not reported in; no longer looked for", late.size());
+            late.clear();
+            shared->before = {};
+        }
         return;
+    }
     // Windows lights it by itself. Only when that isn't where everything was is it set again
     if (system.Read(now) && InPlace(now, WithoutGone(shared->before, displays).value_or(shared->before))) {
         hdrlog::Write("Monitors: one more reported in and is where it was");
+        std::erase_if(late, [&](const auto& id) { return Lists(displays, id); });
         if (late.empty())
             shared->before = {};
         return;
@@ -464,7 +472,7 @@ void Switch::Picture(bool off)
 
 void Switch::Check()
 {
-    if (!busy && !keeper.Off() && !late.empty())
+    if (!busy && !keeper.Off() && WaitsForLate())
         LookForLate();
     if (busy || !keeper.Off())
         return;
@@ -489,8 +497,15 @@ void Switch::Check()
 
 void Switch::Again()
 {
-    if (!keeper.Off())
+    if (!keeper.Off()) {
+        // Everything is on but for a late one: it has its time from now on (a sleep used it up)
+        if (busy || late.empty())
+            return;
+        late_refused = false;
+        late_until = GetTickCount64() + late_ms;
+        Check();
         return;
+    }
     tries = 0;
     Check();
 }
@@ -521,6 +536,7 @@ void Switch::PutBack(DWORD wait_ms, const char* why)
     going_off = false;
     tries = 0;
     late.clear();
+    late_refused = for_late_now = false;
     late_until = GetTickCount64() + late_ms;
     hdrlog::Write("Monitors: switching on (%s)", why);
     back.reset();

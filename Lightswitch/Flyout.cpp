@@ -869,6 +869,20 @@ struct Flyout::Impl : reader::Host
             return false;
         auto st = lighting->GetStatus();
         ReadLightingSwitch(&st);
+        // What comes and goes here is above the tabs: the keyboard stays on the control it was on
+        const FocusMark was = MarkFocus();
+        const bool had_screen = show_screen;
+        const bool changed = TakeLightingState(st);
+        if (focus >= 0) {
+            const int over_tab = tab_hover;
+            Refocus(was);
+            if (show_screen == had_screen)
+                tab_hover = over_tab;
+        }
+        return changed;
+    }
+    bool TakeLightingState(const lighting::Status& st)
+    {
         bool restartable = st.OpenRgbRowShown();
         bool changed = restartable != openrgb_restartable || st.openrgb_restarting != openrgb_restarting;
         openrgb_restartable = restartable;
@@ -887,8 +901,7 @@ struct Flyout::Impl : reader::Host
         changed |= new_show != show_screen || on_usb != screen_on_usb;
         screen_on_usb = on_usb;
         if (new_show != show_screen) {
-            // The tabs after it move along the bar: the keyboard stays on the control it was on
-            FocusMark was = MarkFocus();
+            tab_hover = -1; // (the tabs after it move along the bar)
             show_screen = new_show;
             if (!show_screen && tab == kScreenTab) {
                 // The screen has gone: back to the displays, and back to it if it is back by the
@@ -904,7 +917,6 @@ struct Flyout::Impl : reader::Host
                 }
                 screen_tab_lost = false;
             }
-            Refocus(was);
         }
         screen_mode = int(scr.mode);
         screen_rotation = int(scr.rotation);
@@ -1011,6 +1023,8 @@ struct Flyout::Impl : reader::Host
             Invalidate();
             return;
         }
+        // (before anything it depends on changes: Link displays comes and goes with the second display)
+        const FocusMark was = MarkFocus();
         ready = preview_displays ? true : service.IsReady();
         auto state = preview_displays ? *preview_displays : service.GetState();
         auto now = steady_clock::now();
@@ -1187,7 +1201,6 @@ struct Flyout::Impl : reader::Host
         std::wstring drag_key = had_drag ? items[dragging].key : std::wstring();
         bool drag_all = had_drag && items[dragging].all;
         auto drag_kind = had_drag ? items[dragging].kind : brightness::Kind::Backlight;
-        FocusMark was = MarkFocus();
         items = std::move(new_items);
         layout_changed |= ReadLightingState();
         if (had_drag) {
@@ -1775,7 +1788,7 @@ struct Flyout::Impl : reader::Host
             return;
         }
         if (page->Tick())
-            Repaint();
+            page->TickBroughtNews() ? Invalidate() : Repaint();
     }
 
     /// The tab changed: the page that went and the one that came are told, and the timer follows
@@ -1938,7 +1951,8 @@ struct Flyout::Impl : reader::Host
             for (int i = 0, n = page->FocusCount(); i < n; i++)
                 order.push_back({ Target::Panel, i });
         }
-        if (OpenRgbRowShown() && Enabled({ Target::OpenRGB, -1 }))
+        // (what is busy for a moment stays a stop, or pressing it would lose the keyboard its place)
+        if (OpenRgbRowShown())
             order.push_back({ Target::OpenRGB, -1 });
         // (a note has nothing to focus, and Link displays where it can't be changed is skipped)
         for (size_t i = 0; tab == kDisplayTab && i < items.size(); i++) {
@@ -1946,7 +1960,7 @@ struct Flyout::Impl : reader::Host
                 order.push_back({ Target::Slider, static_cast<int>(i) });
         }
         if (tab == kDisplayTab) {
-            if (Enabled({ Target::Monitors, -1 }))
+            if (monitors_shown && !monitors_out_of_reach)
                 order.push_back({ Target::Monitors, -1 });
             if (Enabled({ Target::LinkDisplays, -1 }))
                 order.push_back({ Target::LinkDisplays, -1 });
@@ -1961,7 +1975,7 @@ struct Flyout::Impl : reader::Host
                     order.push_back({ t, -1 });
             order.push_back({ Target::ScreenRotation, 0 }); // (the arrows are the same stop: Left and Right)
             order.push_back({ Target::ScreenBacklight, -1 });
-            if (Enabled({ Target::ScreenReconnect, -1 }))
+            if (lighting && screen_can_reconnect)
                 order.push_back({ Target::ScreenReconnect, -1 });
         }
         if (TabBarShown()) {
@@ -4243,6 +4257,11 @@ void Flyout::Show(const RECT& anchor, bool by_keyboard)
     BOOL cloak = TRUE;
     DwmSetWindowAttribute(hwnd, DWMWA_CLOAK, &cloak, sizeof(cloak));
     impl->Reposition(true);
+    // (with the mouse the Lighting page opens where it was scrolled to; its first control is at its top)
+    if (impl->show_focus) {
+        impl->scroll = 0.f;
+        impl->ScrollToFocus();
+    }
     ShowWindow(hwnd, SW_SHOW);
     impl->Render();
     ValidateRect(hwnd, nullptr);
@@ -4319,11 +4338,14 @@ void Flyout::SetMonitors(bool shown, bool on, bool switching, bool out_of_reach)
     if (impl->monitors_shown == shown && impl->monitors_on == on && impl->monitors_switching == switching
         && impl->monitors_out_of_reach == out_of_reach)
         return;
+    const Impl::FocusMark was = impl->MarkFocus();
     impl->monitors_out_of_reach = out_of_reach;
     const bool relayout = impl->monitors_shown != shown;
     impl->monitors_shown = shown;
     impl->monitors_on = on;
     impl->monitors_switching = switching;
+    if (impl->focus >= 0)
+        impl->Refocus(was);
     if (relayout)
         impl->Relayout();
     impl->StartAnimation();

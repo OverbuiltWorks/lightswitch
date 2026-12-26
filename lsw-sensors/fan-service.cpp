@@ -345,8 +345,8 @@ Outcome StartNow(const std::wstring& program)
     const ServiceHandle service = s;
     if (!service)
         return Outcome::ServiceFailed;
-    std::wstring text = L"Runs the fans you gave Lightswitch by the CPU's temperature, and gives them back to the mainboard when it stops. "
-                        L"Made by Lightswitch's Case and CPU fans setting; choosing \"Board decides\" there removes it.";
+    std::wstring text = L"Runs the fans you gave Lightswitch by the CPU's temperature, and returns them to the motherboard when it stops. "
+                        L"Made by Lightswitch's Case and CPU fans setting; choosing \"Motherboard (BIOS)\" there removes it.";
     SERVICE_DESCRIPTIONW description = { text.data() };
     ChangeServiceConfig2W(service, SERVICE_CONFIG_DESCRIPTION, &description);
     // Started again at once whenever it ends without having said so
@@ -596,7 +596,7 @@ void Status(const Printer& print)
         return;
     }
     const uint64_t p = k.Number(fansettings::profile);
-    print(std::wstring(L"Chosen: ") + (p == 1 ? L"Quieter" : p == 2 ? L"Cooler" : L"Board decides")
+    print(std::wstring(L"Chosen: ") + (p == 1 ? L"Quieter" : p == 2 ? L"Cooler" : L"Motherboard (BIOS)")
           + (k.Number(fansettings::other_program) ? L" (left alone: another program sets the fans)" : L""));
     const Key now(fansettings::now_key, KEY_QUERY_VALUE);
     const std::wstring state = now.Text(fansettings::state, REG_SZ), history = now.Text(fansettings::history, REG_MULTI_SZ);

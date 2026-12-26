@@ -191,8 +191,7 @@ saved-color slot, the gear) and a tooltip says what it does.
 - **Lights out when nobody is looking.** Everything that is turned on goes dark, and comes back
   when you return. Two options in the settings menu, under **Lighting options**, say when; both are
   on at first. **Turn off lighting when locked or asleep**: when the PC is locked or goes to sleep;
-  signing out and shutting down leave the lights dark too. **Lighting off when the monitors are
-  off**: when Windows switches the displays off, or no display is on any more (the monitors
+  signing out and shutting down leave the lights dark too. **Turn off lighting when the monitors are off**: when Windows switches the displays off, or no display is on any more (the monitors
   turned off with their own buttons, or only the virtual display of a streaming or remote desktop
   program left). Uncheck that one to see your lights while you use the PC from afar. Smart lights light the room, so they have a rule of their own (see
   [Smart lights](#smart-lights)).
@@ -606,9 +605,8 @@ The gear in the flyout's bottom bar opens the settings menu:
 - **Audio options**: Remember audio devices, Light up when microphone is muted, Audio in its own
   notification icon
 - **Export and import**: Export settings…, Import settings…
-- **Experimental**: Switch the monitors off while a virtual display is used
-- **Help and troubleshooting**: Quick guide…, Full guide (opens your browser), Look for a new
-  version… (it reads **New version** and its number once a newer one was found), Run the self-test,
+- **Experimental**: Turn off monitors while using a virtual display
+- **Help and troubleshooting**: Quick guide…, Full guide (opens in browser), Check for updates… (it reads **New version** and its number once a newer one was found), Run the self-test,
   Open diagnostics log, About Lightswitch…
 - **Not available on this PC**
 - **Quit Lightswitch**

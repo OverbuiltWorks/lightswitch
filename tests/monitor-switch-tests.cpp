@@ -530,6 +530,26 @@ void LetGoTests()
         p.monitors.Check();
         Check(!p.monitors.Busy() && w.applied == applied, "and that is all");
     }
+    // It reports in while the lock screen shows, where Windows refuses: put in its place once unlocked
+    {
+        PretendWindows w = Desk();
+        w.remembered = { { kLeft, { 0, 0 } }, { kRight, { -500, 0 } } };
+        Program p(w);
+        p.TurnOff();
+        w.Unplug(kTablet);
+        w.Unplug(kRight);
+        p.monitors.Check();
+        p.Finish();
+        w.connected.push_back(kRight);
+        w.on[kRight] = { -500, 0 };
+        w.refuse = ERROR_ACCESS_DENIED;
+        p.monitors.Check();
+        p.Finish();
+        Check(p.monitors.HasLate() && !p.monitors.WaitsForLate() && !p.monitors.OffByUs(), "refused on the lock screen: kept, and not tried all the time");
+        w.refuse = 0;
+        p.monitors.Again();
+        Check(p.monitors.Busy() && p.Finish().done && w.on[kRight].x == 100 && !p.monitors.HasLate(), "unlocked: where it was");
+    }
     // ... and Windows puts it where it was by itself: nothing blinks once more
     {
         PretendWindows w = Desk();

@@ -255,8 +255,9 @@ void HdrWatch::Read(bool fresh)
     auto run = [](PTP_CALLBACK_INSTANCE, void* context) {
         std::unique_ptr<Job> job(static_cast<Job*>(context));
         const LPARAM found = Pack(hdrctl::SystemState());
-        // (no read follows one whose answer never came: a full message queue is given a moment)
-        for (int i = 0; i < 50 && !PostMessageW(job->window, job->message, kRead | WPARAM(job->number) << kNumberShift, found) && IsWindow(job->window); i++)
+        // (no read follows one whose answer never came: with a full message queue it waits, for as long
+        // as there is a window. There is only ever one read under way)
+        while (!PostMessageW(job->window, job->message, kRead | WPARAM(job->number) << kNumberShift, found) && IsWindow(job->window))
             Sleep(100);
     };
     if (TrySubmitThreadpoolCallback(run, job.get(), nullptr))

@@ -321,6 +321,7 @@ struct AudioPanel::Impl
     bool last_nova_lite = false;
     std::optional<nova::Headset> last_headset;
     unsigned ticks = 0;
+    bool tick_news = false; ///< see FlyoutPage::TickBroughtNews
     std::map<std::wstring, Override> overrides;
     /// Just after Enable or the phone button, until then: presses on any Enable, and on the row
     /// and buttons of that device (an Enable becomes the phone and "…" buttons), do nothing. A
@@ -2933,7 +2934,16 @@ struct AudioPanel::Impl
     {
         bool with_apps = ticks++ % 30 == 0;
         bool relayout = false;
+        // (nothing but this look tells of an app's volume that is changed elsewhere)
+        auto apps_set = [this] {
+            uint64_t sum = 0;
+            for (const auto& a : service.Get().apps)
+                sum = sum * 257 + uint64_t(a.volume) * 2 + (a.muted ? 1 : 0);
+            return sum;
+        };
+        const uint64_t before = apps_set();
         bool changed = service.Poll(with_apps, relayout);
+        tick_news = apps_set() != before;
         // A value set here gives way to Windows' own once its time is up
         ULONGLONG now = GetTickCount64();
         if (!listening.empty() && now >= listen_until && drag < 0)
@@ -2951,6 +2961,7 @@ struct AudioPanel::Impl
         // nothing the user did, so nothing moves under the mouse)
         if (!relayout && (GlyphButtonsChanged() || NovaChanged()))
             relayout = true;
+        tick_news |= expired || relayout;
         if (relayout)
             RelayoutInPlace();
         return changed || expired || relayout;
@@ -3118,6 +3129,11 @@ std::vector<reader::Item> AudioPanel::Describe() const
 bool AudioPanel::Tick()
 {
     return impl->Tick();
+}
+
+bool AudioPanel::TickBroughtNews() const
+{
+    return impl->tick_news;
 }
 
 void AudioPanel::Shown(bool visible)

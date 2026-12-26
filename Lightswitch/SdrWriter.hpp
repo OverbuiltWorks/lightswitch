@@ -13,7 +13,6 @@
 #include <map>
 #include <mutex>
 #include <optional>
-#include <set>
 #include <string>
 #include <thread>
 #include <utility>
@@ -72,6 +71,9 @@ public:
     {
         std::lock_guard lock(mutex);
         waiting.erase(key); // (set on its own: it waits for no linked value)
+        // (its control is missing for the moment, while the displays are being detected: once it is back)
+        if (const Target* t = Find(key); t && (!t->applies || refused.contains(key)))
+            waiting[key] = { percent, hdrctl::State::On, clock::now() + brief };
         Want(key, percent);
     }
 
@@ -112,6 +114,14 @@ public:
         std::lock_guard lock(mutex);
         refused.clear();
     }
+    /// ... and is over: what was refused meanwhile was asked of a display as it was before. It is asked
+    /// once more as it is now (Displays), for the value it was to get
+    void Detected()
+    {
+        std::lock_guard lock(mutex);
+        for (const auto& [key, percent] : std::exchange(refused, {}))
+            waiting.try_emplace(key, Waiting { percent, hdrctl::State::On, clock::now() + brief });
+    }
     bool Refused(const std::wstring& key) const
     {
         std::lock_guard lock(mutex);
@@ -139,6 +149,8 @@ public:
 
 private:
     static constexpr auto hold = std::chrono::seconds(45);
+    /// How long a display's own value waits: over the late look after a detection (8 s)
+    static constexpr auto brief = std::chrono::seconds(12);
     static constexpr auto quiet = std::chrono::seconds(1);
 
     struct Waiting
@@ -164,8 +176,8 @@ private:
     std::map<std::wstring, int> wanted;                       ///< to be written
     std::map<std::wstring, int> writing;                      ///< taken by the thread, not written yet
     std::map<std::wstring, std::pair<int, unsigned>> done;    ///< written last, and when (`writes`)
-    std::map<std::wstring, Waiting> waiting;                  ///< a linked value that hasn't reached them
-    std::set<std::wstring> refused;
+    std::map<std::wstring, Waiting> waiting;                  ///< a value that hasn't reached them
+    std::map<std::wstring, int> refused;                      ///< and what they were to get
     unsigned writes = 0;
 
     const Target* Find(const std::wstring& key) const
@@ -228,7 +240,7 @@ private:
                     if (auto w = waiting.find(target.key); w != waiting.end() && w->second.percent == percent)
                         waiting.erase(w);
                 } else {
-                    refused.insert(target.key);
+                    refused[target.key] = percent;
                     wanted.erase(target.key);
                 }
             }

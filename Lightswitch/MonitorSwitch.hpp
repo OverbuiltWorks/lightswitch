@@ -184,7 +184,9 @@ public:
     void Arrived();
     /// On again, but for a monitor that hasn't reported in yet: it is looked for (Check) for a while,
     /// as Windows may put it, and with it the others, elsewhere than they were
-    bool WaitsForLate() const { return !late.empty(); }
+    /// (one that Windows refused to put in its place waits for Again, not for the timer)
+    bool WaitsForLate() const { return !late.empty() && !late_refused; }
+    bool HasLate() const { return !late.empty(); }
     static constexpr uint64_t late_ms = 20000;
     /**
      * Windows has turned the picture off, or on again. A PC with Modern Standby is asleep from then
@@ -234,6 +236,8 @@ private:
     std::shared_ptr<void> back; ///< an event: the last PutBack is over
     std::vector<hdrctl::OutputRef> late;
     uint64_t late_until = 0;
+    bool late_refused = false; ///< it is there, and Windows didn't let it be put in its place (the lock screen)
+    bool for_late_now = false; ///< the switch under way is for a late one
 
     /// `for_late`: the monitors are on already, and one that was missing has come
     void Start(bool on, bool fresh, std::string origin, bool for_late = false);
