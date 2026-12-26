@@ -334,7 +334,7 @@ void DrawProgress(HWND bar, HDC dc)
 {
     RECT rc;
     GetClientRect(bar, &rc);
-    Fill(dc, rc, Mix(kFace, kText, 12));
+    const RECT whole = rc;
     if (GetWindowLongPtrW(bar, GWL_STYLE) & PBS_MARQUEE) {
         const LONG piece = std::max(1L, rc.right / 4), way = rc.right + piece;
         const LONG at = LONG(GetTickCount64() % 2000 * ULONGLONG(way) / 2000) - piece;
@@ -348,8 +348,12 @@ void DrawProgress(HWND bar, HDC dc)
         rc.right = MulDiv(rc.right, at, std::max(1, range.iHigh - range.iLow));
         KillTimer(bar, kMarqueeTimer);
     }
-    if (rc.right > rc.left)
-        Fill(dc, rc, Accent());
+    // (each pixel once: painted over the track, it would flicker)
+    rc.right = std::max(rc.left, rc.right);
+    const COLORREF track = Mix(kFace, kText, 12);
+    Fill(dc, { 0, 0, rc.left, whole.bottom }, track);
+    Fill(dc, rc, Accent());
+    Fill(dc, { rc.right, 0, whole.right, whole.bottom }, track);
 }
 
 /// A list's rows, its groups' names, and what it says when it is empty: the dark class shows a
@@ -659,7 +663,9 @@ void Update(HWND window, DWORD_PTR state)
         return;
     SetWindowSubclass(window, WindowProc, kSubclass, dark ? kDark : kNoLonger);
     TitleBar(window, dark);
-    SetWindowTheme(window, dark ? L"DarkMode_Explorer" : nullptr, nullptr); // (for its scroll bar)
+    // (for its scroll bar; only at a change, as Windows answers with WM_THEMECHANGED, which leads here again)
+    if (dark || state == kDark)
+        SetWindowTheme(window, dark ? L"DarkMode_Explorer" : nullptr, nullptr);
     EnumChildWindows(
         window,
         [](HWND child, LPARAM dark_now) -> BOOL {

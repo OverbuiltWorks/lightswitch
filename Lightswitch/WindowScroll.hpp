@@ -31,6 +31,13 @@ class Scroller
 {
 public:
     Scroller() = default;
+    ~Scroller()
+    {
+        // (it goes with its window's WM_DESTROY: the controls are still there, and mustn't call on it any more)
+        if (hwnd && IsWindow(hwnd))
+            for (HWND child = GetWindow(hwnd, GW_CHILD); child; child = GetWindow(child, GW_HWNDNEXT))
+                RemoveWindowSubclass(child, ChildProc, kSubclass);
+    }
     Scroller(const Scroller&) = delete;
     Scroller& operator=(const Scroller&) = delete;
 
