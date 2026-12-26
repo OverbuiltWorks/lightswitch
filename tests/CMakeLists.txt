@@ -58,6 +58,7 @@ add_executable(lightswitch-tests
                ../Lightswitch/NightLight.cpp
                ../Lightswitch/NightLight.hpp
                ../Lightswitch/SdrWriter.hpp
+               ../Lightswitch/lighting/StatsRules.hpp
                audio-interfaces-tests.cpp
                ../Lightswitch/AudioInterfaces.hpp
                ../Lightswitch/MonitorSwitch.cpp

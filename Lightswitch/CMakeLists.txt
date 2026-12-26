@@ -155,6 +155,7 @@ add_executable(Lightswitch
                lighting/LianLi.cpp
                lighting/LianLiRadio.hpp
                lighting/ScreenPicture.hpp
+               lighting/StatsRules.hpp
                lighting/ScreenPicture.cpp
                lighting/ScreenPanel.hpp
                lighting/ScreenPanel.cpp

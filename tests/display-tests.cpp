@@ -12,6 +12,7 @@
 #include "IconWheel.hpp"
 #include "NightLight.hpp"
 #include "SdrWriter.hpp"
+#include "lighting/StatsRules.hpp"
 
 #include <atomic>
 #include <cstdio>
@@ -322,6 +323,37 @@ void WheelTests()
     Check(!icon_wheel::Over(0, { 0, 0 }), "with no icon, it is nobody's");
 }
 
+void StatsTests()
+{
+    using namespace stats_rules;
+    // Two groups of 64, one of them idle: half the PC, whichever group the program runs in
+    std::vector<Times> before(128, { 1000, 1000 }), now;
+    for (int i = 0; i < 128; i++)
+        now.push_back(i < 64 ? Times { 1000, 2000 } : Times { 2000, 2000 });
+    Check(Load(Sum(before), Sum(now)) == 50, "stats: the load of all processor groups");
+    Check(Load({}, { 5, 10 }) == -1 && Load({ 5, 10 }, { 5, 10 }) == -1, "stats: no load before the second reading");
+
+    std::vector<int> threads(128, 0);
+    for (int i = 0; i < 128; i += 2)
+        threads[size_t(i)] = 100;
+    const auto bars = Bars(threads, 330.f);
+    Check(bars.size() == 64 && bars[0] == 50 && bars[63] == 50, "stats: with 128 threads two share a bar");
+    Check(Bars(std::vector<int>(32, 7), 330.f).size() == 32 && Bars({ 1, 2, 3 }, 1.f).size() == 1 && Bars({}, 330.f).empty(), "stats: 32 have one each");
+    Check(330.f / float(Bars(std::vector<int>(384, 7), 330.f).size()) >= 5.f, "stats: bars never run into one another");
+
+    using Parts = std::pair<std::wstring, std::wstring>;
+    Check(SplitTime(L"3:05 PM", L"3:05") == Parts { L"3:05", L"PM" } && SplitTime(L"3:05\x202FPM", L"3:05") == Parts { L"3:05", L"PM" }, "stats: the marker behind the time");
+    Check(SplitTime(L"\xC624\xD6C4 3:05", L"3:05") == Parts { L"3:05", L"\xC624\xD6C4" }, "stats: ... or before it");
+    Check(SplitTime(L"15:05", L"15:05") == Parts { L"15:05", L"" } && SplitTime(L"15.05", L"") == Parts { L"15.05", L"" }, "stats: ... or none");
+    Check(Weekday(L"Mon") == L"Mon." && Weekday(L"lun.") == L"lun." && Weekday(L"\x6708") == L"\x6708" && Weekday(L"") == L"", "stats: one point behind a weekday, or none");
+
+    TryAgain again;
+    int tries = 0;
+    for (uint64_t t = 0; t < 3'600'000; t += 1000)
+        tries += again.Due(t);
+    Check(tries >= 10 && tries <= 13, "stats: counters that aren't there are asked for again, ever less often");
+}
+
 } // namespace
 
 int DisplayTests()
@@ -335,5 +367,6 @@ int DisplayTests()
     NightLightTests();
     NightLightWatchTests();
     WheelTests();
+    StatsTests();
     return failed;
 }
