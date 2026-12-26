@@ -18,6 +18,7 @@
 #include <commctrl.h>
 #include <dwmapi.h>
 #include <shellscalingapi.h>
+#include <uiautomation.h>
 #include <uxtheme.h>
 #include <wincodec.h>
 #include <windowsx.h>
@@ -104,6 +105,23 @@ struct Window final : public Owner
     {
         if (tip)
             SendMessageW(tip, TTM_POP, 0, 0);
+    }
+    void Say(const std::wstring& text) override
+    {
+        if (!access) // (no screen reader has asked for the window)
+            return;
+        // (from Windows 10 1709 on; the library is there, as the reader's providers use it)
+        using Raise = HRESULT(WINAPI*)(IRawElementProviderSimple*, NotificationKind, NotificationProcessing, BSTR, BSTR);
+        static const auto raise = reinterpret_cast<Raise>(
+            reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"UIAutomationCore.dll"), "UiaRaiseNotificationEvent")));
+        if (!raise)
+            return;
+        IRawElementProviderSimple* root = access->Root();
+        BSTR words = SysAllocString(text.c_str()), id = SysAllocString(L"press-a-key");
+        raise(root, NotificationKind_Other, NotificationProcessing_ImportantMostRecent, words, id);
+        SysFreeString(words);
+        SysFreeString(id);
+        root->Release();
     }
     int RowMenu(const D2D1_RECT_F& at, int palette) override
     {
@@ -261,7 +279,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam)
             w->Resized();
         return 0;
     case WM_GETMINMAXINFO: {
-        RECT frame = { 0, 0, LONG(least_w * w->Scale()), LONG(least_h * w->Scale()) };
+        RECT frame = { 0, 0, LONG(std::ceil(view.LeastWidth() * w->Scale())), LONG(least_h * w->Scale()) };
         AdjustWindowRectExForDpi(&frame, DWORD(GetWindowLongPtrW(hwnd, GWL_STYLE)), FALSE, DWORD(GetWindowLongPtrW(hwnd, GWL_EXSTYLE)),
                                  w->dpi);
         reinterpret_cast<MINMAXINFO*>(lParam)->ptMinTrackSize =
@@ -303,11 +321,11 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam)
     case WM_MOUSEWHEEL: view.Wheel(GET_WHEEL_DELTA_WPARAM(wParam), (wParam & MK_SHIFT) != 0); return 0;
     case WM_MOUSEHWHEEL: view.Wheel(-GET_WHEEL_DELTA_WPARAM(wParam), true); return 0;
     case WM_KEYDOWN:
-        if (view.PressedForSelection(wParam, lParam) || view.KeyDown(wParam, ctrl, shift))
+        if (view.PressedForSelection(wParam, lParam, shift) || view.KeyDown(wParam, ctrl, shift))
             return 0;
         break;
     case WM_SYSKEYDOWN: // (Alt, F10 and what is pressed with them)
-        if (view.PressedForSelection(wParam, lParam))
+        if (view.PressedForSelection(wParam, lParam, shift))
             return 0;
         if (wParam == VK_F10 && view.KeyDown(wParam, ctrl, shift))
             return 0;

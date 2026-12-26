@@ -34,7 +34,7 @@ inline constexpr UINT pressing_ms = 6000;
 
 // In DIPs
 inline constexpr float pad = 16.f, gap = 6.f, swatch = 26.f, row_gap = 6.f;
-inline constexpr float footer_h = 56.f, button_h = 32.f, chip_h = 28.f, header_h = 26.f, bar_h = 26.f;
+inline constexpr float foot_gap = 8.f, button_h = 32.f, chip_h = 28.f, header_h = 26.f, bar_h = 26.f;
 inline constexpr float thumb_r = 7.f;
 inline constexpr float least_w = 600.f, least_h = 400.f;
 /// From this width on the bars stand beside the swatches
@@ -112,6 +112,8 @@ public:
     virtual void Capture(bool on) = 0;
     virtual void SetTimer(UINT_PTR id, UINT ms) = 0; ///< 0 ms: stops it
     virtual void HideTip() = 0;
+    /// A screen reader says it now, wherever the keyboard is
+    virtual void Say(const std::wstring& text) = 0;
     /// The menus open under `at` and return what was chosen: 1 and up, 0 for nothing
     virtual int RowMenu(const D2D1_RECT_F& at, int palette) = 0;
     virtual int SlotMenu(const D2D1_RECT_F& at, bool can_save, bool filled) = 0;
@@ -207,6 +209,14 @@ public:
 
     /// For the previews: as if the device were there, or not
     void SetConnected(bool on) { connected = on; }
+    /// The width that its buttons need side by side, in the language in use
+    float LeastWidth() const
+    {
+        float w = 2 * pad + 2 * foot_gap;
+        for (const FootButton& b : Foot())
+            w += FootWidth(b, foot_air) + foot_gap;
+        return std::max(least_w, w - foot_gap);
+    }
     bool Pressing() const { return pressing; }
     const KeyEditor& Editor() const { return editor; }
     /// Where the keyboard shows it is (the previews)
@@ -246,9 +256,10 @@ public:
         if (note_rect.bottom > note_rect.top)
             ui.Text(note, fmt_note, note_rect, c.text_secondary);
         DrawKeys(ui);
-        ui.FillRect(D2D1::RectF(0, client_h - footer_h, client_w, client_h), c.footer);
-        ui.Hairline(D2D1::RectF(0, client_h - footer_h, client_w, client_h), c.separator);
-        ui.Text(Summary(), fmt_name, summary_rect, c.text);
+        ui.FillRect(D2D1::RectF(0, client_h - foot_h, client_w, client_h), c.footer);
+        ui.Hairline(D2D1::RectF(0, client_h - foot_h, client_w, client_h), c.separator);
+        if (summary_rect.right > summary_rect.left)
+            ui.Text(Summary(), fmt_name, summary_rect, c.text);
         for (size_t i = 0; i < elements.size(); i++)
             DrawElement(ui, elements[i], int(i) == hover, int(i) == pressed);
     }
@@ -284,6 +295,14 @@ private:
     bool show_focus = false;
     bool pressing = false; ///< the keys pressed are selected instead of doing what they do
     bool pressed_any = false;
+    /// What was selected before the last key: Esc twice, Shift+Esc and Alt+F4 end it, and what they
+    /// consist of is not among the keys that were meant
+    struct
+    {
+        unsigned key = 0;
+        std::vector<bool> selection;
+        int cell = 0, anchor = 0;
+    } last_pressed;
     bool note_held = false; ///< the click that ended it is still down: its line stays, so nothing moves under the mouse
 
     int hover = -1, pressed = -1, hover_cell = -1;
@@ -301,6 +320,7 @@ private:
     float client_w = 900, client_h = 540;
     float size = 40; ///< of a key
     float scroll_x = 0, scroll_y = 0;
+    float foot_h = 56.f; ///< of the strip with the buttons at the foot
     std::vector<Element> elements;
     D2D1_RECT_F heading_rect {}, note_rect {}, area {}, summary_rect {};
     std::wstring note, tip_text;
@@ -369,7 +389,7 @@ private:
             return zone.keyboard ? T(L"This keyboard isn’t connected now. Save keeps its colors for when it is back.")
                                  : T(L"This device isn’t connected now. Save keeps its colors for when it is back.");
         if (pressing || note_held)
-            return T(L"Press the keys you want to select. This ends when you click, or a few seconds after the last key.");
+            return T(L"Press the keys you want to select. To finish, press Esc twice, click anywhere, or wait a few seconds.");
         if (!zone.shown && zone.keyboard && !editor.GetLayout().keys)
             return T(L"This keyboard isn’t lit now. Which LED is under which key may only show once it is switched on.");
         if (!zone.shown)
@@ -499,12 +519,31 @@ private:
         return std::ceil(ui.Measure(s, f));
     }
 
+    static constexpr float foot_air = 28.f, foot_air_least = 12.f;
+    struct FootButton
+    {
+        Part part;
+        std::wstring text;
+        bool left;   ///< at the left end; else at the right
+        float least;
+    };
+    std::vector<FootButton> Foot() const
+    {
+        return { { Part::Clear, T(L"Clear"), true, 64.f },
+                 { Part::ClearAll, T(L"Clear all"), true, 64.f }, // lang: a button: no key or LED keeps a color of its own; max 14
+                 { Part::Undo, T(L"Undo"), true, 64.f },
+                 { Part::Redo, T(L"Redo"), true, 64.f },
+                 { Part::Save, T(L"Save"), false, 72.f },
+                 { Part::Cancel, T(L"Cancel"), false, 72.f } };
+    }
+    float FootWidth(const FootButton& b, float air) const { return std::max(TextWidth(b.text, fmt_chip) + air, b.least - foot_air + air); }
+
     void Layout()
     {
         LayoutAs(false);
         if (area.bottom - area.top < 100.f)
             LayoutAs(true);
-        if (area.bottom > swatches_top) // (not even then: the colors would lie over the keys)
+        if (area.bottom - area.top < 40.f) // (not even then: hardly a row of keys)
             LayoutAs(true, true);
     }
     float swatches_top = 0;
@@ -570,8 +609,23 @@ private:
         const float line_h = compact ? 0.f : header_h;
         const float colors_w = 11 * swatch + 10 * gap;
         float tools_h = line_h + 2 * swatch + row_gap + (wide ? 0.f : 2 * bar_h + 8.f);
-        float tools = client_h - footer_h - 12.f - tools_h;
-        area = D2D1::RectF(left, y, right, std::max(tools - 6.f, y + 40.f));
+        // The buttons at the foot: side by side, closer together where there is less room, or in two rows
+        const std::vector<FootButton> foot = Foot();
+        auto width_of = [&](bool at_left, float air) {
+            float w = 0;
+            for (const FootButton& b : foot)
+                if (b.left == at_left)
+                    w += FootWidth(b, air) + foot_gap;
+            return w;
+        };
+        const float room = right - left + foot_gap;
+        const float air = width_of(true, foot_air) + width_of(false, foot_air) + foot_gap <= room ? foot_air : foot_air_least;
+        const bool two_rows = width_of(true, air) + width_of(false, air) > room;
+        const float foot_line = two_rows ? button_h + 6.f : button_h + 24.f;
+        foot_h = two_rows ? 2 * foot_line + 6.f : foot_line;
+        float tools = client_h - foot_h - 12.f - tools_h;
+        // (never over the colors, however little that leaves: a click there is a click on a color)
+        area = D2D1::RectF(left, y, right, std::max(tools - 6.f, y));
         elements.push_back({ Part::Keys, 0, area, stop++, {} });
 
         y = swatches_top = tools;
@@ -602,27 +656,30 @@ private:
         }
 
         // The buttons at the foot
-        y = client_h - footer_h + (footer_h - button_h) / 2;
-        auto width_of = [&](const wchar_t* text) { return std::max(TextWidth(text, fmt_chip) + 28.f, 64.f); };
-        x = left;
-        auto from_left = [&](Part part, const wchar_t* text, bool enabled) {
-            float w = width_of(text);
-            elements.push_back({ part, 0, D2D1::RectF(x, y, x + w, y + button_h), stop++, text, enabled });
-            x += w + 8.f;
-        };
+        const float first_y = client_h - foot_h + (two_rows ? 6.f : (foot_h - button_h) / 2);
+        const float last_y = two_rows ? first_y + foot_line : first_y;
         bool colored = false;
         for (int i = 0; i < Count() && !colored; i++)
             colored = editor.Selected(size_t(i)) && editor.ColorOf(size_t(i)) != none;
-        from_left(Part::Clear, T(L"Clear"), colored);
-        from_left(Part::ClearAll, T(L"Clear all"), any_colored); // lang: a button: no key or LED keeps a color of its own; max 14
-        from_left(Part::Undo, T(L"Undo"), editor.CanUndo());
-        from_left(Part::Redo, T(L"Redo"), editor.CanRedo());
-        float cancel = std::max(width_of(T(L"Cancel")), 72.f), save = std::max(width_of(T(L"Save")), 72.f);
-        elements.push_back({ Part::Save, 0, D2D1::RectF(right - cancel - 8.f - save, y, right - cancel - 8.f, y + button_h), stop++,
-                             T(L"Save") });
+        x = left;
+        float x_right = right - width_of(false, air) + foot_gap;
+        const float save_left = x_right;
+        for (const FootButton& b : foot) {
+            const float w = FootWidth(b, air);
+            float& from = b.left ? x : x_right;
+            const bool enabled = b.part == Part::Clear ? colored
+                : b.part == Part::ClearAll             ? any_colored
+                : b.part == Part::Undo                 ? editor.CanUndo()
+                                                       : b.part != Part::Redo || editor.CanRedo();
+            const float top = b.left ? first_y : last_y;
+            elements.push_back({ b.part, 0, D2D1::RectF(from, top, std::min(from + w, right), top + button_h), stop++, b.text, enabled });
+            from += w + foot_gap;
+        }
         if (compact)
-            summary_rect = D2D1::RectF(x + 8.f, y, std::max(x + 8.f, right - cancel - save - 20.f), y + button_h);
-        elements.push_back({ Part::Cancel, 0, D2D1::RectF(right - cancel, y, right, y + button_h), stop++, T(L"Cancel") });
+            summary_rect = two_rows ? D2D1::RectF(left, last_y, std::max(left, save_left - foot_gap), last_y + button_h)
+                                    : D2D1::RectF(x, first_y, std::max(x, save_left - foot_gap), first_y + button_h);
+        if (compact && summary_rect.right - summary_rect.left < 90.f) // (no room for more than "4 ke…")
+            summary_rect = {};
 
         // The keys
         const auto& l = editor.GetLayout();
@@ -753,7 +810,7 @@ private:
             }
         }
         if (Count() == 0)
-            ui.Text(T(L"This device hasn’t said yet which LEDs it has."), fmt_chip, area, c.text_secondary);
+            ui.Text(T(L"The LEDs of this device aren’t known yet."), fmt_chip, area, c.text_secondary);
         // The box being drawn around keys
         if (drag == Drag::Keys && std::max(std::fabs(to_x - from_x), std::fabs(to_y - from_y)) * size > 4.f) {
             auto o = Origin();
@@ -1007,8 +1064,12 @@ public:
             return;
         pressing = on;
         pressed_any = false;
+        last_pressed.key = 0;
         Timer(timer_pressing, on ? pressing_ms : 0);
         Relayout();
+        // (the keyboard is on the keys, and nothing else tells who can't see that it acts differently now)
+        if (owner)
+            owner->Say(on ? std::wstring(T(L"Press the keys you want to select. To finish, press Esc twice, click anywhere, or wait a few seconds.")) : Summary());
     }
 
 private:
@@ -1071,7 +1132,7 @@ private:
             break;
         case Part::Cancel:
             if (owner)
-                owner->Close(false);
+                owner->Close(true); // (as Esc and the window's X: changes aren't lost with one click)
             break;
         case Part::Keys:
         case Part::Hue:
@@ -1090,9 +1151,10 @@ public:
     //-----------------------------------------------------------------------
     // Mouse
 
+    /// (the last one made is the one on top)
     int ElementAt(float x, float y) const
     {
-        for (size_t i = 0; i < elements.size(); i++) {
+        for (size_t i = elements.size(); i-- > 0;) {
             auto r = elements[i].rect;
             if (elements[i].part == Part::Hue || elements[i].part == Part::Saturation)
                 r.left -= thumb_r, r.right += thumb_r;
@@ -1387,15 +1449,33 @@ private:
     }
 
 public:
-    /// A key while "Press a key" is on; false: it isn't, and the key does what it always does
-    bool PressedForSelection(WPARAM key, LPARAM info)
+    /**
+     * A key while "Press a key" is on; false: it isn't, or it ends here, and the key does what it always
+     * does. Every key is one that can be meant, Tab and Esc too; so that nobody is held here by the
+     * keyboard, Esc pressed twice or with Shift (`shift`) ends it, and Alt+F4 closes the window as ever.
+     */
+    bool PressedForSelection(WPARAM key, LPARAM info, bool shift = false)
     {
         if (!pressing)
             return false;
         // (one held down repeats: it is selected already, or is the Enter that turned this on)
         if ((info & 1 << 30) && !(info & LPARAM(1) << 31))
             return true;
-        if (unsigned scan = key_names::ScanOfMessage(key, info))
+        const unsigned scan = key_names::ScanOfMessage(key, info);
+        constexpr unsigned esc = 0x01, left_shift = 0x2A, right_shift = 0x36, alt = 0x38, right_alt = 0x138;
+        const bool closes = key == VK_F4 && (info & 1 << 29);
+        if (closes || (key == VK_ESCAPE && (shift || last_pressed.key == esc))) {
+            const unsigned part = last_pressed.key;
+            if (closes ? part == alt || part == right_alt : part == esc || part == left_shift || part == right_shift) {
+                for (size_t i = 0; i < last_pressed.selection.size() && i < size_t(Count()); i++)
+                    editor.Select(i, last_pressed.selection[i]);
+                cell = last_pressed.cell, anchor = last_pressed.anchor;
+            }
+            SetPressing(false);
+            return !closes;
+        }
+        if (scan) {
+            last_pressed = { scan, editor.Selection(), cell, anchor };
             for (int i = 0; i < Count(); i++) {
                 if (Cells()[size_t(i)].scan != scan)
                     continue;
@@ -1411,6 +1491,7 @@ public:
                 Relayout();
                 break;
             }
+        }
         return true;
     }
 
