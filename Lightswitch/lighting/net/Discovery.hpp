@@ -40,6 +40,9 @@ public:
     /// Looks for `ms`, or until `stop`; `kinds` has a bit for each Kind (Govee isn't looked for
     /// here). `found` is called on this thread, for each light once; it says whether to go on.
     virtual void Find(unsigned kinds, unsigned ms, HANDLE stop, const std::function<bool(const Found&)>& found) = 0;
+    /// False where Windows can't look for lights at all (its functions for that came with later versions
+    /// of Windows 10): Find then finds nothing, whatever there is
+    virtual bool Available() const { return true; }
 };
 /// Windows' multicast DNS
 std::unique_ptr<Finder> WindowsFinder();

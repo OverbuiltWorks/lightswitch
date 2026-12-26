@@ -176,6 +176,7 @@ void WINAPI Resolved(DWORD status, void* context, PDNS_SERVICE_INSTANCE instance
 class DnsFinder final : public Finder
 {
 public:
+    bool Available() const override { return TheDns().ready; }
     void Find(unsigned kinds, unsigned ms, HANDLE stop, const std::function<bool(const Found&)>& found) override
     {
         const Dns& dns = TheDns();

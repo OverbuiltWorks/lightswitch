@@ -617,6 +617,8 @@ struct ListFinder final : Finder
     std::mutex mutex;
     std::vector<Found> there;
     std::atomic<int> searches { 0 };
+    bool able = true;
+    bool Available() const override { return able; }
     void Find(unsigned kinds, unsigned ms, HANDLE stop, const std::function<bool(const Found&)>& found) override
     {
         searches++;
@@ -749,6 +751,17 @@ void WledTests()
     Check(Until([&] { return Done(*m, Progress::State::Searched); }) && m->Candidates().size() == 1, "WLED: found");
     std::string key = "net|wled|" + wled.mac;
     Check(m->Lights().empty() && store->lights.empty(), "WLED: found isn't added");
+    Check(!m->GetProgress().mdns_unavailable, "WLED: this Windows can look for it");
+    {
+        // An old Windows 10, which can't: that is said, and isn't "nothing found"
+        auto unable = std::make_shared<ListFinder>();
+        unable->able = false;
+        Options old_windows = Test(unable);
+        auto there = Manager::Make(std::make_shared<MemoryStore>(), old_windows);
+        there->Search();
+        Check(Until([&] { return Done(*there, Progress::State::Searched); }) && there->GetProgress().mdns_unavailable, "a Windows without the search says so");
+        there->Stop();
+    }
     m->Add(key);
     Check(m->Lights().size() == 1 && m->Lights()[0].light.leds == 30 && m->Lights()[0].light.name == L"Anna's shelf" && store->lights.size() == 1,
           "WLED: added");
