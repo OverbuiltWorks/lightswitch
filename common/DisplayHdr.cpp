@@ -96,12 +96,12 @@ bool HasHdrRequests()
     return yes;
 }
 
-State StateFromModeRequest(const Route& route, bool& answered)
+State StateFromModeRequest(const Route& route, long& error)
 {
     Request<DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO_2> info(DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO_2, route.adapter,
                                                           route.target);
-    answered = info.Ask();
-    if (!answered || !info.highDynamicRangeSupported)
+    error = DisplayConfigGetDeviceInfo(&info.header);
+    if (error != ERROR_SUCCESS || !info.highDynamicRangeSupported)
         return State::Unavailable;
     bool in_hdr = info.activeColorMode == DISPLAYCONFIG_ADVANCED_COLOR_MODE_HDR;
     return in_hdr ? State::On : State::Off;
@@ -123,11 +123,10 @@ State StateFromAdvancedColour(const Route& route)
 State ReadState(const Route& route)
 {
     if (HasHdrRequests()) {
-        bool answered = false;
-        State state = StateFromModeRequest(route, answered);
-        if (answered)
+        long error = 0;
+        State state = StateFromModeRequest(route, error);
+        if (!OlderRequestHelps(error))
             return state;
-        // A driver that doesn't take the new request still takes the old one
     }
     return StateFromAdvancedColour(route);
 }
@@ -141,6 +140,10 @@ bool SendSwitch(const Route& route, bool on, SwitchStep& step)
         step.error = DisplayConfigSetDeviceInfo(&hdr.header);
         if (step.error == ERROR_SUCCESS)
             return true;
+        long error = 0;
+        StateFromModeRequest(route, error);
+        if (!OlderRequestHelps(error))
+            return false;
     }
     Request<DISPLAYCONFIG_SET_ADVANCED_COLOR_STATE> color(DISPLAYCONFIG_DEVICE_INFO_SET_ADVANCED_COLOR_STATE, route.adapter,
                                                            route.target);
@@ -196,6 +199,7 @@ void ReapplyCalibration()
 bool IsBuiltInTechnology(DISPLAYCONFIG_VIDEO_OUTPUT_TECHNOLOGY technology)
 {
     switch (technology) {
+    case DISPLAYCONFIG_OUTPUT_TECHNOLOGY_LVDS: // (a cable for panels: older laptops, all-in-one PCs)
     case DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INTERNAL:
     case DISPLAYCONFIG_OUTPUT_TECHNOLOGY_DISPLAYPORT_EMBEDDED:
     case DISPLAYCONFIG_OUTPUT_TECHNOLOGY_UDI_EMBEDDED:
@@ -250,6 +254,16 @@ struct SdrWhiteBody
 };
 
 } // namespace
+
+bool OlderRequestHelps(long error)
+{
+    return error == ERROR_INVALID_PARAMETER || error == ERROR_NOT_SUPPORTED || error == ERROR_INVALID_FUNCTION;
+}
+
+bool IsBuiltInConnection(std::uint32_t technology)
+{
+    return IsBuiltInTechnology(DISPLAYCONFIG_VIDEO_OUTPUT_TECHNOLOGY(technology));
+}
 
 State SystemState()
 {

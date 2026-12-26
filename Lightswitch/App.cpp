@@ -506,9 +506,8 @@ void Controller::AwayChanged()
     bool returned = std::exchange(nobody_there, now_gone) && !now_gone;
     if (returned && lighting)
         lighting->SomebodyBack();
-    if (hdr.SetAway(now_gone))
-        HdrChanged();
-    HdrWishDue();
+    if (!hdr.SetAway(now_gone))
+        HdrWishDue(); // (else once the state has been read)
 }
 
 /// The brightness service has looked at the displays: whether any of them is on has changed
@@ -2827,7 +2826,13 @@ LRESULT Controller::Handle(UINT message, WPARAM wparam, LPARAM lparam)
         return 0;
 
     case kMsgHdrSwitched:
-        HdrSwitchDone(wparam, lparam);
+        if (bool changed = false; hdr.TakeRead(wparam, lparam, changed)) {
+            if (changed)
+                HdrChanged();
+            HdrWishDue(); // (after a screen saver, whose end nothing tells)
+        } else {
+            HdrSwitchDone(wparam, lparam);
+        }
         return 0;
 
     case kMsgSelfTestDone:
@@ -2864,8 +2869,7 @@ LRESULT Controller::Handle(UINT message, WPARAM wparam, LPARAM lparam)
             audio_tray->FollowTaskbarDpi();
         if (lighting_tray)
             lighting_tray->FollowTaskbarDpi();
-        if (hdr.OnDisplayChange())
-            HdrChanged();
+        hdr.OnDisplayChange();
         if (settings::GetMonitorSwitch() || monitors.OffByUs())
             SetTimer(window, kTimerMonitors, 1500, nullptr); // (once the displays have settled)
         RedetectSoon(1000);
@@ -2963,11 +2967,7 @@ LRESULT Controller::Handle(UINT message, WPARAM wparam, LPARAM lparam)
         return 0;
 
     case WM_TIMER: {
-        bool hdr_moved = false;
-        if (hdr.OnTimer(wparam, hdr_moved)) {
-            if (hdr_moved)
-                HdrChanged();
-            HdrWishDue(); // (after a screen saver, whose end nothing tells)
+        if (hdr.OnTimer(wparam)) {
             // An answer from the moment of signing in may have been early, and the unlock it waits
             // for is then never told: the lights must not stay dark for it
             if (wparam == kTimerHdrPoll && lock_asked && !sessions::Watch::Locked())

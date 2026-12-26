@@ -72,10 +72,22 @@ struct SwitchStep
     /// afterwards, so this, not `after`, says whether the switch did anything.
     bool taken = false;
     long error = 0;                    ///< Windows' answer when it refused the request (0 when it took it)
-    /// Windows 11 24H2 and later: the answer to the older "advanced color" request, tried after
-    /// the HDR request was refused (0 when it was not tried or was taken)
+    /// Where both were tried: the answer to the older "advanced color" request, after the HDR
+    /// request was refused (0 when it was not tried or was taken; see OlderRequestHelps)
     long colour_error = 0;
 };
+
+/**
+ * Windows 11 24H2 has requests of its own for HDR. Whether the older "advanced color" ones may stand in
+ * for them, by what Windows answered (`error`) when asked which color mode the display is in: only where
+ * it doesn't know the question. Everywhere else the older ones are wrong there: they count an SDR
+ * display in Auto Color Management as one in HDR, and "off" would switch its color management off.
+ */
+bool OlderRequestHelps(long error);
+
+/// Whether a connection (a DISPLAYCONFIG_VIDEO_OUTPUT_TECHNOLOGY value) is one inside a laptop or an
+/// all-in-one PC
+bool IsBuiltInConnection(std::uint32_t technology);
 
 /**
  * Turns HDR on or off on every display that has it, leaving the ones already in that state
