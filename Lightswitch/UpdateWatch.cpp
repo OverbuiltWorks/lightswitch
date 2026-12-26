@@ -104,10 +104,10 @@ std::optional<Notice> Watcher::Finish()
             // (this one's own number: it may have been updated again since, by hand)
             std::wstring name = update::Wide((there ? update_window::OwnVersion() : *to).Text());
             if (there)
-                notice = { lang::Fill(T(L"Lightswitch was updated to %1"), { name }), T(L"Your settings are as they were."), false, false };
+                notice = { lang::Fill(T(L"Lightswitch was updated to %1"), { name }), T(L"Your settings are unchanged."), false, false };
             else
                 notice = { T(L"Lightswitch was not updated"),
-                           lang::Fill(T(L"The update to %1 didn't get through, so this is the version you had. If Lightswitch also runs for "
+                           lang::Fill(T(L"The update to %1 wasn't completed, so you still have the earlier version. If Lightswitch also runs for "
                                         L"another user of this PC, quit it there first, then try again."),
                                       { name }),
                            true, true };
@@ -184,7 +184,7 @@ std::optional<Notice> Watcher::OnMessage(LPARAM lparam)
         hdrlog::Write("Update: the latest release is %s; %s", found.Text().c_str(), tell ? "a notice says so" : "nothing to say");
         if (tell) {
             settings::SetVersionNote(VersionNote::Told, name);
-            notice = { lang::Fill(T(L"Lightswitch %1 is out"), { name }), T(L"Click here to see what's new and to update."), false, true };
+            notice = { lang::Fill(T(L"Lightswitch %1 is available"), { name }), T(L"Click here to see what's new and update."), false, true };
         }
     }
     Arm();

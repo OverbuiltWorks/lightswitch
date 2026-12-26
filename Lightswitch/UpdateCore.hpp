@@ -59,6 +59,39 @@ struct Problem
     explicit operator bool() const { return error != Error::None; }
 };
 
+/// Whether GitHub can be asked again at `now` (Unix time): not before the time it named itself
+constexpr bool MayAskAgain(const Problem& p, uint64_t now) { return p.error != Error::RateLimited || p.detail <= now; }
+
+/// Whether "Try again" after a failed download or installation goes on with the release that is known
+/// already. Only where that itself may be out of date, or its files are not the right ones, is GitHub asked
+/// for the latest release again: it answers only so many questions an hour.
+constexpr bool GoesOnWithRelease(Error e)
+{
+    switch (e) {
+    case Error::Address:
+    case Error::Malformed:
+    case Error::Server:
+    case Error::NoFiles:
+    case Error::Checksum:
+    case Error::OtherVersion:
+    case Error::Signature:
+    case Error::Archive:
+        return false;
+    default:
+        return true;
+    }
+}
+
+/// What a download is doing, by the bytes that have come: before the first one and after the last one the
+/// bar would stand still at 0% or 100%
+enum class Stage
+{
+    Connecting,
+    Loading,
+    Checking, ///< its checksum and who signed it
+};
+constexpr Stage StageOf(uint64_t done, uint64_t total) { return !done ? Stage::Connecting : done < total ? Stage::Loading : Stage::Checking; }
+
 //---------------------------------------------------------------------------------------------
 // Version numbers
 

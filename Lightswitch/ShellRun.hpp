@@ -29,9 +29,10 @@ bool RestartThroughDesktop(const std::wstring& exe, const std::wstring& args, co
 /// Runs a program by its full path through a UAC prompt. With `wait`, waits up to `wait_ms` for
 /// it to finish and puts its exit code in `exit_code`. Returns whether it started (and, when
 /// waited for, finished in time). `start_error` gets why it did not start (ERROR_CANCELLED: the
-/// prompt was answered No), 0 when it started.
+/// prompt was answered No), 0 when it started. `owner`: the window (an HWND) that asks for it: the prompt
+/// comes in front of it, not behind it or as a blinking button on the taskbar only.
 bool RunElevated(const std::wstring& exe, const std::wstring& params, const std::wstring& dir, bool wait, bool hidden,
-                 uint32_t wait_ms = 30000, unsigned long* exit_code = nullptr, unsigned long* start_error = nullptr);
+                 uint32_t wait_ms = 30000, unsigned long* exit_code = nullptr, unsigned long* start_error = nullptr, void* owner = nullptr);
 
 } // namespace shell_run
 

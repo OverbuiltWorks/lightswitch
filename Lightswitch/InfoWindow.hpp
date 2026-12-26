@@ -42,7 +42,7 @@ struct Page
     std::vector<Choice> choices;
     std::vector<Button> buttons;
     int enter = 0;                       ///< the button that Enter presses and that has the focus at first; 0: the first one
-    int closes = 0;                      ///< the button Escape and the window's X stand for; 0: they do nothing
+    int closes = 0;                      ///< the button Escape and the window's X stand for; 0: none, and the X is gray
     bool icon = false;                   ///< the program's icon beside the heading
     bool shield = false;                 ///< ... or, with `icon`, the shield of what asks for administrator rights
 };
@@ -60,7 +60,7 @@ public:
     bool Create(const std::wstring& caption, int width, HWND owner = nullptr);
     /// Shows this page: other contents, the window as high as they need, its middle kept
     void Set(const Page& page);
-    /// Only the progress and the text under the heading (no control is made anew)
+    /// Only the progress (-1: busy) and the text under the heading (no control is made anew)
     void SetProgress(int percent, const std::wstring& text);
     /// Whether a check box of the page is ticked now
     bool Ticked(int id) const;
@@ -87,6 +87,7 @@ private:
     bool compact = false; ///< the screen is too small for the page: its texts scroll
     bool closing = false;
     HWND focus = nullptr;
+    bool rebuilding = false; ///< the same page once more (another scale): nothing of it is news
 
     int Scale(int v) const { return MulDiv(v, int(dpi), 96); }
     void MakeFonts();

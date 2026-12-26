@@ -136,13 +136,14 @@ bool RestartThroughDesktop(const std::wstring& exe, const std::wstring& args, co
 }
 
 bool RunElevated(const std::wstring& exe, const std::wstring& params, const std::wstring& dir, bool wait, bool hidden, uint32_t wait_ms,
-                 unsigned long* exit_code, unsigned long* start_error)
+                 unsigned long* exit_code, unsigned long* start_error, void* owner)
 {
     if (start_error)
         *start_error = 0;
     ComScope com;
     SHELLEXECUTEINFOW sei = { sizeof(sei) };
     sei.fMask = SEE_MASK_NOASYNC | SEE_MASK_NOCLOSEPROCESS;
+    sei.hwnd = static_cast<HWND>(owner);
     sei.lpVerb = L"runas";
     sei.lpFile = exe.c_str();
     sei.lpParameters = params.empty() ? nullptr : params.c_str();
