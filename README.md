@@ -69,7 +69,7 @@ or newer) or Windows 11.
   users and asks for administrator rights once. It upgrades an earlier version in place.
 - **`Lightswitch-<version>-portable.zip`** installs nothing: extract all its files to a folder
   and run `Lightswitch.exe`. It lacks only the sensor helper, which reads the memory and
-  mainboard sensors for the stats page and resets the display's USB port when the
+  motherboard sensors for the stats page and resets the display's USB port when the
   screen drops off.
 
 **Windows may warn you.** The files are signed from 0.12.1 on, but SmartScreen can still show "Windows
@@ -81,13 +81,13 @@ reason; in Edge, choose **Keep** in the download's **…** menu.
 To check a file, compare `Get-FileHash .\Lightswitch-<version>-Setup.exe` (in PowerShell) with
 `SHA256SUMS.txt` on the release page, or [build it yourself](docs/BUILDING.md).
 
-To update, choose **Look for a new version** in the menu, under **Help and troubleshooting**. It
-shows what is new and can install it. Lightswitch does not look by itself unless you tick **Tell me
+To update, choose **Check for updates** in the menu, under **Help and troubleshooting**. It
+shows what is new and can install it. Lightswitch does not look by itself unless you check **Tell me
 about new versions**. [How to update](docs/GUIDE.md#install-and-update).
 
 ## First start
 
-Lightswitch sits in the notification area: a yellow sun while HDR is on, grey otherwise.
+Lightswitch sits in the notification area: a yellow sun while HDR is on, gray otherwise.
 Windows 11 puts it behind the **^** arrow next to the clock at first; drag it onto the taskbar to
 keep it in sight.
 
@@ -96,8 +96,8 @@ keep it in sight.
 - **Right-click** it for the menu.
 - **Middle-click** it to switch HDR, on a PC with an HDR display.
 
-**Nothing changes until you switch it on.** At first every lighting switch is off and each
-device keeps its own lighting. Switch on the ones you want Lightswitch to drive.
+**Nothing changes until you turn it on.** At first every lighting switch is off and each
+device keeps its own lighting. Turn on the ones you want Lightswitch to drive.
 
 The [guide](docs/GUIDE.md) explains every page and setting.
 
@@ -121,7 +121,7 @@ check yours in [docs/DEVICES.md](docs/DEVICES.md).
   Gigabyte GeForce RTX 5080 graphics card
 
 **Tried with simulated devices only:** the smart lights, several Lian Li receivers or Universal
-Screens on one PC, and the sensor helper on mainboards with a Nuvoton chip, on Intel PCs' memory and
+Screens on one PC, and the sensor helper on motherboards with a Nuvoton chip, on Intel PCs' memory and
 on DDR4. **Key colors** has been used on one keyboard only, and **Beat** and **Spectrum** have
 followed only a test beat. If you have one of these, a report that it works is as welcome as one
 that it doesn't.
@@ -143,11 +143,11 @@ to you, please consider supporting OpenRGB, whose developers do the device work.
 ## What it connects to
 
 - **By itself: nothing outside your PC.** It talks to OpenRGB on this PC, if you use it.
-- **GitHub**, when you choose **Look for a new version** or **Update now** (a signed copy then also has
-  Windows check that the signing certificate wasn't revoked). Tick **Tell me about new
+- **GitHub**, when you choose **Check for updates** or **Update now** (a signed copy then also has
+  Windows check that the signing certificate wasn't revoked). Check **Tell me about new
   versions** and it also asks once a week. That is off at first.
 - **Your smart lights**, on your home network only, after you press **Find smart lights** or enter
-  an address. Then it talks to the lights you added, while they are switched on in Lightswitch.
+  an address. Then it talks to the lights you added, while they are turned on in Lightswitch.
 
 It sends nothing about you or your PC, and there are no usage statistics or crash reports.
 Pages open in your browser, and OpenRGB is downloaded by Windows' winget, only when you click for
@@ -162,7 +162,7 @@ Lightswitch itself never runs with administrator rights. These ask for them:
 
 - the installer (also when **Update now** starts it) and the uninstaller;
 - **Memory temperatures and CPU fan**, an optional sensor helper (installed copy only), when you
-  switch it on or off;
+  turn it on or off;
 - **Reconnect** for the USB display, **Restart OpenRGB** for an OpenRGB service, and
   **Close them** for a lighting program's services, each time;
 - **Install OpenRGB**, through winget, which asks for its own rights.
@@ -173,7 +173,7 @@ Details: [docs/HOW-IT-USES-RIGHTS.md](docs/HOW-IT-USES-RIGHTS.md). Security prob
 ## Remove it
 
 - **Installed:** Settings > Apps > Installed apps > Lightswitch > Uninstall.
-- **Portable:** untick **Start when signing in** if you ticked it, quit, and delete the folder.
+- **Portable:** uncheck **Start when signing in** if you checked it, quit, and delete the folder.
 
 Both leave your settings and the log. [How to remove those too](docs/GUIDE.md#removing-it).
 
@@ -190,7 +190,7 @@ Lightswitch builds on the work of others. The main ones:
 - [OpenRazer](https://github.com/openrazer/openrazer): the Razer protocol.
 - [libusb](https://libusb.info) and [tinyuz](https://github.com/sisong/tinyuz).
 
-The full list is in [CREDITS.md](CREDITS.md). Licence texts of the parts shipped with the program
+The full list is in [CREDITS.md](CREDITS.md). License texts of the parts shipped with the program
 are in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
 
 ## Code signing policy
@@ -202,7 +202,7 @@ the person installing or operating it. The full policy, with what was checked, i
 [docs/CODE-SIGNING-POLICY.md](docs/CODE-SIGNING-POLICY.md); what that means for earlier, unsigned versions is in
 [docs/UNSIGNED-BUILDS.md](docs/UNSIGNED-BUILDS.md).
 
-## Licence
+## License
 
 Lightswitch is free software under the GNU General Public License, version 3 or (at your option)
 any later version. See [LICENSE](LICENSE).

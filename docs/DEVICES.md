@@ -83,7 +83,7 @@ Brightness has a slider per display:
   "SDR content" sets Windows' brightness for SDR content (80 to 480 nits) and is shown while
   HDR is on. "Monitor backlight" is the monitor's own setting and is shown while HDR is off.
   Most monitors ignore it in HDR mode, so with HDR on it is left out, unless "Monitor
-  backlight while HDR is on" is ticked in Settings; then it is shown under SDR content, until
+  backlight while HDR is on" is checked in Settings; then it is shown under SDR content, until
   the monitor is seen to ignore it. Windows tells other programs nothing when the SDR content
   brightness changes, and a Chromium-based program reads it again only when it is clicked or
   hears of a change to the screen's work area on the hidden window it watches displays with.
@@ -110,7 +110,7 @@ description. It asks for the lamp positions, and sends colors, only after you sw
 device on. The lamp positions include which key each lamp belongs to, if a keyboard says so; **Key
 colors** uses that.
 
-If Dynamic Lighting is switched on in Windows (Settings > Personalization > Dynamic Lighting),
+If Dynamic Lighting is turned on in Windows (Settings > Personalization > Dynamic Lighting),
 Windows drives these devices in the background. Lightswitch then leaves them to Windows, says so
 on the Lighting page and offers a button to open those settings. Turn Dynamic Lighting off there
 if you want Lightswitch to drive them. On a PC where the setting was never touched, Lightswitch
@@ -123,7 +123,7 @@ a Dynamic Lighting device has the same USB vendor and product id as a controller
 Lightswitch leaves it to OpenRGB and does not list it a second time (the log says so). If it was
 being driven when OpenRGB's copy appeared, it is handed back and OpenRGB's colors are sent
 again. Where OpenRGB reaches the board another way (over SMBus), both are listed with a note;
-switch on only one of the two.
+turn on only one of the two.
 
 ### OpenRGB
 
@@ -173,11 +173,11 @@ add parts one by one (**Add part**) with a name, an LED count and a group, then 
 **Apply**. Each part becomes a row of its own
 with its own switch and color, under the group chosen for it; LEDs left over after the last
 part form a part named Rest. **Identify** lights every part in a different color, so the order
-along the chain shows. **Don't split** makes it one row again. A part that is switched off is dark
+along the chain shows. **Don't split** makes it one row again. A part that is turned off is dark
 while the rest of the header stays lit.
 
-A zone or part that is switched off while other zones of the same controller stay on is sent
-black once. A controller that is switched off altogether gets back the mode it had; when that
+A zone or part that is turned off while other zones of the same controller stay on is sent
+black once. A controller that is turned off altogether gets back the mode it had; when that
 mode is the direct one, which shows whatever was sent last, the zones Lightswitch lit are
 darkened first. On quit, the last colors stay. A controller without direct control is set to
 its own mode at brightness 0 where that mode has a brightness; where it has none, its colors are
@@ -202,7 +202,7 @@ better.
   next frame, within a second. A wireless mouse is reached through its dock or receiver, so
   switching on one of them lets Lightswitch ask the other for its firmware and serial number;
   lighting commands, including the first look at how many LEDs a device has, go only to the device
-  you switched on. While the mouse is plugged in by its cable, it is sent its colors over the cable
+  you turned on. While the mouse is plugged in by its cable, it is sent its colors over the cable
   only, not through the dock; a mouse of the same model that moves through the dock meanwhile is
   another one and is driven through the dock as before. A wireless mouse that has gone to sleep is
   tried again every half hour, as soon as it moves after a pause, and every two minutes while it
@@ -220,12 +220,12 @@ better.
   is set to its level again at once, and the Mouse Dock Pro, which doesn't say its brightness, within
   about half a minute. Only a dim keyboard, a press or two from 0, may stay dark until somebody is
   back, as its own keys could have done that. To have the lights go out while you are away, use
-  **Lighting off when the monitors are off**. When a device is switched off,
+  **Turn off lighting when the monitors are off**. When a device is turned off,
   Lightswitch stops sending and Synapse takes over again. The exception: Lightswitch keeps a Chroma
   SDK session open in Synapse so that Synapse stands back, and while a dock, a stand, another
   accessory, a Razer LampArray device or a Razer device Lightswitch has not yet identified is
   driven, or when Synapse takes that session's effect for none of the kinds of device driven, the
-  session covers every kind of Razer device, so a device switched off can stay dark. As an
+  session covers every kind of Razer device, so a device turned off can stay dark. As an
   alternative, with Synapse 3, Lighting setup can switch Razer to Synapse's Chroma SDK, where Synapse
   decides which devices show the colors. Synapse 4 takes such colors and shows none of them, so the
   option is not there with it. Lightswitch never closes Synapse: it also keeps the buttons' assignments,
@@ -246,7 +246,7 @@ better.
   back, unplug the screen's USB cable, or the PC's power, and plug it in again. The screen's own hub
   can also fail to come up after a restart: Windows then lists an "Unknown USB Device (Device
   Descriptor Request Failed)" where it was, neither the LCD nor the ring is on USB, and the screen
-  is not listed. Reconnect cannot reach it then. With the screen switched on, the log says once what
+  is not listed. Reconnect cannot reach it then. With the screen turned on, the log says once what
   Windows shows where the screen was ("the Universal Screen is switched on but not on USB: ...").
   With two screens, Reconnect restarts the hub of the one with a part missing.
 - **Untested: Lian Li wireless fans, coolers and case lighting** paired to an SL V3 receiver (UNI
@@ -255,13 +255,13 @@ better.
   made from public documentation. The Vision 9.2 shows the stats page; of the others only the colors
   are set, and no fan or pump speed is ever sent. Fans of an unknown
   type, or of different types on one chain, are not listed. Fans set in L-Connect to follow the
-  mainboard's lighting are sent nothing. They stay off until you switch them on.
+  motherboard's lighting are sent nothing. They stay off until you turn them on.
 - **Alienware monitors**, by known product only: the AW3225QF and the AW3423DWF. The AW2725QF
   needs a key that Alienware Command Center ships. Lightswitch does not include it. It reads
   `AW2725QF_ODMKey.bin` from an installed Alienware Command Center, or from
   `%APPDATA%\Lightswitch\keys\AW2725QF.bin` if you copy the file there, then Rescan. Without the
   key the monitor is listed without a switch.
-  A monitor switched off at its own button leaves USB, usually within seconds, sometimes only
+  A monitor turned off at its own button leaves USB, usually within seconds, sometimes only
   minutes later (an AW3225QF once stayed about five minutes); until it has left, its lighting
   interface is still listed. Once it has left, Lightswitch cannot change its lights until it is
   back, lights out included. What they show while it is off is set in the monitor's own menu
@@ -293,29 +293,29 @@ add one is in the [guide](GUIDE.md#smart-lights).
   off, when the PC sleeps or shuts down and when Lightswitch quits. A light that doesn't answer is
   tried again less and less often, at most five minutes apart; **Rescan** tries at once.
 
-**Off means dark.** (Smart lights are given back instead, unless **Dark with the PC** is ticked for
+**Off means dark.** (Smart lights are given back instead, unless **Dark with the PC** is checked for
 them.)
 
-- The master Lighting switch turns everything that is switched on dark, and keeps it dark
-  (also after a restart) until you switch it on again. Nothing is handed back: Lightswitch goes
+- The master Lighting switch turns everything that is turned on dark, and keeps it dark
+  (also after a restart) until you turn it on again. Nothing is handed back: Lightswitch goes
   on driving those devices, with black.
-- A device, zone or group that you switch off by itself goes dark too. A Lian Li Strimer, the
+- A device, zone or group that you turn off by itself goes dark too. A Lian Li Strimer, the
   Universal Screen's ring and its LCD get a black frame (the LCD: its backlight off) and are
   then let go, as is an OpenRGB device. A Razer device, a Windows Dynamic Lighting device and an
   Alienware monitor would be lit again by their own software the moment they were let go, so
   Lightswitch holds them dark for as long as it runs; after a restart a device that is
-  switched off is not touched.
-- When the session is locked, the displays switch off or the PC goes to sleep, everything that
-  is switched on goes dark, as with the master switch, and comes back when you unlock, the
+  turned off is not touched.
+- When the session is locked, the displays turn off or the PC goes to sleep, everything that
+  is turned on goes dark, as with the master switch, and comes back when you unlock, the
   displays come on or the PC wakes. The master switch and the stored settings are not
-  changed. "Lighting off when locked or asleep" and "Lighting off when the monitors are off" in
+  changed. "Turn off lighting when locked or asleep" and "Turn off lighting when the monitors are off" in
   the settings menu switch this off, each for its part.
 - The same happens when no display is on any more, seen on two looks at least 3 seconds apart
   (so about 3 seconds after Windows notices the change, up to about 8 seconds for a monitor
   Windows keeps listing that only stops answering). A
   display counts as off when it is virtual (the display a game streaming or remote desktop
   program adds, also where it reports HDMI; a tablet used as a screen through such a program
-  counts too), when Windows still lists it with no monitor behind it (a monitor switched off
+  counts too), when Windows still lists it with no monitor behind it (a monitor turned off
   with its own button often looks like that), or when a monitor that has answered DDC/CI before
   (in this run or an earlier one: Lightswitch remembers which do) has stopped answering. When
   Lightswitch starts, or the PC is unlocked or wakes, while Windows' list of displays holds only
@@ -323,9 +323,9 @@ them.)
   outset, without waiting for the looks. The lights come back as soon as a monitor answers again
   or a new display appears. A monitor never seen answering DDC/CI cannot be told apart from one
   that is on, so while one of those is connected the lights stay on. A monitor that answered
-  DDC/CI before and stops answering while you use the keyboard or mouse (DDC/CI switched off in its
+  DDC/CI before and stops answering while you use the keyboard or mouse (DDC/CI turned off in its
   menu, or a KVM switch, dock or adapter that does not pass it on) counts as on: after a few touches
-  over several seconds it is no longer taken to be switched off, and the lights stay on or come back.
+  over several seconds it is no longer taken to be turned off, and the lights stay on or come back.
   It is counted again once it answers DDC/CI.
 - Signing out or shutting down: the lights go dark when Windows tells Lightswitch to close,
   before the other programs, and are left dark instead of being handed back to their own
@@ -335,14 +335,14 @@ them.)
   calls the sign-out or shut-down off, the lights stay dark until Lightswitch is started again.
   At the next start Lightswitch takes the devices over as usual.
 - A switch, or brightness 0, makes something dark; there is no "off" effect.
-- A device that was never switched on is never written to.
+- A device that was never turned on is never written to.
 - Quitting Lightswitch from its menu hands every device back to its own software. Devices
   without any (Lian Li, an OpenRGB device in its direct mode) then keep showing what they
-  showed last. Signing out or shutting down with "Lighting off when locked or asleep" on is the
+  showed last. Signing out or shutting down with "Turn off lighting when locked or asleep" on is the
   exception, as described above.
 
 If a device is reachable both through OpenRGB and through Lightswitch's own driver, both are
-listed, with a note. Switch on only one of the two.
+listed, with a note. Turn on only one of the two.
 
 ## Programs that get in the way
 
@@ -434,7 +434,7 @@ The report has these parts, top to bottom:
          backend: OpenRGB | type: DRAM | group: Memory | id: ffd54f87
          LEDs: 8 | direct control: yes | switch: off
          vendor program that may hold it: none running
-         zone 'DRAM': group Memory, 8 LEDs, linear, switch off
+         zone 'DRAM': group Memory, 8 LEDs, linear, turn off
    ```
 
    - `OpenRGB:` how many devices OpenRGB reported, and whether OpenRGB is installed, running as
@@ -448,10 +448,10 @@ The report has these parts, top to bottom:
    - For each zone: its group, LED count, layout and switch.
 6. **Sensor helper (Memory temperatures and CPU fan):** whether `lsw-sensors.exe` is there
    (installed version only), whether Memory temperatures and CPU fan are on, what its last
-   memory reading said, and its mainboard reading: the sensor chip id and port, each fan header's
+   memory reading said, and its motherboard reading: the sensor chip id and port, each fan header's
    speed and control value (percent), which one is the CPU fan and which the pump header, each
    temperature input and which is the CPU's, or why there is none. It also says whether fan
-   control is locked, and if not, what it does and its last events. The mainboard is read on
+   control is locked, and if not, what it does and its last events. The motherboard is read on
    boards with an ITE Super I/O chip (IT8613E, IT8620E, IT8625E, IT8628E, IT8631E, IT8638E,
    IT8686E, IT8688E, IT8689E, IT8696E, IT8721F, IT8728F, IT8771E, IT8772E) or a Nuvoton one
    (NCT6776, NCT6779, NCT6791 to NCT6793, NCT6795 to NCT6799, NCT6683, NCT6686, NCT6687; tried

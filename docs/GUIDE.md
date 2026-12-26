@@ -34,11 +34,11 @@ The release has two files, plus `SHA256SUMS.txt` with their checksums:
   `Lightswitch.exe` there. Run from inside the zip, or copied out on its own, it starts without
   the Lian Li devices, which need `libusb-1.0.dll` next to it. Nothing is installed. Everything
   works except what the sensor helper (`lsw-sensors.exe`) does: memory temperatures, the CPU
-  temperature, fan and pump speeds from the mainboard, and resetting the Universal Screen's USB
+  temperature, fan and pump speeds from the motherboard, and resetting the Universal Screen's USB
   port by itself when the screen drops off USB. The helper comes only with the installer (see
   [Administrator rights in detail](#administrator-rights-in-detail)).
 
-**Updates.** Choose **Look for a new version** in the menu, under **Help and troubleshooting**.
+**Updates.** Choose **Check for updates** in the menu, under **Help and troubleshooting**.
 Lightswitch asks GitHub for the latest release and shows what is new. **Update now** then:
 
 - for an **installed copy**, downloads the installer, checks it and starts it. Windows asks for
@@ -56,7 +56,7 @@ The check compares the file's size and its SHA-256 checksum with `SHA256SUMS.txt
 page and with the checksum GitHub itself keeps. A signed copy also asks
 for the same signer as its own (see [CODE-SIGNING-POLICY.md](CODE-SIGNING-POLICY.md)).
 
-Lightswitch doesn't look by itself. Tick **Tell me about new versions** in the settings menu and it
+Lightswitch doesn't look by itself. Check **Tell me about new versions** in the settings menu and it
 asks GitHub once a week, 15 to 30 minutes after its start at the earliest, and shows one notice for
 a new version. It never downloads by itself.
 
@@ -65,7 +65,7 @@ Lightswitch, then extract the new zip over the old folder. An installer replaces
 none: if another program is using one of them, it names the file and lets you try again, and if you
 cancel, the version you had stays.
 
-**From portable to installed.** Run the installer and leave **Start Lightswitch now** ticked on its
+**From portable to installed.** Run the installer and leave **Start Lightswitch now** checked on its
 last page. It quits the portable copy and starts the installed one, which takes over **Start when
 signing in** too. Then delete the portable folder.
 
@@ -86,14 +86,14 @@ they are unless one of these, or `/STARTMENU` or `/NODESKTOP`, says otherwise.
 | 3 | This Windows is too old |
 | 4 | Another installer or uninstaller of Lightswitch is open |
 | 5 | Lightswitch could not be closed |
-| 6 | Installed, but **Memory temperatures and CPU fan** is off and has to be switched on again |
+| 6 | Installed, but **Memory temperatures and CPU fan** is off and has to be turned on again |
 | 8 | A file was in use or could not be written; the version that was there is back |
 | 9 | Not enough room on the drive; nothing was changed |
 
 ## First start
 
 Lightswitch appears as an icon in the notification area (you may need to open the arrow next to
-the clock to see it). The icon is a yellow sun while HDR is on and the same sun in grey
+the clock to see it). The icon is a yellow sun while HDR is on and the same sun in gray
 otherwise.
 
 - **Click** the icon to open the flyout. The **Display** page has the brightness sliders and
@@ -112,14 +112,14 @@ otherwise.
   drawn brighter or dimmer with the primary display's brightness.
 - **Right-click** opens the menu.
 
-**Nothing is controlled until you switch it on.** On first start the master Lighting switch and
-every device switch are off, and each device keeps its own lighting. Switch on the devices you want
-Lightswitch to drive, or press **Switch on all** at the top of the Lighting page (there with two or
+**Nothing is controlled until you turn it on.** On first start the master Lighting switch and
+every device switch are off, and each device keeps its own lighting. Turn on the devices you want
+Lightswitch to drive, or press **Turn on all** at the top of the Lighting page (there with two or
 more devices, but not while another lighting program that may hold them runs). A short guide is
 shown once, with buttons that open the flyout or the list of lights. It offers to start Lightswitch
-when you sign in and to tell you about new versions, and neither box is ticked.
+when you sign in and to tell you about new versions, and neither box is checked.
 
-<img src="images/lighting-first-start-dark.png" width="300" alt="The Lighting page on first start, with sample devices: devices grouped by type, every switch off">
+<img src="images/lighting-first-start-dark.png" width="300" alt="The Lighting page on first start, with sample devices: devices grouped by type, every turn off">
 
 Hold the pointer over a control that has only an icon (the color dot of a group or zone, a
 saved-color slot, the gear) and a tooltip says what it does.
@@ -152,7 +152,7 @@ saved-color slot, the gear) and a tooltip says what it does.
   `bluelightreductionstate`). It only touches the value when it matches the layout known from
   Windows 11, and hides the switch otherwise, so a future Windows update may make the switch
   disappear. **Not available on this PC** in the settings menu then says so. If Night light was
-  never used on the PC, switch it on once in Windows' own settings first. On some displays Night
+  never used on the PC, turn it on once in Windows' own settings first. On some displays Night
   light has no visible effect while HDR is on.
 - **Audio.** The volume of the default output and microphone, default devices, enhancements,
   spatial sound and each app's volume, on the Audio tab or in an icon of its own (see
@@ -167,7 +167,7 @@ saved-color slot, the gear) and a tooltip says what it does.
   **Screen** follows the colors of the main display, left to right along each zone.
   **Beat** pulses with the bass of whatever plays, and **Spectrum** shows low to high notes along
   each zone.
-  To make something dark, switch it off or set its brightness to 0. A color can be set for
+  To make something dark, turn it off or set its brightness to 0. A color can be set for
   everything, for a group or for one zone (see [The color editor](#the-color-editor)), and for
   single keys or LEDs (see [Key colors](#key-colors)).
 - **Smart lights.** WLED, Philips Hue, Nanoleaf and Govee lights on your home network (see
@@ -181,22 +181,22 @@ saved-color slot, the gear) and a tooltip says what it does.
   - **Undo** in the same menu brings back the lighting from before a scene, yours or ready-made,
     until you quit. After several scenes in a row it is the lighting from before the first.
   - **Save the current lighting as a scene…** saves your own, with the colors of single keys.
-    **Also remember which devices are on** is ticked at first. Unticked, the scene holds colors
+    **Also remember which devices are on** is checked at first. Unticked, the scene holds colors
     only, and the devices' switches and built-in modes stay as they are.
   - **Save a copy** makes one of your own from any scene. **Update with the current lighting**,
     **Rename** and **Delete** are for your own; updating and deleting ask first.
-  - A scene switches the lighting on if it is off. If no device is switched on, Lightswitch says
+  - A scene switches the lighting on if it is off. If no device is turned on, Lightswitch says
     what to do.
   - Scenes also come on with a hotkey, at a time of day, on an event, or with `lsw`.
-- **Lights out when nobody is looking.** Everything that is switched on goes dark, and comes back
+- **Lights out when nobody is looking.** Everything that is turned on goes dark, and comes back
   when you return. Two options in the settings menu, under **Lighting options**, say when; both are
-  on at first. **Lighting off when locked or asleep**: when the PC is locked or goes to sleep;
+  on at first. **Turn off lighting when locked or asleep**: when the PC is locked or goes to sleep;
   signing out and shutting down leave the lights dark too. **Lighting off when the monitors are
   off**: when Windows switches the displays off, or no display is on any more (the monitors
-  switched off with their own buttons, or only the virtual display of a streaming or remote desktop
-  program left). Untick that one to see your lights while you use the PC from afar. Smart lights light the room, so they have a rule of their own (see
+  turned off with their own buttons, or only the virtual display of a streaming or remote desktop
+  program left). Uncheck that one to see your lights while you use the PC from afar. Smart lights light the room, so they have a rule of their own (see
   [Smart lights](#smart-lights)).
-- **Experimental: monitors off while you use the PC from afar.** Off at first; switch it on in the
+- **Experimental: monitors off while you use the PC from afar.** Off at first; turn it on in the
   settings menu under **Experimental**. While a remote desktop or streaming program shows the PC on
   a virtual display, the Display page then has a **Monitors** switch. Off, the PC's own monitors
   leave Windows' desktop and go to sleep, and everything is on the virtual display. A question there
@@ -205,7 +205,7 @@ saved-color slot, the gear) and a tooltip says what it does.
   restarts, each where it was. On the lock screen, Windows
   lets no program turn them on: if the PC locks while they are off, unlock it through the virtual display,
   or restart it. Lightswitch keeps trying, and tries at once when you unlock. The switch is also in the icon's menu, as a hotkey and as `lsw monitors off`. Leave the
-  monitors switched on when you go: one that is off at its own button can't be turned on by any
+  monitors turned on when you go: one that is off at its own button can't be turned on by any
   program, and the switch then says so. In front of dark monitors, **Win+P** brings them back too.
   Windows' own Remote Desktop needs none of this: it blanks the monitors itself. It has not been
   tried with real monitors yet.
@@ -216,7 +216,7 @@ saved-color slot, the gear) and a tooltip says what it does.
 - **Export and import** of all your settings, as one text file, for a reinstall or a second
   PC.
 - **Hands devices back.** When you quit from the menu, each device goes back to its own
-  software (not at sign-out or shut-down: see Lights out above). A device you switch off goes
+  software (not at sign-out or shut-down: see Lights out above). A device you turn off goes
   dark (see [DEVICES.md](DEVICES.md)).
 - **Two people signed in.** Only the Lightswitch of whoever uses the PC drives the lights, sound
   devices, HDR and scenes. The other one hands everything back until its user returns.
@@ -233,7 +233,7 @@ saved-color slot, the gear) and a tooltip says what it does.
     same user. A saved scene comes before a ready-made one of the same name, and the ready-made
     ones answer to their English names in any language. `lsw brightness` moves the main
     brightness: a group or zone with a color of its own keeps its own.
-  - **Exit codes for the lighting:** 0 done, 1 done but no lighting device is switched on, 3 the
+  - **Exit codes for the lighting:** 0 done, 1 done but no lighting device is turned on, 3 the
     command line was not understood, 4 Lightswitch isn't running or doesn't answer, 5 no scene of
     that name.
 
@@ -267,7 +267,7 @@ button, or the menu key with it in focus, opens the same menu):
 
 - **Identify (flash for 10 seconds)**, to find which LEDs it is, on a zone that is driven.
 - **Key colors…** (**LED colors…** on a zone without keys), to give single keys or LEDs a color of
-  their own (see [Key colors](#key-colors)). A tick shows that some have one.
+  their own (see [Key colors](#key-colors)). A check mark shows that some have one.
 - **Number of LEDs…**, on a zone whose LED count can be set, such as an addressable header
   (most fans have 12 LEDs each).
 - **Split into parts…**, to divide a header that chains several fans into a row per fan, each
@@ -280,7 +280,7 @@ every device and zone with its switch, LED count, connection and notes, and has 
 switch a zone on or off, identify it, use the group's color, set its LED count (**Set**), split it
 (**Split…**) and color its keys or LEDs (**Key colors…** or **LED colors…**). It also has **Smart
 lights…**, **Rescan**, **Open diagnostics log** and **Run the self-test**. What only some PCs have is
-shown only on those: a status line for OpenRGB, Razer and Lian Li where they are there, the tick box
+shown only on those: a status line for OpenRGB, Razer and Lian Li where they are there, the check box
 **Drive Razer devices directly (not through Synapse’s Chroma SDK)** with a Razer device and Synapse 3
 running (Synapse 4 doesn't show other programs' colors, so there is no choice with it), **Restart
 OpenRGB** (**Start OpenRGB** when Lightswitch has none to restart) with OpenRGB installed, **Close
@@ -299,7 +299,7 @@ brightness, and its ring and its LCD are **LED ring 2** and **LCD 2**. This was 
 receivers and screens only.
 
 **Untested** in a row means that Lightswitch can drive the device from what is publicly known about
-it, but nobody has tried it yet. It stays off until you switch it on, **Switch on all** leaves it
+it, but nobody has tried it yet. It stays off until you turn it on, **Turn on all** leaves it
 alone, and so does the switch of a group that has other devices too. If you try one, please say on
 GitHub whether it works, with [a self-test report](#sending-a-self-test-report).
 
@@ -344,7 +344,7 @@ and send nothing. They were tried with a test beat so far, not with much music.
 - **Beat** pulses with the bass, in the second color on strong beats.
 - **Spectrum** goes from low notes in the first color to high notes in the second. A zone with a
   single LED shows the overall loudness.
-- Slow devices (memory, most graphics cards and mainboards, Alienware monitors and wireless Lian Li
+- Slow devices (memory, most graphics cards and motherboards, Alienware monitors and wireless Lian Li
   devices) show the overall loudness, smoothed.
 - The lights adapt to how loud the music is, so the volume sliders may change little. In silence
   they keep a low glow.
@@ -375,7 +375,7 @@ been tried so far, so please report a key that is in the wrong place on yours.
   **Undo** and **Redo** go through what you did.
 - **Clear all key colors…** (**Clear all LED colors…**) in a zone's **…** menu on the Lighting page
   does it for the whole device, all its zones, without opening the window. It asks first.
-- The device shows the colors while you choose, if it is switched on. **Save** keeps them, and
+- The device shows the colors while you choose, if it is turned on. **Save** keeps them, and
   **Cancel** drops them.
 
 A keyboard shows its keys where OpenRGB, Razer or the keyboard itself says where they are, named as
@@ -383,7 +383,7 @@ your Windows keyboard layout prints them. On a Razer keyboard the picture is the
 a smaller model has places in it without a key. The Razer Pro Type Ergo has 19 lights under all its
 keys: keys that share a light are selected and change together. A keyboard that doesn't say shows numbered LEDs,
 without **Press a key**. One driven through Windows Dynamic Lighting may say it only once it is
-switched on.
+turned on.
 
 Key colors are not there for zones run through Razer's Chroma SDK (Synapse), for devices with
 built-in modes only, and for a screen's backlight. At most 256 zones and 4,096 LEDs in each can have
@@ -418,8 +418,8 @@ another address later, Lightswitch finds it again.
 
 **When you are away from the PC.** Smart lights light the room, so they stay as they are while the
 PC is locked or its displays are off. (With the Screen effect, the last colors stay.) When Lighting
-is switched off, the PC sleeps or shuts down, or Lightswitch quits, each light goes back to what it
-showed before. After sleep the lights come on again once you have unlocked the PC. Tick **Dark with
+is turned off, the PC sleeps or shuts down, or Lightswitch quits, each light goes back to what it
+showed before. After sleep the lights come on again once you have unlocked the PC. Check **Dark with
 the PC (locked, asleep, shut down)** to have a light go off with the PC's own lights instead.
 
 **Forget** asks first, then gives the light back and removes it from this PC, with its key when no
@@ -462,13 +462,13 @@ written back to it. Lightswitch keeps only which devices you chose and their vol
   devices** below); moving a device doesn't switch the sound. A device with both an output and a
   microphone, such as a headset, moves in both lists. The order for calls follows, unless you gave
   calls their own.
-- **Enhancements** switches the device's audio enhancements on (tinted, with a tick) or off.
+- **Enhancements** switches the device's audio enhancements on (tinted, with a check mark) or off.
   **Spatial** names the spatial sound format in use; a click opens a menu of the formats Windows
-  offers. A button is greyed where the device has no such setting.
+  offers. A button is grayed where the device has no such setting.
 - **The … menu** of a device sets or unsets either default, mutes it, switches enhancements and
   spatial sound, disables it, and opens its properties in Windows. **Default device
   order** and **Device order for calls** show the order the role comes back in (see below), this
-  device ticked, with **Move up**, **Move down** and **Forget this device**.
+  device checked, with **Move up**, **Move down** and **Forget this device**.
 - **Devices that can't be used now** (disabled, or with nothing plugged into their jack) fold
   into one line under the others. Opened, a disabled one has **Enable**.
 - **Input.** The same for microphones. A microphone's level shows while an app records from it, and for
@@ -567,7 +567,7 @@ graphics card, memory and network.
 Where the numbers come from: the graphics card's from its driver and the clocks from Windows.
 The memory temperatures, the CPU temperature, the CPU fan and pump and the case fans come from
 the sensor helper (see [Administrator rights in detail](#administrator-rights-in-detail)) on
-mainboards with an ITE or a Nuvoton sensor chip. On others the CPU temperature comes from MSI
+motherboards with an ITE or a Nuvoton sensor chip. On others the CPU temperature comes from MSI
 Afterburner, and the CPU fan and pump from LibreHardwareMonitor or Open Hardware Monitor, while one
 of them runs.
 
@@ -576,7 +576,7 @@ of them runs.
 If the screen's picture freezes, or the screen is not found, press **Reconnect** on the Screen
 tab (or **Reconnect the screen** in Lighting setup): it restarts the screen's USB connection,
 like unplugging its cable and plugging it in again. Windows asks for administrator rights for
-that. When the whole screen is gone from USB, Reconnect is greyed out and the line under the
+that. When the whole screen is gone from USB, Reconnect is grayed out and the line under the
 screen's name says what to do instead; see below.
 
 When the screen drops off USB by itself, the sensor helper resets the USB port the screen sits
@@ -600,7 +600,7 @@ The gear in the flyout's bottom bar opens the settings menu:
 - **Lighting setup…**, **Scenes by time and event…**, **Stats page…**, **HDR for programs…**,
   **Hotkeys…**
 - **Start when signing in**, **Tell me about new versions**, **Monitor backlight while HDR is on**
-- **Lighting options**: Lighting off when locked or asleep, Lighting off when the monitors are off,
+- **Lighting options**: Turn off lighting when locked or asleep, Turn off lighting when the monitors are off,
   Lighting in its own notification icon,
   Memory temperatures and CPU fan
 - **Audio options**: Remember audio devices, Light up when microphone is muted, Audio in its own
@@ -619,7 +619,7 @@ Items for something this PC has never had (an HDR display, lighting, a Lian Li U
 sensor helper of an installed copy), and Night light where Windows' setting can't be read, are under
 **Not available on this PC**. Click one to read what it needs. It appears in its place once
 Lightswitch sees such a device. Something that was there before and isn't now, such as a monitor that
-is switched off, stays in its place, greyed, and says why. If you don't have it any more, choose it
+is turned off, stays in its place, grayed, and says why. If you don't have it any more, choose it
 under **Not available on this PC**: Lightswitch asks, and takes its controls away until one is
 connected again.
 
@@ -662,9 +662,9 @@ under [The stats page](#the-stats-page). Where each item is in the menu is under
 
 - **HDR for programs…** is a list of programs, by file name. Add one from its open window
   (**Add a running program…**) or by its file (**Add a file…**). While one of them runs in
-  your Windows session, HDR is switched on. When the last of them has ended, HDR goes back off,
+  your Windows session, HDR is turned on. When the last of them has ended, HDR goes back off,
   unless you switched HDR yourself in between or it was on already. With an empty list, nothing
-  is looked at. If Lightswitch or the PC is restarted meanwhile, HDR is switched off once
+  is looked at. If Lightswitch or the PC is restarted meanwhile, HDR is turned off once
   Lightswitch runs again and the program doesn't.
 - **Scenes by time and event…** sets times of day at which a scene comes on, for example 07:00
   Day and 22:30 Night, with a sound device and a microphone to make the defaults then (**Sound**
@@ -692,7 +692,7 @@ under [The stats page](#the-stats-page). Where each item is in the menu is under
   It starts Lightswitch when you sign in to Windows, for your account only.
 - **Tell me about new versions** is off at first. It asks GitHub once a week for the latest version
   and shows one notice when there is a newer one (see [Install and update](#install-and-update)).
-- **Lighting off when locked or asleep** and **Lighting off when the monitors are off** are on at
+- **Turn off lighting when locked or asleep** and **Turn off lighting when the monitors are off** are on at
   first; what they do is described under [The features in detail](#the-features-in-detail). Up to
   0.11.1 they were one option; an update sets both as that one was. A monitor that has never answered DDC/CI
   cannot be told apart from one that is on, so while one is connected the lights stay on when
@@ -703,11 +703,11 @@ under [The stats page](#the-stats-page). Where each item is in the menu is under
   first. On, that page leaves the flyout for a tray icon of its own (see
   [The Audio tab](#the-audio-tab)).
 - **Monitor backlight while HDR is on** is off at first. Most monitors ignore their backlight
-  setting in HDR mode, so while HDR is on only the SDR content slider is shown. Tick this for a
+  setting in HDR mode, so while HDR is on only the SDR content slider is shown. Check this for a
   monitor that does act on it: its Monitor backlight slider is then shown in HDR too, under SDR
   content. A monitor that is then seen to ignore it loses that slider again.
 - **Memory temperatures and CPU fan** is off at first and comes only with the installer: it
-  brings the memory temperatures, and the CPU temperature and fan speeds from the mainboard, to
+  brings the memory temperatures, and the CPU temperature and fan speeds from the motherboard, to
   the stats page, and resets the Universal Screen's USB port when the screen drops off USB. See
   [Administrator rights in detail](#administrator-rights-in-detail).
 - **Export settings…** writes everything Lightswitch stores for you to one text file: the switches,
@@ -763,11 +763,11 @@ By itself, nothing outside your PC. This is all there is:
 
 | Where | When | How to keep it off |
 |---|---|---|
-| GitHub (github.com, api.github.com and \*.githubusercontent.com) | You choose **Look for a new version**, click the notice about a new version, or press **Update now** | Don't choose it |
+| GitHub (github.com, api.github.com and \*.githubusercontent.com) | You choose **Check for updates**, click the notice about a new version, or press **Update now** | Don't choose it |
 | The servers that say whether a signing certificate was revoked (Microsoft's, for Lightswitch's own) | You press **Update now** in a signed copy, and Windows doesn't know yet | Don't choose it |
-| GitHub (api.github.com) | Once a week while **Tell me about new versions** is ticked | Leave it unticked, as it is at first |
-| Your home network, to look for smart lights | You press **Find smart lights** or **Look there**. Also when a light you added and switched on doesn't answer, as it may have another address now | Don't press them, and add no smart lights |
-| The smart lights you added | While they are switched on in Lightswitch, and to pair, give back or forget them | Switch them off on the Lighting page, or press **Forget** |
+| GitHub (api.github.com) | Once a week while **Tell me about new versions** is checked | Leave it unchecked, as it is at first |
+| Your home network, to look for smart lights | You press **Find smart lights** or **Look there**. Also when a light you added and turned on doesn't answer, as it may have another address now | Don't press them, and add no smart lights |
+| The smart lights you added | While they are turned on in Lightswitch, and to pair, give back or forget them | Turn them off on the Lighting page, or press **Forget** |
 | OpenRGB on this PC (127.0.0.1) | While Lightswitch runs. This never leaves the PC | Nothing to keep off |
 
 The request to GitHub holds nothing about you, your PC or your version. GitHub sees your internet
@@ -779,22 +779,22 @@ package manager (winget) download OpenRGB after you confirm.
 ## Administrator rights in detail
 
 Lightswitch never runs with administrator rights. Started with "Run as administrator", it starts
-itself again as you. With User Account Control switched off, or in Windows' built-in Administrator
+itself again as you. With User Account Control turned off, or in Windows' built-in Administrator
 account, every program gets those rights; there it starts itself again with the rights taken out
 (not tried on such a PC yet). What needs them (**Memory temperatures and CPU fan**, restarting an
 OpenRGB service, **Reconnect**, closing a background service) may not work from Lightswitch there.
 Sign-in start is a plain per-user entry.
 
-- **Memory temperatures and CPU fan** shows the memory temperature, and from the mainboard's
+- **Memory temperatures and CPU fan** shows the memory temperature, and from the motherboard's
   sensor chip the CPU's temperature and the CPU fan's and pump's speed and percentage, on the
   Universal Screen's stats page. Memory temperatures need DDR5 modules, or DDR4 modules with a
-  sensor (many have none), on an AMD or Intel chipset. The mainboard's chip can be an ITE or a
+  sensor (many have none), on an AMD or Intel chipset. The motherboard's chip can be an ITE or a
   Nuvoton one. Intel memory, DDR4 and Nuvoton chips were tried with simulated hardware only. It also
   needs [PawnIO](https://pawnio.eu), a separate driver, and OpenRGB, whose folder has the PawnIO
-  modules it uses. If your mainboard's chip has no CPU temperature, an administrator can put
+  modules it uses. If your motherboard's chip has no CPU temperature, an administrator can put
   PawnIO's module `AMDFamily17.bin` (AMD Ryzen) or `IntelMSR.bin` (Intel) from
   [PawnIO.Modules](https://github.com/namazso/PawnIO.Modules/releases) beside `lsw-sensors.exe`; the
-  helper then reads the CPU's own sensor. Reading the memory sensors and the mainboard's sensor chip
+  helper then reads the CPU's own sensor. Reading the memory sensors and the motherboard's sensor chip
   needs administrator rights, so it is done by a small separate helper, `lsw-sensors.exe`, that
   reads those; it never sets a fan's speed. The helper also resets the Lian Li Universal
   Screen's USB port when the screen drops off USB (see
@@ -866,6 +866,6 @@ changes.
   `%LOCALAPPDATA%\Lightswitch`, for each account that used it. Two more folders exist only if
   they were used: `%APPDATA%\Lightswitch`, if you put the Alienware AW2725QF key file or a
   translation there, and `%TEMP%\Lightswitch`, if the self-test ever wrote its report there.
-- **Portable copy:** if you ticked **Start when signing in**, untick it in the settings menu
+- **Portable copy:** if you checked **Start when signing in**, uncheck it in the settings menu
   (otherwise the sign-in entry stays), then quit Lightswitch from its menu and delete the
   folder. Your settings, log and the other folders stay as above.

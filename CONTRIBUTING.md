@@ -19,7 +19,7 @@ Use the **Device report** form under [Issues](../../issues/new/choose). It asks 
 2. **The exact device model** and how it is connected (USB, a wireless receiver, a motherboard
    header, through OpenRGB).
 3. **What you expected, and what happened.** For example: "the keyboard is listed but stays
-   on Synapse's effect when I switch it on".
+   on Synapse's effect when I turn it on".
 4. **Other lighting programs** running at the same time (iCUE, Armoury Crate, Synapse, G HUB,
    SignalRGB and so on), and the OpenRGB version if you use it.
 
@@ -64,12 +64,12 @@ These rules protect people's hardware. A pull request that breaks one of them ca
   until the user has switched it on.
 - **Do not write to a device's stored settings** (its flash or saved profiles) unless that is
   the only way the device works, and then say so in the pull request.
-- **Hand the device back** when it is switched off and when the program quits.
+- **Hand the device back** when it is turned off and when the program quits.
 - **Read-only modes stay read-only.** `--selftest`, `--render-flyout` and `--render-stats` must
   never send anything to a device or change a setting.
 - **The tray program never gets administrator rights.** Do not add a way for it to ask for
   them. Anything that truly needs them belongs in `lsw-sensors.exe`, which takes no input and
-  does fixed jobs only: it reads the memory, mainboard and CPU sensors, it resets the one USB port
+  does fixed jobs only: it reads the memory, motherboard and CPU sensors, it resets the one USB port
   the Universal Screen sits on when the screen drops off USB, at most 27 times in a day, and it
   holds fan control, which is [locked](docs/HOW-IT-USES-RIGHTS.md#fan-control-locked). Discuss
   it first.
@@ -77,15 +77,15 @@ These rules protect people's hardware. A pull request that breaks one of them ca
 ## Where protocol knowledge comes from
 
 Every device-protocol contribution must say, in the pull request and in a comment at the top of
-the file, **where the protocol knowledge came from and under what licence**. For example:
+the file, **where the protocol knowledge came from and under what license**. For example:
 "packet layout from OpenRGB's FooController (GPL-2.0-or-later)", or "captured from my own
 device with USBPcap while the vendor app changed colors".
 
-- Code adapted from another project must have a licence compatible with GPL-3.0-or-later, and
+- Code adapted from another project must have a license compatible with GPL-3.0-or-later, and
   its copyright notice must be kept. Add it to `CREDITS.md`, and to `THIRD-PARTY-NOTICES.txt`
   if it is not under the GPL.
 - Do not submit code, keys, tables or firmware taken from a vendor's proprietary software or
-  SDK unless its licence allows it. Lightswitch does not ship the Alienware AW2725QF key for this
+  SDK unless its license allows it. Lightswitch does not ship the Alienware AW2725QF key for this
   reason.
 - Protocol facts learned from your own captures of your own device are fine. Say so.
 

@@ -6,7 +6,7 @@ The tray program (`Lightswitch.exe`) and the command-line tool (`lsw.exe`) never
 administrator rights; started elevated, the tray program starts itself again without them. The
 one feature that needs those rights, Memory temperatures and CPU fan, is done by a separate
 helper, `lsw-sensors.exe`: installed only by the installer, off by default, started by a
-machine-wide scheduled task as SYSTEM once the user switches it on (one UAC prompt). Through
+machine-wide scheduled task as SYSTEM once the user turns it on (one UAC prompt). Through
 PawnIO it reads the memory modules' temperature sensors on the SMBus and, from an ITE or Nuvoton
 sensor chip, the fan tachometers, the fan controls' current values and the temperature inputs (and,
 if an administrator put PawnIO's module for it there, the CPU's own sensor). For that it writes only

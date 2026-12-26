@@ -1,7 +1,7 @@
 # Credits
 
 Lightswitch is free software under the GNU General Public License, version 3 or (at your
-option) any later version. It stands on the work of the projects below. The licence texts of
+option) any later version. It stands on the work of the projects below. The license texts of
 the components shipped with the program are in `THIRD-PARTY-NOTICES.txt`.
 
 Lightswitch is not affiliated with or endorsed by any of these projects or by the makers of the
@@ -9,7 +9,7 @@ hardware it supports.
 
 ## Code this program is based on or contains
 
-| Project | What Lightswitch uses | Licence |
+| Project | What Lightswitch uses | License |
 |---|---|---|
 | [openrgb-wireless-strimer-plugin](https://github.com/dejaeghered/openrgb-wireless-strimer-plugin) by dejaeghered | The Lian Li SL V3 wireless receiver code (device list, RF framing and pacing, RGB upload, clock sync), adapted. That project credits lian-li-linux, SlackEight's lian-li-wireless and the SignalRGB HydroShift II plugin for the protocol. | GPL-2.0-or-later, used under GPL-3.0-or-later |
 | [OpenRGB](https://gitlab.com/CalcProgrammer1/OpenRGB) | The Alienware AW3423DWF login (key table and key derivation, by Ferréol Dubois Coli) and the AW3225QF packets (after Adam Honse's controller). | GPL-2.0-or-later, used under GPL-3.0-or-later |
@@ -18,9 +18,9 @@ hardware it supports.
 | [tinyuz](https://github.com/sisong/tinyuz) by housisong | Compression of the lighting animations uploaded to Lian Li wireless devices. | MIT |
 | [HDiffPatch](https://github.com/sisong/HDiffPatch) by housisong | Only its copy of libdivsufsort (by Yuta Mori), which tinyuz's compressor needs. | MIT |
 
-## Data under another licence
+## Data under another license
 
-| Project | What Lightswitch uses | Licence |
+| Project | What Lightswitch uses | License |
 |---|---|---|
 | [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) | The sensor helper's two board tables. `lsw-sensors/boards.inc` (ITE chips, 138 board names): which fan header and temperature input is the CPU's, which header is the CPU's second (the pump's), and which headers are plain case fans. `lsw-sensors/nuvoton-boards.inc` (Nuvoton chips, 83 board names): the CPU fan and the CPU's second header. Derived from its `SuperIOHardware.cs` and `Identification.cs` (commits 9e2d677 and ca27553) by reducing the names to indexes; both files stay under the MPL-2.0, whose text is in `THIRD-PARTY-NOTICES.txt`. | MPL-2.0 |
 
@@ -28,7 +28,7 @@ hardware it supports.
 
 No code was copied from these. They document how the hardware or software talks.
 
-| Project | What it documents | Licence |
+| Project | What it documents | License |
 |---|---|---|
 | [OpenRazer](https://github.com/openrazer/openrazer) | The Razer USB report layout, its checksum, the command classes and identifiers. | GPL-2.0-or-later |
 | [OpenRGB](https://gitlab.com/CalcProgrammer1/OpenRGB) | Its network protocol (the SDK documentation), which Lightswitch speaks to a running OpenRGB, its Razer and Alienware controllers, and the names of keys. | GPL-2.0-or-later |

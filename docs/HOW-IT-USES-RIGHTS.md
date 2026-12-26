@@ -11,13 +11,13 @@ to. To report a security problem, see [SECURITY.md](../SECURITY.md).
   `Lightswitch.exe` with "Run as administrator", it starts itself again without them and leaves.
 - The only feature that needs administrator rights is **Memory temperatures and CPU fan**. It is not
   done by the tray program but by a small separate helper, `lsw-sensors.exe`, which reads the memory
-  modules' temperature sensors and, from the mainboard's ITE or Nuvoton sensor chip, the fan speeds,
+  modules' temperature sensors and, from the motherboard's ITE or Nuvoton sensor chip, the fan speeds,
   the fans' control values and the temperature inputs (the CPU's among them), and publishes the
   numbers. It never sets a fan's speed, unless an administrator has unlocked fan control in a
   command prompt (see [Fan control](#fan-control-locked)). Its one other job: when a Lian Li
   Universal Screen drops off USB, it resets the one USB port the screen sits on, a port it finds
   itself and nobody can name to it (see below). It is off by default, is only in the installed
-  version, and asks for rights once (one UAC prompt) when you switch it on or off.
+  version, and asks for rights once (one UAC prompt) when you turn it on or off.
 - Three buttons ask for administrator rights each time you press them, for Windows' own tools
   in System32 with arguments Lightswitch fixes: **Restart OpenRGB** when OpenRGB runs as a
   service, **Reconnect** for the Universal Screen, and **Close them** when a lighting program it
@@ -26,7 +26,7 @@ to. To report a security problem, see [SECURITY.md](../SECURITY.md).
   installer, after its checks.
 - By itself, Lightswitch connects to nothing outside your PC, only to OpenRGB (127.0.0.1) and Nova
   Lite's volume pipe on it. It asks GitHub for the latest release when you choose **Look for a new
-  version**, or once a week while **Tell me about new versions** is ticked (off at first), and
+  version**, or once a week while **Tell me about new versions** is checked (off at first), and
   **Update now** downloads from there. If you add smart lights, it talks to those on your home
   network. The details are under [What it connects to](#what-it-connects-to).
 - The OpenRGB install that you confirm is downloaded by Windows' package manager (winget). **Full
@@ -48,9 +48,9 @@ done by a helper that reads nothing of the kind.
 |---|---|---|
 | `Lightswitch.exe` | Yours, always | HDR, brightness, lighting, the stats page, hotkeys, HDR for programs, lights out and the settings file need no more |
 | `lsw.exe` | Yours | Switching HDR needs no more, and the lighting is done by the running tray program |
-| `lsw-sensors.exe run` | SYSTEM, started by the scheduled task "Lightswitch memory sensors" | Reading the memory modules' sensors and the mainboard's sensor chip goes through PawnIO, which accepts only administrators; resetting a USB port needs administrator rights |
+| `lsw-sensors.exe run` | SYSTEM, started by the scheduled task "Lightswitch memory sensors" | Reading the memory modules' sensors and the motherboard's sensor chip goes through PawnIO, which accepts only administrators; resetting a USB port needs administrator rights |
 | `lsw-sensors.exe look` | Yours | Prints which port of the Universal Screen the helper would reset now, and why; reads only Windows' device list and the helper's note of the screen's port in HKLM (`HKLM\SOFTWARE\Lightswitch\ScreenPort`) |
-| `lsw-sensors.exe install` / `uninstall` | Administrator, one UAC prompt, when you tick or untick **Memory temperatures and CPU fan** | Creating or deleting a machine-wide scheduled task needs it |
+| `lsw-sensors.exe install` / `uninstall` | Administrator, one UAC prompt, when you check or uncheck **Memory temperatures and CPU fan** | Creating or deleting a machine-wide scheduled task needs it |
 | `lsw-sensors.exe fans-status` | Yours | Prints what fan control does; reads only HKLM |
 | `lsw-sensors.exe fans-unlock` / `fans-lock` | Administrator, typed in a command prompt | Allows fan control on this PC, and takes that back |
 | `lsw-sensors.exe fans-board` / `fans-quieter` / `fans-cooler` | Administrator, one UAC prompt when you choose it in the menu (shown only when unlocked) | Creating and removing a Windows service needs it |
@@ -78,23 +78,23 @@ simulated hardware only.
   (JEDEC JC-42.4) and whose sensor answers with a known maker's id. The bus (the SMBus) is read with
   `SmbusPIIX4.bin` (AMD) or `SmbusI801.bin` (Intel); each module refuses to load on the other's
   chipset. Only reads.
-- The CPU fan, the pump and the CPU's temperature sensor are wired to the mainboard, whose sensor
+- The CPU fan, the pump and the CPU's temperature sensor are wired to the motherboard, whose sensor
   chip (the "Super I/O") counts every fan header's turns, drives each header's fan control (its
   PWM duty) and reads several temperature inputs. On boards with an ITE chip the helper reads all
   three with the LPC module (`LpcIO.bin`), the same file LibreHardwareMonitor ships. The ITE
   chips it reads are IT8613E, IT8620E, IT8625E, IT8628E, IT8631E, IT8638E, IT8686E, IT8688E,
-  IT8689E, IT8696E, IT8721F, IT8728F, IT8771E and IT8772E, as the mainboard's first chip at port
+  IT8689E, IT8696E, IT8721F, IT8728F, IT8771E and IT8772E, as the motherboard's first chip at port
   0x2E. The IT8771E's control values are not published: LibreHardwareMonitor and Linux's driver
   disagree about where that chip keeps them.
 - **Nuvoton chips** (NCT6776, NCT6779, NCT6791 to NCT6793, NCT6795 to NCT6799, NCT6683, NCT6686 and
   NCT6687) are looked for only where no ITE chip answered, at port 0x2E and then 0x4E. A chip counts
-  when its id is one of those listed, its monitoring part is switched on, its address reads the same
+  when its id is one of those listed, its monitoring part is turned on, its address reads the same
   twice, and its vendor's mark is right. Its registers are in banks, so the bank register (NCT6775
   family) or the page and index (NCT668x) is written to read one. The bank is put back before the
   lock is let go. Some firmware shuts the chip's ports; the helper opens them for each reading and
   shuts them again. Nothing else is written. A table from LibreHardwareMonitor names the CPU fan for
   83 boards (`lsw-sensors/nuvoton-boards.inc`, MPL-2.0); on others the chip's usual input counts.
-- **The CPU's own sensor** is read only where the mainboard's chip gives no CPU temperature, and only
+- **The CPU's own sensor** is read only where the motherboard's chip gives no CPU temperature, and only
   if `AMDFamily17.bin` or `IntelMSR.bin` is beside the helper or in OpenRGB's folder: AMD's control
   temperature, or Intel's package temperature. Reads only.
 - On ITE boards, which header is the CPU fan, which is the CPU's second header (CPU_OPT, where an
@@ -106,7 +106,7 @@ simulated hardware only.
   PRO ICE: CPU fan on the first header, the second CPU header on the fifth, the CPU on the third
   input). On a board that isn't in it, the first header is taken as the CPU fan, and there is no
   pump header and no CPU temperature from the helper. The table is LibreHardwareMonitor's, reduced
-  to indexes, and stays under its licence, the MPL-2.0 (`lsw-sensors/boards.inc`).
+  to indexes, and stays under its license, the MPL-2.0 (`lsw-sensors/boards.inc`).
 - A fan's control value is shown only while software (FanControl, say) or a fixed setting runs
   that fan: while the board's own automatic curve runs it, the helper, like
   LibreHardwareMonitor, reports no value. Nor for fan outputs 1 to 3 of the chips with an ON/OFF
@@ -115,7 +115,7 @@ simulated hardware only.
 - Boards with a Fintek or other chip still need LibreHardwareMonitor or Open Hardware Monitor
   running for the CPU fan and the CPU temperature (MSI Afterburner also gives the CPU temperature).
 
-**Switching it on.** Tick **Memory temperatures and CPU fan** in the menu. Lightswitch first
+**Switching it on.** Check **Memory temperatures and CPU fan** in the menu. Lightswitch first
 checks that `lsw-sensors.exe` and every folder above it can be changed by administrators only
 (see "The permission check" below), then starts `lsw-sensors.exe install` by the final path that
 check resolved and judged (never by a path built again afterwards, so a link the tray was started
@@ -127,19 +127,19 @@ on the command line. The helper checks the same again and then:
   stopped on battery, one copy at a time, running `"<install folder>\lsw-sensors.exe" run` with
   the System32 folder as its working folder;
 - writes `HKLM\SOFTWARE\Lightswitch`, `MemorySensors` = 1 (only administrators can write there;
-  the tray reads it to show the tick); when that cannot be written, it removes the task again
+  the tray reads it to show the check mark); when that cannot be written, it removes the task again
   before it has run, and the tray says the setting stays off (or, if the task could not be
   removed either, that it is registered and to choose the setting again);
 - starts the task at once, so the readings appear within a few seconds.
 
-**Switching it off.** Untick it. One UAC prompt for `lsw-sensors.exe uninstall`, which stops the
+**Switching it off.** Uncheck it. One UAC prompt for `lsw-sensors.exe uninstall`, which stops the
 task, waits up to five seconds for the helper to end, deletes the task and, once the Task
 Scheduler no longer finds it, deletes the HKLM value. When the task cannot be removed, the value
-stays, so the menu still shows the setting ticked, and the tray says it is still on. The tray
+stays, so the menu still shows the setting checked, and the tray says it is still on. The tray
 says the setting changed only when the helper ended with success and the HKLM value agrees.
 
 **Where the choice lives.** Only in that task and that HKLM value. Nothing in your user
-registry or your files can switch it on.
+registry or your files can turn it on.
 
 **What the helper does, all of it.** Once it runs, it loads PawnIO's library from
 `%ProgramFiles%\PawnIO\PawnIOLib.dll`, and each module (those named above) from its
@@ -179,7 +179,7 @@ Fintek chips: the 0x55 bytes of ITE's key are SMSC's enter key, so such a chip m
 into configuration mode, and LibreHardwareMonitor's own detection ends with the same byte.
 Neither is asked again until the helper starts again (the next start of Windows, or switching
 the setting off and on). The
-mainboard's maker and model are read from `HKLM\HARDWARE\DESCRIPTION\System\BIOS` (written by
+motherboard's maker and model are read from `HKLM\HARDWARE\DESCRIPTION\System\BIOS` (written by
 Windows at start-up) to find the board in the table above.
 
 **What the helper does not do.** It reads nothing from any user's registry or environment and no
@@ -309,14 +309,14 @@ screen's USB cable or its power.
 The helper can also run the CPU fan and the case fans by the CPU's temperature. It is locked: without
 `HKLM\SOFTWARE\Lightswitch\Fans`, `Unlocked` = 1, which only `lsw-sensors.exe fans-unlock` in an
 administrator's command prompt sets, no value that sets a fan is written and the menu doesn't mention
-it. It has run against a simulated chip only, never on a real mainboard. This section is for people
+it. It has run against a simulated chip only, never on a real motherboard. This section is for people
 who read or work on the code.
 
 **What it takes no input from.** The choice is one of three fixed words on the helper's command line,
 behind a UAC prompt. It is kept in HKLM as a number, 0 to 2. The tray program sends nothing to the
 service, which reads no file and no user's registry. The curves are fixed in the program.
 
-**Which fans.** Only on mainboards in the board table with an ITE chip, only the CPU fan and headers
+**Which fans.** Only on motherboards in the board table with an ITE chip, only the CPU fan and headers
 the table names as plain case fans, and only while the board's own automatic control runs them. Never
 the pump's header, nor one that stands still or turns as fast as a pump.
 
@@ -380,7 +380,7 @@ even when the folder above was looser.
 the integrity level. Started with administrator rights, it asks Explorer (which runs as you) to start
 it again, passing on at most `--autostart`, and leaves.
 
-If Explorer itself has administrator rights (User Account Control switched off, or the built-in
+If Explorer itself has administrator rights (User Account Control turned off, or the built-in
 Administrator account), it makes a token of its own without them: `CreateRestrictedToken` with
 `LUA_TOKEN`, as User Account Control makes them, at medium integrity. The new process is created
 suspended, its token is read back, and it runs only if the rights are gone; it then checks itself once
@@ -401,16 +401,16 @@ programs can write, such as Downloads.
 |---|---|---|
 | `OpenRGB.exe --server --server-host 127.0.0.1` | Lighting is on, OpenRGB is installed under Program Files and no OpenRGB server is running | As you, with no window, listening on this PC only. Never started without `--server-host 127.0.0.1`: an OpenRGB too old for that option ends at once and may be started again only once its OpenRGB.exe changes (its server would otherwise listen on all networks), which the log and the Lighting page say; a server you start yourself is still used. Stopped when Lightswitch quits (at sign-out or shut-down Windows ends it). An OpenRGB found anywhere else is never started |
 | `winget install --id OpenRGB.OpenRGB -e --source winget` | You press **Install OpenRGB** and confirm | As you, in its own console window, by its full path. winget asks for its own rights and terms |
-| Your web browser, at Lightswitch's guide or its releases page on github.com, or at overbuiltworks.com | You click **Full guide** in the menu, **Release page** in the window of **Look for a new version**, or the link in **About Lightswitch** | Through Windows' default browser, as you |
+| Your web browser, at Lightswitch's guide or its releases page on github.com, or at overbuiltworks.com | You click **Full guide** in the menu, **Release page** in the window of **Check for updates**, or the link in **About Lightswitch** | Through Windows' default browser, as you |
 | `Lightswitch-<version>-Setup.exe /S`, the new version's installer | You press **Update now** in an installed copy | By the final path of the downloaded file, through one UAC prompt, after its size, its SHA-256 (in `SHA256SUMS.txt` and in GitHub's own record) and the version it says it is have been checked. The file is held open from before the checks until the installer has ended or Lightswitch has quit, so that nobody can change, delete or replace it, or rename a folder above it, meanwhile. `/NOSTARTMENU` is added when there is no Start menu shortcut now. It runs from the System32 folder, closes this copy, upgrades in place and starts the new one as you |
 | `Lightswitch.exe --updated <process id>`, the new version | A portable copy has replaced its files after **Update now** | As you. It waits (15 seconds at most) for the old copy to end, then starts as usual. If it can't start, or ends within a second and a half, the old files are put back |
-| `Lightswitch.exe --limited` (itself again) | Every program has administrator rights here (User Account Control switched off, or the built-in Administrator account) | With those rights taken out, see above |
+| `Lightswitch.exe --limited` (itself again) | Every program has administrator rights here (User Account Control turned off, or the built-in Administrator account) | With those rights taken out, see above |
 | Your web browser, at https://openrgb.org | Instead of winget, when winget is not installed | Through Windows' default browser, as you |
 | `sc.exe`, `taskkill.exe` and `timeout.exe` in `cmd.exe` | You press **Restart OpenRGB** and OpenRGB runs as a service | Each by its full path in the Windows System32 folder, with fixed arguments, after a UAC prompt. The service `OpenRGB` is stopped with `sc stop`; 3 seconds later, if its process still runs (a hung service ignores the stop), that process is ended with `taskkill /F /T /FI "SERVICES eq OpenRGB"`, which matches only the process that holds the service at that moment, and `/T` ends with it the processes it started (when OpenRGB runs as a service through a wrapper program, OpenRGB.exe is the wrapper's child); 2 seconds later the service is started with `sc start`. Nothing is ended by its file name: an OpenRGB window you opened, or another user's, is not touched |
 | `sc.exe stop`, `timeout.exe` and `taskkill.exe` in `cmd.exe` | You press **Close them**, confirm the list it shows, and the list has a Windows service or a window that runs with administrator rights | Each by its full path in the Windows System32 folder, after one UAC prompt for all of them, run from that folder with no window. The only names on the command line are those compiled into Lightswitch for the programs it closes, today L-Connect's services `LConnectServiceWatcher` and `LConnectService`, their files `L-Connect-Service-Watcher.exe` and `L-Connect-Service.exe`, SignalRGB's service `SignalRgbService` (its maker also writes it `SignalRgb.Service`) and its file `SignalRgbService.exe`, and the program files `L-Connect 3.exe`, `L-Connect Editor.exe`, `L-Connect ScreenAnimationEditor.exe`, `L-Connect Smart Media Search.exe`, `SignalRgb.exe` and `SignalRgbLauncher.exe`, each checked to hold only letters, digits, spaces, `-`, `.` and `_`. Besides them it holds only numbers: the ids of the processes found and the number of your Windows session. No name read from the system, the registry, a file, the environment, OpenRGB or a device ever goes on it. Only what still runs is handed to it: a window's process only when it is still that file in the program's own install folder (`Program Files\Lian-Li\L-Connect 3` for L-Connect, `VortxEngine` in your `AppData\Local` for SignalRGB), in your session, and not run by another account as far as Windows' process list says; a service only while it runs and is started from the program's folder (its configuration is read; SignalRGB's from `WhirlwindFX\SignalRgb` in your `AppData\Local`, and only while one of its programs runs). Services are stopped with `sc stop`, a watcher first, 2 seconds apart; 3 seconds after the last stop, a service's process that still runs is ended with `taskkill /F /PID <id> /FI "IMAGENAME eq <file>" /FI "SESSION eq 0"` (one that stopped has no process left with that id). A window is asked to close with `taskkill /PID <id> /FI "IMAGENAME eq <file>" /FI "SESSION eq <your session>"` and ended 5 seconds later with the same and `/F`. Each `taskkill` names one process by its id and ends it only while that id is still that file in that session: no other process with the same file name, yours or another user's, is touched. Nothing is disabled or reconfigured (no `sc config`), so the services start again when Windows restarts. For L-Connect's two services the whole line is `cmd.exe /d /c ""C:\Windows\system32\sc.exe" stop "LConnectServiceWatcher" >nul & "C:\Windows\system32\timeout.exe" /t 2 /nobreak >nul & "C:\Windows\system32\sc.exe" stop "LConnectService" >nul & "C:\Windows\system32\timeout.exe" /t 3 /nobreak >nul & "C:\Windows\system32\taskkill.exe" /F /PID 4001 /FI "IMAGENAME eq L-Connect-Service-Watcher.exe" /FI "SESSION eq 0" >nul 2>&1 & "C:\Windows\system32\taskkill.exe" /F /PID 4000 /FI "IMAGENAME eq L-Connect-Service.exe" /FI "SESSION eq 0" >nul 2>&1"` (with the PC's own System32 folder, and the services' process ids in place of 4001 and 4000) |
 | A close request (`WM_CLOSE`) to the windows of a program **Close them** closes, then `TerminateProcess` | You press **Close them** and confirm | As you, only to processes in your session whose file is one in the list above, in the program's own install folder, after checking again that the process id still belongs to that file; ended only if it has not closed within 5 seconds, and left as it is when Lightswitch quits meanwhile |
 | `pnputil.exe /restart-device` | You press **Reconnect** for the Lian Li Universal Screen | By its full path in the Windows System32 folder, after a UAC prompt, for one device: the USB hub inside the screen, taken from Windows' device list (a hub of the screen's own kind that its ring or LCD is or was on, with no other device on it now). Its device id is checked to hold only the characters such an id has before it goes on the command line |
-| `lsw-sensors.exe install` or `uninstall` | You tick or untick **Memory temperatures and CPU fan** | By the final path the permission check judged (in the install folder, links resolved), through a UAC prompt |
+| `lsw-sensors.exe install` or `uninstall` | You check or uncheck **Memory temperatures and CPU fan** | By the final path the permission check judged (in the install folder, links resolved), through a UAC prompt |
 | `Lightswitch.exe --selftest` (a second copy of itself) | You choose **Run the self-test** (menu, or Lighting setup) | As you. Its only window is its flyout, shown for about a second to see where it opens. It only reads, writes `selftest.txt` and `selftest-*.png` beside the log (or, when that folder can't be written, in `%TEMP%\Lightswitch`), and ends; the report then opens from where it was written, in the program Windows uses for text files |
 | `Lightswitch.exe --import-settings <process id> "<file>"` (a new copy of itself) | You choose **Import settings…**, the file has passed the check and you confirm | As you. The running copy quits; the new one waits for it to end (15 seconds at most), checks the file again, writes the settings and then starts as usual. The log shows the command line without the file's path |
 | Windows Settings pages (Display, Dynamic Lighting) | You click the button for them | As you |
@@ -435,7 +435,7 @@ programs can write, such as Downloads.
 - **GitHub, only when you ask.**
   `https://api.github.com/repos/OverbuiltWorks/lightswitch/releases/latest`, when you choose **Look
   for a new version** or click the notice about one, and once a week (up to a day later, so that not
-  everyone asks at once) while **Tell me about new versions** is ticked. After a look that got no
+  everyone asks at once) while **Tell me about new versions** is checked. After a look that got no
   answer it asks again after 6 to 12 hours, then less and less often. The request holds the address
   and `User-Agent: Lightswitch`, and nothing about you, your PC or your version; GitHub sees your
   internet address, as any website does. **Update now** downloads `SHA256SUMS.txt` and the installer
@@ -446,14 +446,14 @@ programs can write, such as Downloads.
   than yours is never installed. A signed copy also has Windows look up whether the certificates that
   signed the update were revoked (over HTTP, at the addresses named in them, Microsoft's for
   Lightswitch's own; 10 seconds at most), unless this PC knows already. To keep all of it off, leave **Tell me about new versions**
-  unticked and don't choose **Look for a new version**.
+  unchecked and don't choose **Check for updates**.
 - **Smart lights on your home network, only if you use them.**
   - *Looking for them:* when you press **Find smart lights** (mDNS through Windows' own DNS service,
     and Govee's multicast question to 239.255.255.250) or **Look there** (the address you typed). A
-    light you added and switched on that doesn't answer, or answers as another one, is looked for
+    light you added and turned on that doesn't answer, or answers as another one, is looked for
     the same way, as the router may have given it another address.
   - *Talking to them:* only to the lights you added (or are pairing), and only while they are
-    switched on in Lightswitch, to read how they are, light them and give them back. An imported
+    turned on in Lightswitch, to read how they are, light them and give them back. An imported
     settings file can bring lights with it; they are treated the same way.
   - *Ports:* TCP 80 (WLED), 443 (Hue Bridge) and 16021 (Nanoleaf); UDP 21324 (WLED, or the port set
     in it), 60222 (Nanoleaf), 4001 and 4003 (Govee). UDP port 4002 on this PC is open only while a
@@ -484,8 +484,8 @@ most.
 | **HDR for programs** | Every three seconds, only while the list is not empty (or while HDR is still to be switched back) | The file names of the running processes in your own Windows session, with the session of each from Windows' process list (`WTSEnumerateProcessesW`; when that fails, every process's name from a Toolhelp snapshot), compared with the list. No process is opened, and nothing is read from any of them |
 | **Add a running program…** (in HDR for programs) | While that window is open | The titles of the open windows and the file names of their programs, to show in the list. Only the file name of the one you pick is kept |
 | **Add a file…** (in HDR for programs) | When you pick a file | Only its file name is kept. The file is not opened |
-| **Lighting off when locked or asleep** and **Lighting off when the monitors are off** | While Lightswitch runs; the monitors are asked every 5 seconds while the second setting and Lighting are on and the lights are on (once sooner, 3 seconds after a look first finds no display on, to confirm it), every 2 seconds while the lights are out because no display is on, and not at all with that setting or Lighting off or while the lights are out for the lock, the PC sleeps or Windows has the displays off | Windows' notifications for this session's lock and unlock (`WTSRegisterSessionNotification`), for the displays' power state (`GUID_CONSOLE_DISPLAY_STATE`), and for sleep and resume. Whether any display is on: Windows' list of active displays, and for each the kind of connection, whether a monitor device is behind it and the device path of its graphics adapter (`QueryDisplayConfig`, `DisplayConfigGetDeviceInfo`; a display its driver reports as indirect virtual, or one on an adapter Windows enumerates from software, `ROOT` or `SWD`, other than Windows' own fallback driver `ROOT\BasicDisplay`, counts as virtual; a display with no monitor device behind it counts as off), and one brightness read (DDC/CI, the same read as the brightness slider's, through Windows or NVIDIA's I2C route) from each monitor that has answered one before, in this run or an earlier one (`Brightness`, below). Nothing on a monitor is set by it. A monitor that has a device and was never seen answering DDC/CI cannot be told apart from one that is on, so it always counts as on. Lightswitch also asks Windows to close it before the session's other programs at sign-out and shut-down (`SetProcessShutdownParameters`), whatever the setting; with the setting off, nothing else of this changes anything |
-| **Monitors** (experimental, on the Display page while a virtual display is used) | Nothing at all until the option under **Experimental** is ticked. Then the displays are listed when they change, when the menu opens, and every 5 seconds while the monitors are off (every minute once nothing has helped for a minute). They are switched only when you ask for it, and back on as described in the guide; when Windows refuses that, on the lock screen for example, it is tried again until a monitor is on | Windows' list of connected displays (`QueryDisplayConfig`), and for each its connection and the device path of its graphics adapter. To switch, `SetDisplayConfig` with the same desktop less the real monitors, and later the desktop as it was; never stored in Windows' own memory of display settings (`SDC_SAVE_TO_DATABASE` is not used) |
+| **Turn off lighting when locked or asleep** and **Turn off lighting when the monitors are off** | While Lightswitch runs; the monitors are asked every 5 seconds while the second setting and Lighting are on and the lights are on (once sooner, 3 seconds after a look first finds no display on, to confirm it), every 2 seconds while the lights are out because no display is on, and not at all with that setting or Lighting off or while the lights are out for the lock, the PC sleeps or Windows has the displays off | Windows' notifications for this session's lock and unlock (`WTSRegisterSessionNotification`), for the displays' power state (`GUID_CONSOLE_DISPLAY_STATE`), and for sleep and resume. Whether any display is on: Windows' list of active displays, and for each the kind of connection, whether a monitor device is behind it and the device path of its graphics adapter (`QueryDisplayConfig`, `DisplayConfigGetDeviceInfo`; a display its driver reports as indirect virtual, or one on an adapter Windows enumerates from software, `ROOT` or `SWD`, other than Windows' own fallback driver `ROOT\BasicDisplay`, counts as virtual; a display with no monitor device behind it counts as off), and one brightness read (DDC/CI, the same read as the brightness slider's, through Windows or NVIDIA's I2C route) from each monitor that has answered one before, in this run or an earlier one (`Brightness`, below). Nothing on a monitor is set by it. A monitor that has a device and was never seen answering DDC/CI cannot be told apart from one that is on, so it always counts as on. Lightswitch also asks Windows to close it before the session's other programs at sign-out and shut-down (`SetProcessShutdownParameters`), whatever the setting; with the setting off, nothing else of this changes anything |
+| **Monitors** (experimental, on the Display page while a virtual display is used) | Nothing at all until the option under **Experimental** is checked. Then the displays are listed when they change, when the menu opens, and every 5 seconds while the monitors are off (every minute once nothing has helped for a minute). They are switched only when you ask for it, and back on as described in the guide; when Windows refuses that, on the lock screen for example, it is tried again until a monitor is on | Windows' list of connected displays (`QueryDisplayConfig`), and for each its connection and the device path of its graphics adapter. To switch, `SetDisplayConfig` with the same desktop less the real monitors, and later the desktop as it was; never stored in Windows' own memory of display settings (`SDC_SAVE_TO_DATABASE` is not used) |
 | **Lighting programs that get in the way** | Every five minutes, every minute while a device refuses or keeps losing control, and when you press **Rescan** or **Close them** | The file names of the running processes and which Windows session each is in (Windows' process list, `WTSEnumerateProcessesW`; when that fails, a Toolhelp snapshot and `ProcessIdToSessionId` for each), and the names of the running Windows services, compared with a list built into Lightswitch. Looking opens no process, except that in that fallback `ProcessIdToSessionId` opens each one briefly to learn its session; nothing is read from any of them. When you press **Close them**, and again when you confirm, each listed process is opened briefly (`PROCESS_QUERY_LIMITED_INFORMATION`, and `PROCESS_TERMINATE` to learn whether you can end it) to read its file's full path; Windows' process list (`WTSEnumerateProcesses`) says which account runs it; and each listed service's state and configured file are read (`QueryServiceStatusEx`, `QueryServiceConfigW`) |
 | **Heat** (a lighting effect) | Every two seconds, only while a look uses the effect and the lights are on | With **GPU** chosen, the graphics card's temperature, through the same vendor library calls as the stats page: NVIDIA's `nvapi64.dll` or AMD's `atiadlxx.dll`, both part of the graphics driver and loaded from System32 only. With **CPU** chosen, the CPU's temperature from the same sources as the stats page: the sensor helper's block, MSI Afterburner's shared memory, or LibreHardwareMonitor or Open Hardware Monitor (their WMI providers) |
 | **Stats page** (Universal Screen) | Once a second, only while the screen shows it | Load, memory and network traffic from Windows. The CPU's average and fastest clock from Windows' performance counters (`% Processor Performance`, for all processors and for each, times the base clock), else from MSI Afterburner. The graphics card's load, temperature, clocks, fan speed and fan control value from its driver's library (`nvapi64.dll` or `atiadlxx.dll`, System32 only), else from Afterburner's shared memory, else from a monitoring program. The memory temperatures, and the CPU's temperature, the CPU fan's and the pump header's speed and control value, from the helper's block when **Memory temperatures and CPU fan** is on and the board's sensor chip is one it reads; where the helper has no value, the CPU temperature comes from Afterburner, then from LibreHardwareMonitor or Open Hardware Monitor (their WMI providers), and the fans' values from those two. All of it is read only; nothing is set, and no fan is controlled |
@@ -563,12 +563,12 @@ Lightswitch also reads, but never writes:
 
 | Where | Written by | What |
 |---|---|---|
-| `HKCU\Software\Lightswitch` | Lightswitch, as you | All settings: brightness options, the guide, the options listed below, and under `Lighting` the switches, colors, the colors of single keys and LEDs (`KeyColors`, one text per zone, at most 256 zones and 4096 LEDs each), the smart lights you added (`SmartLights`: name, address and id of each), their keys (`SmartKeys`: Hue and Nanoleaf, encrypted by Windows for your account) and how each was before (`SmartBefore`), your saved colors (`CustomColors`), the scenes (`Lighting\Presets`) and Universal Screen options. Only the device and zone switches you set are stored, at most 4096 of each, whatever an OpenRGB server reports. `Lighting\Razer` keeps what this PC's Razer devices answered when they were first asked and, while Lightswitch's brightness is on one, the brightness it had before (`OwnBrightness`, removed when it is put back). `Lighting\Stats` keeps what the stats page's network tile measured: the fastest download and upload this PC has reached (`FastestDownKbps`, `FastestUpKbps`, written only when one rises), and today's download and upload totals with their date, the adapter they were counted from (its interface number), its counters they were counted up to and which Windows session that was (`Today`; written when the stats page starts counting, at most once a minute while it is drawn, when the screen switches to a picture or off, and when Lightswitch quits). The totals are what Lightswitch could count since midnight: traffic it cannot place in today, such as what came before it started in a Windows session begun on an earlier day, is left out. These are measurements, used only to draw the tile; they are not in the settings file and never leave the PC. `Brightness` keeps which monitors have answered DDC/CI, for **Lighting off when locked or asleep** (`AnsweringMonitors`, one line per monitor: the route it answered on, `windows` or `nvidia`, its name and its device path), written only when a monitor answers for the first time or on another route, or is no longer counted because it doesn't answer while the PC is being used, never by the self-test or the other diagnostic modes; it is a measurement too, not in the settings file, and kept as it is by an import |
+| `HKCU\Software\Lightswitch` | Lightswitch, as you | All settings: brightness options, the guide, the options listed below, and under `Lighting` the switches, colors, the colors of single keys and LEDs (`KeyColors`, one text per zone, at most 256 zones and 4096 LEDs each), the smart lights you added (`SmartLights`: name, address and id of each), their keys (`SmartKeys`: Hue and Nanoleaf, encrypted by Windows for your account) and how each was before (`SmartBefore`), your saved colors (`CustomColors`), the scenes (`Lighting\Presets`) and Universal Screen options. Only the device and zone switches you set are stored, at most 4096 of each, whatever an OpenRGB server reports. `Lighting\Razer` keeps what this PC's Razer devices answered when they were first asked and, while Lightswitch's brightness is on one, the brightness it had before (`OwnBrightness`, removed when it is put back). `Lighting\Stats` keeps what the stats page's network tile measured: the fastest download and upload this PC has reached (`FastestDownKbps`, `FastestUpKbps`, written only when one rises), and today's download and upload totals with their date, the adapter they were counted from (its interface number), its counters they were counted up to and which Windows session that was (`Today`; written when the stats page starts counting, at most once a minute while it is drawn, when the screen switches to a picture or off, and when Lightswitch quits). The totals are what Lightswitch could count since midnight: traffic it cannot place in today, such as what came before it started in a Windows session begun on an earlier day, is left out. These are measurements, used only to draw the tile; they are not in the settings file and never leave the PC. `Brightness` keeps which monitors have answered DDC/CI, for **Turn off lighting when locked or asleep** (`AnsweringMonitors`, one line per monitor: the route it answered on, `windows` or `nvidia`, its name and its device path), written only when a monitor answers for the first time or on another route, or is no longer counted because it doesn't answer while the PC is being used, never by the self-test or the other diagnostic modes; it is a measurement too, not in the settings file, and kept as it is by an import |
 | `HKCU\Software\Microsoft\Windows\CurrentVersion\CloudStore\...\windows.data.bluelightreduction.bluelightreductionstate`, value `Data` (before Windows 10 version 1903: `...\CloudStore\Store\Cache\DefaultAccount\$$windows.data.bluelightreduction.bluelightreductionstate\Current`) | Lightswitch, as you, when you use the Night light switch | Windows' own Night light state (on or off, and when it changed). An undocumented format: written only when the value read matches the known layout |
 | Windows' own per-app audio device preferences | Windows, when you pick **Play through** or **Record from** for an app | The device that app's program plays through or records from, or none for the default. Lightswitch asks Windows through the undocumented interface Windows' own "App volume and device preferences" page uses (`Windows.Media.Internal.AudioPolicyConfig`); Windows stores it where it keeps its own |
 | `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, value `Lightswitch` | Lightswitch, as you | Sign-in start, when you turn it on (`"<path>\Lightswitch.exe" --autostart`). An installed copy takes the entry over from a copy in another folder when it starts; a portable copy does that only when the other is gone |
 | `HKLM\SOFTWARE\Lightswitch`, value `MemorySensors` | `lsw-sensors.exe install` (removed by `uninstall`) | 1 while Memory temperatures and CPU fan are on (the name is the first version's, kept so upgrades find it) |
-| `HKLM\SOFTWARE\Lightswitch\ScreenPort`, values `Hub`, `Port`, `ScreenHub`, `Seen`, `Screens` | `lsw-sensors.exe run` (the helper, as SYSTEM) | Where the Universal Screen's hub was last seen: the hub above it, the port number, the screen's hub's own id and when, and with two screens the ids of both hubs (written when that changes, else at most once a day; deleted when something else works on that port). Kept when Memory temperatures and CPU fan is switched off and through upgrades; removed by the uninstaller. Every user can read it; the tray uses it read-only for the log and Reconnect |
+| `HKLM\SOFTWARE\Lightswitch\ScreenPort`, values `Hub`, `Port`, `ScreenHub`, `Seen`, `Screens` | `lsw-sensors.exe run` (the helper, as SYSTEM) | Where the Universal Screen's hub was last seen: the hub above it, the port number, the screen's hub's own id and when, and with two screens the ids of both hubs (written when that changes, else at most once a day; deleted when something else works on that port). Kept when Memory temperatures and CPU fan is turned off and through upgrades; removed by the uninstaller. Every user can read it; the tray uses it read-only for the log and Reconnect |
 | `HKLM\SOFTWARE\Lightswitch\Fans`, values `Unlocked`, `Profile`, `OtherProgram`, `Note` | `lsw-sensors.exe` | Fan control: allowed, the choice, whether another program was found setting the fans, and what the fans' registers held. Only there after `fans-unlock`. Kept through upgrades; removed by `fans-lock` and the uninstaller |
 | `HKLM\SOFTWARE\Lightswitch\Fans\Now` | The fans' service | What it does now and its last 40 events, for `fans-status` and the self-test. Gone when Windows restarts |
 | Task Scheduler, `\Lightswitch memory sensors` | `lsw-sensors.exe install` (removed by `uninstall`) | Starts the helper at sign-in (see above) |
@@ -586,20 +586,20 @@ Some of the values directly under `HKCU\Software\Lightswitch`:
 | `AudioPicked` | Up to 4 lines, for the default output, microphone and each one for calls: the id of the device you picked by hand and that is still in use, so starting Lightswitch again keeps it. Written when that changes, while **Remember audio devices** is on |
 | `AudioVolumes` | Up to 32 lines of an audio device id, a tab and its last volume (0 to 100), most recently changed first, to give a device that comes back its volume. Written when a device leaves or Lightswitch quits, while **Remember audio devices** is on |
 | `AudioFolded` | Which sections of the Audio page are folded (1 Output, 2 Input, 4 the volume mixer, added up), written when you fold or open one |
-| `AutoDark` | 1 or 0: **Lighting off when locked or asleep** on or off, written when you change it (on when the value is missing) |
-| `AutoDarkMonitors` | 1 or 0: **Lighting off when the monitors are off** on or off, written when you change either (as `AutoDark` when the value is missing) |
+| `AutoDark` | 1 or 0: **Turn off lighting when locked or asleep** on or off, written when you change it (on when the value is missing) |
+| `AutoDarkMonitors` | 1 or 0: **Turn off lighting when the monitors are off** on or off, written when you change either (as `AutoDark` when the value is missing) |
 | `BacklightInHdr` | 1 or 0: **Monitor backlight while HDR is on** on or off, written when you change it (off when the value is missing) |
 | `HotkeyLightingOnOff`, `HotkeyHdrOnOff`, `HotkeyNextScene`, `HotkeyPreviousScene`, `HotkeyBrighter`, `HotkeyDimmer`, `HotkeyMicMute` | The shortcut you set for each (key and Ctrl, Alt, Shift); removed when you clear it |
 | `Language` | The language chosen while trying a translation (see [CONTRIBUTING.md](../CONTRIBUTING.md#translations)); missing otherwise |
-| `UpdateTell` | 1 when **Tell me about new versions** is ticked |
+| `UpdateTell` | 1 when **Tell me about new versions** is checked |
 | `UpdateSkipped` | The version you chose **Skip this version** for |
 | `Brightness\MonitorsLeftOff` | 1 while Lightswitch has the monitors off, so that the next start turns them on if the program was ended by force. Not in the settings file |
 | `Brightness\UpdateLooked`, `UpdateFound`, `UpdateTold`, `UpdateRunning` | When GitHub last answered, the newer version it named, the one a notice was shown for, and an update that is under way. Not in the settings file |
 | `Brightness\Seen` | Whether this PC has had an HDR display, lighting, a Universal Screen, a Razer device and more than one display, so that only what was never there is left out; and whether you said that the Universal Screen is gone. Not in the settings file |
 | `Brightness\AudioThere` | The ids of the audio devices of your orders that could be used when Lightswitch last looked, so that one that comes while Lightswitch isn't running gets its role back at the next start. Written when that changes, while **Remember audio devices** is on. Not in the settings file |
-| `Brightness\MicsMuted` | The microphones the mute hotkey has muted and nobody has switched on since, so that it switches them on again after a restart too. Not in the settings file |
+| `Brightness\MicsMuted` | The microphones the mute hotkey has muted and nobody has turned on since, so that it switches them on again after a restart too. Not in the settings file |
 | `ExperimentalMonitors` | 1 or 0: **Switch the monitors off while a virtual display is used** (off when the value is missing) |
-| `Brightness\MonitorsUnasked` | 1 once you ticked **Don't ask again** when the monitors were switched off. Not in the settings file |
+| `Brightness\MonitorsUnasked` | 1 once you checked **Don't ask again** when the monitors were turned off. Not in the settings file |
 | `Brightness\HdrOwed` | 1 while **HDR for programs** has switched HDR on and not off again yet, so that it is still done after a restart; removed then. Not in the settings file |
 | `HdrPrograms` | The **HDR for programs** list: file names only, no paths; removed when the list is empty |
 | `SceneTimes` | The **Scenes by time** list, one time and scene name each (`07:00 Day`; only the time for a time with only audio devices); removed when the list is empty |
@@ -615,23 +615,23 @@ Some of the values directly under `HKCU\Software\Lightswitch`:
   some devices that means Lightswitch goes on writing to them (see below).
 - Razer brightness is set without saving it to the device. Lightswitch never asks OpenRGB to save
   a mode to a device.
-- Smart lights are given back as they were when they are switched off, when the PC sleeps or shuts
+- Smart lights are given back as they were when they are turned off, when the PC sleeps or shuts
   down, and when Lightswitch quits (see [DEVICES.md](DEVICES.md#smart-lights-on-the-home-network)).
 - Alienware monitors keep the last colors they were sent until their own software sets them
   again. So do Lian Li wireless devices when you quit.
-- With the master Lighting switch off, everything that is switched on is driven black until
+- With the master Lighting turn off, everything that is turned on is driven black until
   you switch the master on again or quit; this is kept across a restart.
 - While the session is locked, the displays are off or the PC is going to sleep, everything
-  that is switched on is driven black in the same way, and lit again afterwards, unless you
-  switched off **Lighting off when locked or asleep** or **Lighting off when the monitors are
+  that is turned on is driven black in the same way, and lit again afterwards, unless you
+  turned off **Turn off lighting when locked or asleep** or **Lighting off when the monitors are
   off**, each for its part. Nothing stored is changed by it.
-- A device you switch off by itself is made dark. An OpenRGB device and the Lian Li devices get
+- A device you turn off by itself is made dark. An OpenRGB device and the Lian Li devices get
   one last write (black) and are let go. A Razer device, a Windows Dynamic Lighting device and
   an Alienware monitor are held dark, which means written to, for as long as Lightswitch runs,
   because their own software would light them again at once; after a restart they are not
-  touched while they stay switched off.
+  touched while they stay turned off.
 - Quitting hands every device back to its own software. Signing out or shutting down with
-  **Lighting off when locked or asleep** on is the exception: everything that is switched on is
+  **Turn off lighting when locked or asleep** on is the exception: everything that is turned on is
   left dark and nothing is handed back (see [DEVICES.md](DEVICES.md#how-each-route-works)).
 - What can change on audio devices is the default device, the default communications device, volume
   and mute (of a device or an app), enabled or disabled, enhancements and spatial sound. That

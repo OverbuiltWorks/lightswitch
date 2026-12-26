@@ -217,7 +217,7 @@ change them.
 | `lsw-sensors/` | The sensor helper (administrator rights; reads the memory modules' temperatures and the ITE or Nuvoton sensor chip's fans and temperatures, resets the one USB port the Universal Screen sits on when the screen drops off USB, on a capped schedule, and holds fan control, which is locked) |
 | `common/` | HDR switching and shared Windows set-up, used by the programs. `AppIds.h` holds every name the program leaves on a PC; `PathTrust.*` is the permission check; `MemorySensors.h` the helper's output; `ScreenPortMemory.h` the helper's note of the screen's port; `RemoteControl.h` what `lsw` can ask of the tray program |
 | `tests/` | The unit tests, their simulated devices, the fan control proof and the tests of the installer and the settings |
-| `ext/` | Third-party code, each with its own licence: libusb, tinyuz, HDiffPatch's libdivsufsort |
+| `ext/` | Third-party code, each with its own license: libusb, tinyuz, HDiffPatch's libdivsufsort |
 | `installer/` | The NSIS script, and the `README.txt` that ships with every copy |
 | `build/` | The CMake toolchain file and version logic |
 | `tools/` | The release script, the installer's test, and the translations' tools. `tools/diagnostics/` has read-only helpers for bug reports |
