@@ -16,6 +16,7 @@
 #include "Flyout.hpp"
 #include "HdrPrograms.hpp"
 #include "HdrWatch.hpp"
+#include "IconWheel.hpp"
 #include "HdrWish.hpp"
 #include "Hotkeys.hpp"
 #include "Lang.hpp"
@@ -226,6 +227,7 @@ private:
     DWORD wheel_thread_id = 0;
     RECT wheel_bounds {};           ///< where the icon was when the pointer came onto it
     static inline HWND wheel_window = nullptr; ///< (for the hook, which has no context of its own)
+    static inline std::atomic<uint64_t> wheel_area { 0 }; ///< wheel_bounds, for the hook (icon_wheel::Pack); 0: no icon
     int wheel_rest = 0;             ///< a part of a notch left over (fine-grained wheels)
     int wheel_volume = -1;          ///< the volume the wheel set last, until Windows reports it back
     ULONGLONG wheel_volume_until = 0;
@@ -995,6 +997,7 @@ void Controller::WatchWheel(Icon which)
             int half = MulDiv(12, GetDpiForWindow(window), 96);
             wheel_bounds = { at.x - half, at.y - half, at.x + half, at.y + half };
         }
+        wheel_area = icon_wheel::Pack(wheel_bounds);
     }
     if (!wheel_thread.joinable()) {
         wheel_window = window;
@@ -1034,18 +1037,23 @@ void Controller::StopWheel()
     EndWheelTip();
     wheel_icon = Icon::None;
     wheel_bounds = {};
+    wheel_area = 0;
     wheel_rest = 0;
 }
 
-/// Every mouse event while the pointer is on an icon: the wheel's turns are posted on (the hook
-/// has to return at once), everything goes on to the rest of the system unchanged
+/// Every mouse event while the pointer is on an icon: the wheel's turns over it are posted on (the
+/// hook has to return at once) and go no further, or the taskbar and other programs that read the
+/// wheel there would act on them as well. Everything else goes on to the rest of the system unchanged.
 LRESULT CALLBACK Controller::WheelHook(int code, WPARAM wparam, LPARAM lparam)
 {
     if (code == HC_ACTION && wparam == WM_MOUSEWHEEL && wheel_window) {
         const auto* m = reinterpret_cast<const MSLLHOOKSTRUCT*>(lparam);
-        wheel_sum.fetch_add(static_cast<SHORT>(HIWORD(m->mouseData)));
-        if (!wheel_posted.exchange(true) && !PostMessageW(wheel_window, kMsgIconWheel, 0, 0))
-            wheel_posted = false;
+        if (icon_wheel::Over(wheel_area, m->pt)) {
+            wheel_sum.fetch_add(static_cast<SHORT>(HIWORD(m->mouseData)));
+            if (!wheel_posted.exchange(true) && !PostMessageW(wheel_window, kMsgIconWheel, 0, 0))
+                wheel_posted = false;
+            return 1;
+        }
     }
     return CallNextHookEx(nullptr, code, wparam, lparam);
 }

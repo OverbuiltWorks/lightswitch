@@ -9,6 +9,7 @@
 #include "Brightness.hpp"
 #include "DisplayHdr.h"
 #include "HdrWatch.hpp"
+#include "IconWheel.hpp"
 #include "NightLight.hpp"
 #include "SdrWriter.hpp"
 
@@ -313,6 +314,14 @@ void NightLightWatchTests()
         DeleteFileW((std::wstring(file) + end).c_str());
 }
 
+void WheelTests()
+{
+    const uint64_t place = icon_wheel::Pack({ -1200, 1040, -1160, 1080 }); // (a taskbar left of the main display)
+    Check(icon_wheel::Over(place, { -1200, 1040 }) && icon_wheel::Over(place, { -1161, 1079 }), "the wheel over the icon is the icon's");
+    Check(!icon_wheel::Over(place, { -1160, 1050 }) && !icon_wheel::Over(place, { 1180, 1050 }) && !icon_wheel::Over(place, { -1180, 1039 }), "beside it, it is not");
+    Check(!icon_wheel::Over(0, { 0, 0 }), "with no icon, it is nobody's");
+}
+
 } // namespace
 
 int DisplayTests()
@@ -325,5 +334,6 @@ int DisplayTests()
     SdrTests();
     NightLightTests();
     NightLightWatchTests();
+    WheelTests();
     return failed;
 }

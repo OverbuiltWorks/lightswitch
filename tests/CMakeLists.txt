@@ -54,6 +54,7 @@ add_executable(lightswitch-tests
                monitor-switch-tests.cpp
                display-tests.cpp
                ../Lightswitch/HdrWatch.hpp
+               ../Lightswitch/IconWheel.hpp
                ../Lightswitch/NightLight.cpp
                ../Lightswitch/NightLight.hpp
                ../Lightswitch/SdrWriter.hpp

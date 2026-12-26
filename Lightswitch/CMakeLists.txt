@@ -3,6 +3,7 @@ add_executable(Lightswitch
                App.hpp
                App.cpp
                HdrWatch.hpp
+               IconWheel.hpp
                HdrWatch.cpp
                MonitorSwitch.hpp
                MonitorSwitch.cpp
