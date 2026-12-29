@@ -927,6 +927,12 @@ void HoldTests()
     Expect(!p && folder.size() > base.size() + 32, "a download folder", (long long)p.detail);
     std::wstring path = folder + L"\\a.bin";
     {
+        {
+            // (a disk that fills up, as far as the file can tell: the write fails)
+            Writer cut(path);
+            Expect(!cut.Add(nullptr, 16) && GetLastError() != ERROR_SUCCESS && !cut.Finish(), "a write that fails");
+            Expect(DeleteFileW(path.c_str()) != 0, "what it wrote can be deleted at once");
+        }
         Writer w(path);
         Expect(w.Add("abc", 3) && w.Finish(), "a download is written");
         Writer again(path);

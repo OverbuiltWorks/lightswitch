@@ -1,5 +1,29 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **OpenRGB devices that save their mode by themselves:** while the lights are out, Lightswitch no
+  longer sends such a device the same mode every 30 seconds, or the same colors every 10 seconds.
+  Each one could be written to the device's memory.
+- **Lights staying dark:** a scene that leaves an OpenRGB device out no longer brings back its own
+  lit effect while nobody is looking, a Lian Li wireless light that missed the black frame is tried
+  again once a minute, a mouse on its own HyperSpeed receiver is sent its colors again as it wakes,
+  and lighting turned on by a schedule after another person used the PC no longer flashes first.
+- **Alienware monitors:** the lights come back at once even if the monitor refused a color while
+  it was dark.
+- **Razer Mouse Dock Pro:** its brightness is no longer set again with every flash of an effect.
+- **Motherboard sensors:** with a Nuvoton chip, reading the sensors no longer shuts out another
+  fan program. Fan control (still locked) gives the fans back to the motherboard if the chip's
+  readings stop.
+- **Lighting setup:** changes in the Split window aren't lost without a question when you close
+  Lighting setup or split another zone.
+- **Installer and updates:** a first install that fails leaves no program files behind, and a
+  portable update that runs out of disk space clears up after itself.
+- **Settings:** after an interrupted import, pictures on a network drive are restored too.
+- **Key colors:** a screen reader started later still hears what "Press a key" says.
+
 ## 0.13.1 (beta) - 2026-12-29
 
 ### Fixed

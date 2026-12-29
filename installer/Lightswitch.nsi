@@ -515,6 +515,10 @@ FunctionEnd
   Call DropOld
 !macroend
 
+!macro DeletePlacedOne NAME
+  Delete "$INSTDIR\${NAME}"
+!macroend
+
 !macro DeleteUpdateOne NAME
   Delete /REBOOTOK "${UPDATE}\${NAME}"
   Delete /REBOOTOK "${UPDATE}\${NAME}.old"
@@ -566,12 +570,15 @@ Function TakeBack
   ${If} $Replacing = 1
     SetErrorLevel 8
     Call UndoUpdate
-    ReadRegStr $0 HKLM "${UNINST_KEY}" "DisplayVersion"
+    ReadRegStr $0 HKLM "${UNINST_KEY}" "DisplayVersion" ; (written last: without it none was ever whole)
     ${If} $0 == ""
-    ${AndIfNot} ${FileExists} "$INSTDIR\${EXE}"
-      DeleteRegKey HKLM "${UNINST_KEY}"
+      !insertmacro EachFile DeletePlacedOne
       SetOutPath "$TEMP"
       RMDir "$INSTDIR"
+      ; (a folder that a file held keeps stays recorded, or the next install would refuse it)
+      ${IfNot} ${FileExists} "$INSTDIR\*.*"
+        DeleteRegKey HKLM "${UNINST_KEY}"
+      ${EndIf}
     ${EndIf}
   ${EndIf}
   ${If} $HelperWasOn = 1

@@ -729,7 +729,8 @@ bool IsPicture(const std::wstring& key, const Value& v)
     return false;
 }
 
-std::optional<Contents> Parse(std::string_view text, Problem& problem)
+/// `own_backup`: this copy wrote the file itself, from this PC's settings: its pictures are taken wherever they are
+std::optional<Contents> Parse(std::string_view text, Problem& problem, bool own_backup = false)
 {
     if (text.substr(0, 3) == "\xEF\xBB\xBF")
         text.remove_prefix(3); // a byte order mark, as some editors add
@@ -801,7 +802,7 @@ std::optional<Contents> Parse(std::string_view text, Problem& problem)
         // Counted by the end line all the same, but not taken
         if (IsNotMoved(contents.keys.back().path))
             continue;
-        if (value->type == REG_SZ && IsPicture(contents.keys.back().path, *value) && !LocalPath(TextOf(*value))) {
+        if (!own_backup && value->type == REG_SZ && IsPicture(contents.keys.back().path, *value) && !LocalPath(TextOf(*value))) {
             contents.pictures_left_out.push_back(TextOf(*value));
             continue;
         }
@@ -833,12 +834,12 @@ std::optional<Contents> Parse(std::string_view text, Problem& problem)
     return contents;
 }
 
-std::optional<Contents> Load(const std::wstring& path, Problem& problem)
+std::optional<Contents> Load(const std::wstring& path, Problem& problem, bool own_backup = false)
 {
     std::optional<std::string> text = ReadWhole(path, problem);
     if (!text)
         return std::nullopt;
-    return Parse(*text, problem);
+    return Parse(*text, problem, own_backup);
 }
 
 /// Deletes every value and subkey of the key at `path` (open as `key`) but the keys that stay on
@@ -1143,7 +1144,7 @@ void FinishImport()
     if (GetFileAttributesW(under_way.c_str()) == INVALID_FILE_ATTRIBUTES)
         return;
     Problem problem;
-    const std::optional<Contents> before = Load(backup, problem);
+    const std::optional<Contents> before = Load(backup, problem, true);
     const bool restored = before && Replace(*before);
     DeleteFileW(under_way.c_str()); // (tried once: the file stays, for another try by hand)
     hdrlog::Write("Settings: an import was cut off; the settings from before it %s", restored ? "are put back" : "could not all be put back");

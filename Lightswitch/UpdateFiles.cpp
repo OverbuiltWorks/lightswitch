@@ -307,7 +307,13 @@ Writer::Writer(const std::wstring& path)
 bool Writer::Add(const void* data, size_t size)
 {
     DWORD written = 0;
-    return file && WriteFile(file.Get(), data, DWORD(size), &written, nullptr) && written == size;
+    if (file && WriteFile(file.Get(), data, DWORD(size), &written, nullptr) && written == size)
+        return true;
+    // Closed at once (the disk may be full): held open, the piece of a file couldn't be deleted
+    DWORD error = GetLastError();
+    file.Close();
+    SetLastError(error);
+    return false;
 }
 
 bool Writer::Finish()

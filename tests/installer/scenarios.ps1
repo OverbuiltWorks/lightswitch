@@ -158,6 +158,23 @@ Scenario 'a file held for a moment only' {
     Confirm-Installed $new
 }
 
+Scenario 'a first install that stops half-way' {
+    # (its folder is there from one that was cut off, with a file that a scan holds)
+    New-Item -ItemType Directory -Path $folderIn | Out-Null
+    [IO.File]::WriteAllText("$folderIn\README.txt", 'cut off')
+    New-Item -Force -Path $uninstallKey | Out-Null
+    New-ItemProperty -LiteralPath $uninstallKey -Name 'InstallLocation' -Value $folderIn | Out-Null
+    $scan = Lock-File "$folderIn\README.txt"
+    try { $code = Install $new } finally { $scan.Dispose() }
+    Confirm "exit code 8 (it is $code)" ($code -eq 8)
+    foreach ($name in $names) {
+        if ($name -ne 'README.txt') { Confirm "$name does not stay" (-not (Test-Path -LiteralPath (Join-Path $folderIn $name))) }
+    }
+    Confirm 'the folder is still known as its own' ((Value $uninstallKey 'InstallLocation') -eq $folderIn)
+    Confirm 'then it works' ((Install $new) -eq 0)
+    Confirm-Installed $new
+}
+
 Scenario 'the helper''s file is let go late' {
     [void](Install $olds[-1])
     [void](Start-InRoom "$folderIn\lsw-sensors.exe" 'install').WaitForExit(5000)
