@@ -1089,6 +1089,7 @@ Swap::Swap(std::wstring folder_)
     : folder(std::move(folder_))
     , fresh(folder + L"\\" + swap_folder + L"\\new")
     , old(folder + L"\\" + swap_folder + L"\\old")
+    , added(folder + L"\\" + swap_folder + L"\\added")
 {
 }
 
@@ -1119,7 +1120,7 @@ Problem Swap::Do(const std::vector<Unpacked>& files, const std::string& last, co
     if (!sa.lpSecurityDescriptor)
         return { Error::ReadOnly, ERROR_INVALID_SECURITY_DESCR };
     DWORD error = 0;
-    for (const std::wstring& make : { both, old, fresh })
+    for (const std::wstring& make : { both, old, fresh, added })
         if (!error && !CreateDirectoryW(make.c_str(), &sa))
             error = GetLastError();
     LocalFree(sa.lpSecurityDescriptor);
@@ -1162,6 +1163,16 @@ Problem Swap::Do(const std::vector<Unpacked>& files, const std::string& last, co
     for (const Unpacked* f : order) {
         const std::wstring name = Wide(f->name), here = folder + L"\\" + name, waiting = fresh + L"\\" + name;
         bool there = Exists(here);
+        if (!there) {
+            // Record newly added files on disk before moving them so crash Recover() cleans them up
+            Writer mark(added + L"\\" + name);
+            if (!mark.Finish()) {
+                error = GetLastError();
+                Undo();
+                return { Error::Disk, error };
+            }
+            Stepped();
+        }
         if (there ? !Replace(waiting, here, old + L"\\" + name) : !Rename(waiting, here)) {
             error = GetLastError();
             Undo();
@@ -1205,12 +1216,14 @@ bool LeftOver(const std::wstring& folder) { return Exists(folder + L"\\" + swap_
 
 bool Recover(const std::wstring& folder)
 {
-    std::wstring both = folder + L"\\" + swap_folder, fresh = both + L"\\new", old = both + L"\\old";
+    std::wstring both = folder + L"\\" + swap_folder, fresh = both + L"\\new", old = both + L"\\old", added = both + L"\\added";
     if (!Exists(both))
         return true;
-    if (!IsPlainFolder(both) || (Exists(fresh) && !IsPlainFolder(fresh)) || (Exists(old) && !IsPlainFolder(old)))
+    if (!IsPlainFolder(both) || (Exists(fresh) && !IsPlainFolder(fresh)) || (Exists(old) && !IsPlainFolder(old))
+        || (Exists(added) && !IsPlainFolder(added)))
         return false;
-    // Files still waiting: the update was cut off, and what it had moved away goes back. The program
+    // Files still waiting: the update was cut off, and what it had moved away goes back (and newly
+    // added files that weren't in the old version go back to `fresh` to be cleaned up). The program
     // goes last there, so with none waiting it got through, and the old files have had their use.
     if (!Entries(fresh).empty()) {
         bool whole = true;
@@ -1229,16 +1242,32 @@ bool Recover(const std::wstring& folder)
             if (!Exists(waiting))
                 whole &= Replace(kept, here, waiting);
         }
+        for (const Entry& e : Entries(added)) {
+            if (e.attributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT))
+                continue;
+            std::wstring here = folder + L"\\" + e.name, waiting = fresh + L"\\" + e.name;
+            if (!Exists(here))
+                continue;
+            if (Exists(waiting)) {
+                if (SameFile(here, waiting))
+                    DeleteFileW(waiting.c_str());
+                else
+                    continue;
+            }
+            whole &= Rename(here, waiting);
+        }
         if (!whole)
             return false;
     } else {
         // (cut off just after the last file got to its place: it may still have the swap folder's rights)
-        for (const Entry& e : Entries(old))
-            if (Exists(folder + L"\\" + e.name))
-                TakeFolderRights(folder + L"\\" + e.name);
+        for (const std::wstring& dir : { old, added })
+            for (const Entry& e : Entries(dir))
+                if (Exists(folder + L"\\" + e.name))
+                    TakeFolderRights(folder + L"\\" + e.name);
     }
     bool gone = RemoveFolder(fresh);
     gone &= RemoveFolder(old);
+    gone &= RemoveFolder(added);
     return RemoveDirectoryW(both.c_str()) && gone;
 }
 

@@ -220,7 +220,7 @@ public:
     bool Undo();
 
 private:
-    std::wstring folder, fresh, old;
+    std::wstring folder, fresh, old, added;
     std::vector<std::wstring> done; ///< in the order they were replaced
     std::vector<std::wstring> kept; ///< those of them that had an old file
     std::vector<Held> placed;       ///< the new files, in their places

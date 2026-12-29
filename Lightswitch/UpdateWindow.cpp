@@ -7,6 +7,7 @@
 #include "Settings.hpp"
 #include "ShellRun.hpp"
 #include "Update.hpp"
+#include "UpdateJob.hpp"
 #include "lighting/Log.hpp"
 
 #include <algorithm>
@@ -332,7 +333,7 @@ struct Job
     Job& operator=(const Job&) = delete;
     std::atomic<bool> cancel { false };
     std::atomic<bool> one_done { false }; ///< the worker or the window is done; the other clears up
-    HWND window = nullptr;
+    update_job::WindowGuard window;
     int number = 0;
     update::Progress progress;
     // Written by the worker, read by the window after kMsgStepDone
@@ -368,17 +369,28 @@ public:
         }
         window.on_press = [this](int id) { return Press(id); };
         window.on_message = [this](UINT message, WPARAM wparam, LPARAM) { return Message(message, wparam); };
+        window.on_destroy = [this] {
+            shown = nullptr;
+            if (job) {
+                job->cancel = true;
+                job->window.Detach();
+            }
+        };
         Look();
         shown = window.Handle();
         window.Run();
         shown = nullptr;
-        job->cancel = true;
-        // The program quits while its files are being replaced: that comes to an end first (a second or so)
-        if (step == Step::Install && here.copy == Copy::Portable)
-            WaitForSingleObject(job->ended, 10000);
-        // Closed just as the download was done, before it was put to use
-        if (step == Step::Download && job->one_done.exchange(true))
-            ClearAway(*job);
+        if (job) {
+            job->cancel = true;
+            job->window.Detach();
+            // The program quits while its files are being replaced: wait for Swap::Do (and any Undo)
+            // to finish completely so the process never exits mid-swap
+            if (step == Step::Install && here.copy == Copy::Portable)
+                update_job::WaitPortableInstall(job->ended);
+            // Closed just as the download was done, before it was put to use
+            if (step == Step::Download && job->one_done.exchange(true))
+                ClearAway(*job, false, true);
+        }
         return restarted;
     }
 
@@ -410,15 +422,15 @@ private:
         if (job)
             started->held = std::move(job->held); // (a checked download goes on to its installation)
         job = started;
-        job->window = window.Handle();
+        job->window.Attach(window.Handle());
         job->number = ++steps;
         std::thread([started, next, work = std::move(work)] {
             SetThreadDescription(GetCurrentThread(), L"Lightswitch update");
             started->problem = work(*started);
             if (started->one_done.exchange(true) && next == Step::Download)
-                ClearAway(*started);
+                ClearAway(*started, false, update_job::ShouldWriteNote(started->cancel, started->window.Detached()));
             SetEvent(started->ended);
-            PostMessageW(started->window, kMsgStepDone, WPARAM(started->number), 0);
+            started->window.Post(kMsgStepDone, WPARAM(started->number), 0);
         }).detach();
     }
 
@@ -440,7 +452,8 @@ private:
             settings::SetVersionNote(settings::VersionNote::Running, L"download " + Name(release.version));
             Problem p = update::Download(update::TheSource(), release, OwnVersion(), copy, DownloadBase(), j.cancel, j.progress, j.held);
             // (nothing left of it, nor of another begun since: nothing to clear away at the next start)
-            if (p && GetFileAttributesW((DownloadBase() + L"\\Update").c_str()) == INVALID_FILE_ATTRIBUTES)
+            if (p && update_job::ShouldWriteNote(j.cancel, j.window.Detached())
+                && GetFileAttributesW((DownloadBase() + L"\\Update").c_str()) == INVALID_FILE_ATTRIBUTES)
                 settings::SetVersionNote(settings::VersionNote::Running, L"");
             return p;
         });
@@ -457,14 +470,15 @@ private:
     }
 
     /// The download is of no more use. What can't be deleted yet is noted for the next start, as a mere
-    /// download: how the update went has been said.
-    static void ClearAway(Job& j, bool installing = false)
+    /// download: how the update went has been said. `write_note` is false for a detached worker after
+    /// the dialog closed / process began exiting so it never writes VersionNote post-exit.
+    static void ClearAway(Job& j, bool installing = false, bool write_note = true)
     {
         size_t bar = j.held.path.find_last_of(L'\\');
         std::wstring folder = bar == std::wstring::npos ? std::wstring() : j.held.path.substr(0, bar);
         j.held = {};
         bool gone = update::RemoveDownload(folder);
-        if (gone || installing)
+        if (write_note && (gone || installing))
             settings::SetVersionNote(settings::VersionNote::Running, gone ? L"" : L"download");
     }
 
@@ -473,6 +487,10 @@ private:
      * as this user; so this waits only for a refusal or a failure, and ends with the program. */
     static Problem RunInstaller(Job& j)
     {
+        if (j.cancel || j.window.Detached()) {
+            ClearAway(j, false, false);
+            return { Error::Cancelled };
+        }
         std::wstring arguments = L"/S";
         // A silent run would put a Start menu shortcut back that someone chose not to have
         wchar_t everyone[MAX_PATH] = {};
@@ -483,9 +501,14 @@ private:
             arguments += L" /NOSTARTMENU";
         wchar_t system32[MAX_PATH] = {};
         GetSystemDirectoryW(system32, MAX_PATH);
+        HWND owner = j.window.Owner(j.cancel);
+        if (j.cancel || j.window.Detached()) {
+            ClearAway(j, false, false);
+            return { Error::Cancelled };
+        }
         hdrlog::Write("Update: checked; asking for administrator rights to run the installer");
         unsigned long exit_code = ~0ul, error = 0;
-        bool ended = shell_run::RunElevated(j.held.path, arguments, system32, true, false, kInstallerWaitMs, &exit_code, &error, j.window);
+        bool ended = shell_run::RunElevated(j.held.path, arguments, system32, true, false, kInstallerWaitMs, &exit_code, &error, owner);
         Problem p;
         if (error == ERROR_CANCELLED)
             p = { Error::Refused };
@@ -493,7 +516,7 @@ private:
             p = { Error::NotStarted, error };
         else if (!ended || (exit_code != 0 && exit_code != 6))
             p = { Error::Installer, ended ? exit_code : ERROR_TIMEOUT };
-        ClearAway(j, true);
+        ClearAway(j, true, update_job::ShouldWriteNote(j.cancel, j.window.Detached()));
         return p;
     }
 
@@ -514,7 +537,7 @@ private:
                 hdrlog::Write("Update: not all of the earlier files could be put back; the next start tries again");
         }
         if (p)
-            ClearAway(j, true);
+            ClearAway(j, true, update_job::ShouldWriteNote(j.cancel, j.window.Detached()));
         return p;
     }
 

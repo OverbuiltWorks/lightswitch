@@ -9,6 +9,7 @@
 
 #include "Modal.hpp"
 #include "Update.hpp"
+#include "UpdateJob.hpp"
 #include "ran-clock.hpp"
 
 #include <aclapi.h>
@@ -1047,19 +1048,20 @@ void SwapTests()
         watched = both;
         Swap swap(dir);
         Problem p = swap.Do(files, "Lightswitch.exe", [&](const Held& file) {
-            for (const std::wstring& path : { watched, watched + L"\\new", watched + L"\\old", file.path })
+            for (const std::wstring& path : { watched, watched + L"\\new", watched + L"\\old", watched + L"\\added", file.path })
                 rights.push_back(rights_of(path));
             // While it is judged nobody can put another file there
             File writer(CreateFileW(file.path.c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr));
             Expect(!writer && !DeleteFileW(file.path.c_str()) && !MoveFileW(file.path.c_str(), (file.path + L"2").c_str()), "held while it is judged");
             return Problem {};
         });
-        Expect(!p && rights.size() == 8, "replaced", rights.size());
+        Expect(!p && rights.size() == 10, "replaced", rights.size());
         for (const std::wstring& r : rights) {
             Expect(std::count(r.begin(), r.end(), L'(') == 3 && r.find(L";;;SY)") != std::wstring::npos && r.find(L";;;BA)") != std::wstring::npos, "three may open it");
             Expect(r.find(L";;;WD)") == std::wstring::npos && r.find(L";;;AU)") == std::wstring::npos && r.find(L";;;BU)") == std::wstring::npos, "and nobody else");
         }
-        Expect(rights[0].starts_with(L"D:P") && rights[1].starts_with(L"D:P") && rights[2].starts_with(L"D:P"), "whatever the folder above allows");
+        Expect(rights[0].starts_with(L"D:P") && rights[1].starts_with(L"D:P") && rights[2].starts_with(L"D:P") && rights[3].starts_with(L"D:P"),
+               "whatever the folder above allows");
         Write(dir + L"\\a new file", "x");
         auto aces_of = [](const std::wstring& sddl) {
             const size_t open = sddl.find(L'(');
@@ -1199,12 +1201,40 @@ void SwapTests()
                 left = -1;
                 Expect(Recover(dir) && !There(both), "put right in the end", first * 100 + second);
                 const bool all_new = is_new();
-                DeleteFileW((dir + L"\\extra.txt").c_str()); // (a file the old version hadn't may stay)
-                Expect(is_old() || all_new, "one version, not two mixed", first * 100 + second);
+                Expect(is_old() || all_new, "one version, not two mixed (and no orphaned new file)", first * 100 + second);
             }
         }
     left = -1;
     swap_step = nullptr;
+
+    // Explicitly verify crash recovery cleans up newly added files moved before Lightswitch.exe
+    {
+        old();
+        CreateDirectoryW(both.c_str(), nullptr);
+        std::wstring fresh = both + L"\\new\\", kept = both + L"\\old\\", added_dir = both + L"\\added\\";
+        CreateDirectoryW(fresh.c_str(), nullptr);
+        CreateDirectoryW(kept.c_str(), nullptr);
+        CreateDirectoryW(added_dir.c_str(), nullptr);
+        Write(fresh + L"Lightswitch.exe", "new");
+        Write(added_dir + L"brand-new.dll", "");
+        Write(dir + L"\\brand-new.dll", "dll-bytes");
+        Expect(Recover(dir) && !There(both) && !There(dir + L"\\brand-new.dll") && is_old(),
+               "crash before final rename removes newly added files instead of orphaning them");
+    }
+    // And keeps newly added files when the final rename completed (fresh empty)
+    {
+        old();
+        CreateDirectoryW(both.c_str(), nullptr);
+        std::wstring fresh = both + L"\\new\\", kept = both + L"\\old\\", added_dir = both + L"\\added\\";
+        CreateDirectoryW(fresh.c_str(), nullptr);
+        CreateDirectoryW(kept.c_str(), nullptr);
+        CreateDirectoryW(added_dir.c_str(), nullptr);
+        Write(added_dir + L"brand-new.dll", "");
+        Write(dir + L"\\brand-new.dll", "dll-bytes");
+        Expect(Recover(dir) && !There(both) && Read(dir + L"\\brand-new.dll") == "dll-bytes",
+               "completed swap keeps newly added files and cleans up swap folder");
+        DeleteFileW((dir + L"\\brand-new.dll").c_str());
+    }
 
     // The program itself runs, as in earnest, and a second copy of it too
     old();
@@ -1401,6 +1431,60 @@ void QuitTests()
     DestroyWindow(window);
 }
 
+/// Detached update thread safety: detaching before DestroyWindow prevents dangling HWND use and
+/// post-exit VersionNote writes, and portable install waits for the swap to finish completely.
+void JobGuardTests()
+{
+    constexpr UINT kDone = WM_APP + 7;
+    static WPARAM seen_wparam;
+    seen_wparam = 0;
+    WNDCLASSW wc {};
+    wc.lpszClassName = L"LightswitchUpdateGuardTest";
+    wc.lpfnWndProc = [](HWND h, UINT m, WPARAM w, LPARAM l) -> LRESULT {
+        if (m == kDone) {
+            seen_wparam = w;
+            return 0;
+        }
+        return DefWindowProcW(h, m, w, l);
+    };
+    RegisterClassW(&wc);
+    HWND hwnd = CreateWindowExW(0, wc.lpszClassName, L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, nullptr, nullptr);
+    Expect(hwnd != nullptr, "guard test window created");
+    if (!hwnd)
+        return;
+
+    update_job::WindowGuard guard;
+    Expect(guard.Detached() && guard.Owner(false) == nullptr && !guard.Post(kDone, 1), "starts detached");
+    guard.Attach(hwnd);
+    Expect(!guard.Detached() && guard.Owner(false) == hwnd && guard.Owner(true) == nullptr, "attached owner respects cancel");
+    Expect(update_job::ShouldWriteNote(false, guard.Detached()), "note allowed while attached and active");
+    Expect(!update_job::ShouldWriteNote(true, guard.Detached()), "note suppressed once cancelled");
+    Expect(guard.Post(kDone, 42), "post succeeds while attached");
+    MSG msg {};
+    while (PeekMessageW(&msg, hwnd, 0, 0, PM_REMOVE))
+        DispatchMessageW(&msg);
+    Expect(seen_wparam == 42, "attached window received posted step-done message");
+
+    // Detach before DestroyWindow (as InfoWindow::on_destroy does): worker never touches dead HWND or VersionNote
+    guard.Detach();
+    DestroyWindow(hwnd);
+    Expect(guard.Detached() && guard.Owner(false) == nullptr, "detached guard returns null owner");
+    Expect(!guard.Post(kDone, 99), "detached guard never posts to destroyed HWND");
+    Expect(!update_job::ShouldWriteNote(false, guard.Detached()), "detached worker never writes VersionNote post-exit");
+
+    // Portable install wait does not truncate while a swap worker is still finishing
+    HANDLE ended = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    std::atomic<bool> swap_done { false };
+    std::thread worker([&] {
+        Sleep(150);
+        swap_done = true;
+        SetEvent(ended);
+    });
+    Expect(update_job::WaitPortableInstall(ended) && swap_done.load(), "portable install waits until swap worker finishes");
+    worker.join();
+    CloseHandle(ended);
+}
+
 void RemoveAll(const std::wstring& folder)
 {
     WIN32_FIND_DATAW found {};
@@ -1442,6 +1526,7 @@ int UpdateTests()
     HoldTests();
     SwapTests();
     QuitTests();
+    JobGuardTests();
     for (const uint64_t end = ran_clock::Ms() + 20000; There(temp) && ran_clock::Ms() < end; Sleep(50))
         RemoveAll(temp); // (Windows holds an ended program's file a moment)
     Expect(!There(temp), "the test's folder is gone");

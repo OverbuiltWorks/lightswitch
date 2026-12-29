@@ -27,6 +27,7 @@ add_executable(lightswitch-tests
                ../Lightswitch/UpdateCore.hpp
                ../Lightswitch/UpdateFiles.cpp
                ../Lightswitch/UpdateFiles.hpp
+               ../Lightswitch/UpdateJob.hpp
                ../Lightswitch/UpdateNet.cpp
                ../Lightswitch/UpdateNet.hpp
                signin-tests.cpp

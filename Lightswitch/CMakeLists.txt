@@ -101,6 +101,7 @@ add_executable(Lightswitch
                UpdateFiles.cpp
                UpdateNet.hpp
                UpdateNet.cpp
+               UpdateJob.hpp
                UpdateWatch.hpp
                UpdateWatch.cpp
                UpdateWindow.hpp

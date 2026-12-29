@@ -71,6 +71,8 @@ public:
     std::function<bool(int id)> on_press;
     /// A message of the owner's (WM_APP and up, or WM_TIMER), sent to Handle(); true closes the window
     std::function<bool(UINT message, WPARAM wparam, LPARAM lparam)> on_message;
+    /// Called right before the window handle is destroyed (lets worker threads detach the HWND)
+    std::function<void()> on_destroy;
 
     /// Shows the window and runs until it is closed, or the program quits
     void Run();

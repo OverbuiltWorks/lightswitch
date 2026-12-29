@@ -74,6 +74,8 @@ std::wstring AllTexts(const Page& page)
 Window::~Window()
 {
     FreeOwner();
+    if (auto cb = std::exchange(on_destroy, {}))
+        cb();
     if (hwnd)
         DestroyWindow(hwnd);
     if (font)
@@ -565,6 +567,8 @@ void Window::Run()
             break;
     }
     FreeOwner();
+    if (auto cb = std::exchange(on_destroy, {}))
+        cb();
     if (hwnd)
         DestroyWindow(hwnd);
 }
