@@ -115,6 +115,15 @@ void IteTests()
         Check(r.temps == 7 && r.cpu_temp == 6 && r.temp[6] == 71, "and takes the CPU's own sensor");
         AddCpu(r, 90);
         Check(r.temp[6] == 71 && r.temps == 7, "once");
+        // Post-sleep shut/silent ITE ports: Read() must return false so the helper re-detects after 3 misses
+        chip.echo = false;
+        Check(!io.Read(chip, r), "ITE ports that stop answering echo fail Read");
+        chip.echo = true;
+        chip.bars = false;
+        Check(!io.Read(chip, r), "ITE ports that fail LPC I/O fail Read");
+        Check(io.Detect(chip, L"GIGABYTE TECHNOLOGY CO., LTD.", L"X870E AORUS PRO ICE", true) == FanStatus::Ok && io.Read(chip, r)
+                  && r.rpm[0] == 1000 && r.temp[2] == 62,
+              "and reads cleanly again once re-detected");
         chip.id = 0x8655;
         Check(io.Detect(chip, L"", L"", true) == FanStatus::UnknownChip && io.id == 0x8655, "an ITE chip that isn't read");
         chip.id = 0x8696;

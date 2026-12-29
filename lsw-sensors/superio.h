@@ -123,7 +123,7 @@ private:
     bool SetUpNct6775(Lpc& bus);
     bool SetUpNct6683(Lpc& bus);
     bool OpenPorts(Lpc& bus, bool open) const;
-    void ReadIte(Lpc& bus, Readings& out) const;
+    bool ReadIte(Lpc& bus, Readings& out) const;
     uint8_t ItePercent(Lpc& bus, uint32_t i) const;
     bool ReadNct6775(Lpc& bus, Readings& out) const;
     bool ReadNct6683(Lpc& bus, Readings& out) const;

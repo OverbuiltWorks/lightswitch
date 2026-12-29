@@ -491,7 +491,7 @@ bool SuperIo::Read(Lpc& bus, Readings& out) const
     out.pump = board.pump;
     bool ok = true;
     if (ite) {
-        ReadIte(bus, out);
+        ok = ReadIte(bus, out);
     } else {
         ok = nuvoton != Nuvoton::None && OpenPorts(bus, true);
         if (ok)
@@ -524,17 +524,23 @@ uint8_t SuperIo::ItePercent(Lpc& bus, uint32_t i) const
     return uint8_t((duty * 100 + 127) / 255); // 8-bit duty, rounded
 }
 
-/// Every tachometer, the fan controls' values and the temperature inputs: reads only
-void SuperIo::ReadIte(Lpc& bus, Readings& out) const
+/// Every tachometer, the fan controls' values and the temperature inputs: reads only.
+/// False when no ControllerIn read succeeded (ports shut or chip unresponsive after sleep).
+bool SuperIo::ReadIte(Lpc& bus, Readings& out) const
 {
     out.fans = ite->fans;
     out.temps = ite->temps;
     out.cpu_temp = board.cpu_temp;
     out.temp_enable = temp_enable;
     out.temp_ifsel = temp_ifsel;
+    bool answered = false;
     // On the chips with an ON/OFF mode, which of fan outputs 1-3 are in it (once a burst)
     unsigned main_control = 0;
-    bool main_control_read = !ite->on_off || ControllerIn(bus, ite_main_control, main_control);
+    bool main_control_read = true;
+    if (ite->on_off) {
+        main_control_read = ControllerIn(bus, ite_main_control, main_control);
+        answered |= main_control_read;
+    }
     for (uint32_t i = 0; i < ite->fans; i++) {
         if (fan_off[i])
             continue;
@@ -543,6 +549,7 @@ void SuperIo::ReadIte(Lpc& bus, Readings& out) const
         uint8_t high_reg = i == 5 && ite->alt_regs ? 0x94 : kTachHigh[i];
         if (!ControllerIn(bus, low_reg, lo) || !ControllerIn(bus, high_reg, hi))
             continue;
+        answered = true;
         // LibreHardwareMonitor's formula: 1.35 MHz over twice the count; all ones is a stopped
         // fan, a count this small is no fan at all
         unsigned count = lo | hi << 8;
@@ -559,9 +566,12 @@ void SuperIo::ReadIte(Lpc& bus, Readings& out) const
     // Each input a signed byte in degrees; above 0 and below 127 counts (IT87XX.Update)
     for (uint32_t i = 0; i < ite->temps && i < memsensors::max_temps; i++) {
         unsigned v = 0;
-        if (ControllerIn(bus, kTempBase + i, v))
+        if (ControllerIn(bus, kTempBase + i, v)) {
+            answered = true;
             out.temp[i] = Believable(v);
+        }
     }
+    return answered;
 }
 
 bool SuperIo::ReadNct6775(Lpc& bus, Readings& out) const
