@@ -57,4 +57,22 @@ inline unsigned RestUntil(uint64_t now, uint64_t next_connect)
     return unsigned(std::clamp<uint64_t>(next_connect - now, kBriskMs, kDriverIdleMs));
 }
 
+/// How often OpenRGB re-asserts direct/custom (or built-in) mode while nobody is looking (away),
+/// so a controller that reset to hardware effects goes dark again without spamming while lit
+constexpr uint64_t kAwayModeMs = 30000;
+
+/// Whether OpenRGB should re-assert controller modes on this pass while `away`. Returns true once
+/// upon entering away and every kAwayModeMs thereafter; resets `next_at` when leaving away.
+inline bool AwayModeDue(bool away, uint64_t now, uint64_t& next_at)
+{
+    if (!away) {
+        next_at = 0;
+        return false;
+    }
+    if (next_at != 0 && now < next_at)
+        return false;
+    next_at = now + kAwayModeMs;
+    return true;
+}
+
 } // namespace idle_pace

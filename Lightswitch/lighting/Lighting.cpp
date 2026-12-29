@@ -2372,7 +2372,7 @@ struct Engine::Impl
     /* Direct mode for the controllers that are driven, the chosen built-in mode for those
      * without direct control, and the mode they had before for those switched off again
      * (OpenRGB thread). Nothing for a controller that was never switched on. */
-    void ApplyModes(const Snapshot& s)
+    void ApplyModes(const Snapshot& s, bool reassert_mode = false)
     {
         std::vector<DeviceView> devs;
         {
@@ -2393,20 +2393,25 @@ struct Engine::Impl
                 if (!orgb_original.count(d.key) && c.active_mode >= 0 && size_t(c.active_mode) < c.modes.size())
                     orgb_original[d.key] = { c.active_mode, c.modes[c.active_mode] };
                 if (d.direct) {
-                    if (!custom_mode_set.count(d.key)) {
+                    const bool first = !custom_mode_set.count(d.key);
+                    if (first || (reassert_mode && openrgb.Ready(ci))) {
                         openrgb.SetCustomMode(ci);
-                        custom_mode_set.insert(d.key);
-                        hdrlog::Write("OpenRGB: %s in direct mode", c.name.c_str());
+                        if (first) {
+                            custom_mode_set.insert(d.key);
+                            hdrlog::Write("OpenRGB: %s in direct mode", c.name.c_str());
+                        }
                     }
                 } else if (d.mode >= 0 && size_t(d.mode) < c.modes.size()) {
                     orgb::Mode m = ModeWithLook(c.modes[d.mode], s.ZoneLook(d.zones.empty() ? std::string() : d.zones[0].key, g));
                     char sig[160];
                     snprintf(sig, sizeof(sig), "%d|%u|%u|%u|%zu", d.mode, m.speed, m.brightness, m.colors.empty() ? 0 : m.colors[0],
                              m.colors.size());
-                    if (orgb_mode_sent[d.key] != sig) {
+                    const bool changed = orgb_mode_sent[d.key] != sig;
+                    if (changed || (reassert_mode && openrgb.Ready(ci))) {
                         orgb_mode_sent[d.key] = sig;
                         openrgb.UpdateMode(ci, d.mode, m);
-                        hdrlog::Write("OpenRGB: %s set to its own mode \"%s\"", c.name.c_str(), c.modes[d.mode].name.c_str());
+                        if (changed)
+                            hdrlog::Write("OpenRGB: %s set to its own mode \"%s\"", c.name.c_str(), c.modes[d.mode].name.c_str());
                     }
                 }
             } else if (orgb_original.count(d.key)) {
@@ -2808,7 +2813,7 @@ struct Engine::Impl
     void RunOpenRGB()
     {
         SetThreadDescription(GetCurrentThread(), L"Lightswitch OpenRGB");
-        uint64_t next_full = 0, last_render = 0, changed_at = GetTickCount64();
+        uint64_t next_full = 0, next_away_mode = 0, last_render = 0, changed_at = GetTickCount64();
         std::unique_lock lock(mutex);
         while (!quit) {
             bool was_dirty = std::exchange(dirty_orgb, false);
@@ -2862,11 +2867,14 @@ struct Engine::Impl
                                 z.driven = DrivenLocked(orgb_devices[i].key, z.key);
                     }
                     Snapshot s = TakeSnapshot();
-                    ApplyModes(s);
-                    bool resend = now >= next_full;
-                    if (resend)
+                    const bool reassert_mode = idle_pace::AwayModeDue(s.away, now, next_away_mode);
+                    ApplyModes(s, reassert_mode);
+                    bool resend = now >= next_full || reassert_mode;
+                    if (now >= next_full)
                         next_full = now + 10000;
                     animating = RenderOpenRGB(s, was_dirty || resend, resend);
+                } else {
+                    next_away_mode = 0;
                 }
             } catch (const std::bad_alloc&) {
                 hdrlog::Write("OpenRGB: not enough memory for what the server sent; disconnecting");

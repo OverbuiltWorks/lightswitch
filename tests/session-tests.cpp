@@ -303,6 +303,15 @@ static void IdlePaceTests()
     Check(kCalmMs * 2 <= 10000, "a still color is still resent every ten seconds");
     Check(RestUntil(5000, 4000) == kBriskMs && RestUntil(5000, 5010) == kBriskMs, "a try that is due");
     Check(RestUntil(5000, 9000) == 4000 && RestUntil(5000, 65000) == 60000, "asleep until the next try");
+
+    // #5c: OpenRGB periodic blackout mode re-assertion cadence (only while away)
+    uint64_t next_mode = 0;
+    Check(!AwayModeDue(false, 1000, next_mode) && next_mode == 0, "never re-asserts OpenRGB mode while lit");
+    Check(AwayModeDue(true, 1000, next_mode) && next_mode == 1000 + kAwayModeMs, "re-asserts once on entering away");
+    Check(!AwayModeDue(true, 1000 + kAwayModeMs - 1, next_mode), "does not spam before kAwayModeMs");
+    Check(AwayModeDue(true, 1000 + kAwayModeMs, next_mode) && next_mode == 1000 + 2 * kAwayModeMs, "re-asserts again after kAwayModeMs while away");
+    Check(!AwayModeDue(false, 1000 + 2 * kAwayModeMs, next_mode) && next_mode == 0, "leaving away resets cadence");
+    Check(AwayModeDue(true, 90000, next_mode), "entering away again re-asserts right away");
 }
 
 namespace { // (another test file has a type of the same name)

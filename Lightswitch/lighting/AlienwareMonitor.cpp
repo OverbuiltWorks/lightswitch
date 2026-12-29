@@ -93,6 +93,7 @@ struct Device
     int ddc_failures = 0;
     int ddc_logged = 0; // first few DDC/CI exchanges are logged byte by byte
     std::chrono::steady_clock::time_point retry_after {};
+    std::chrono::steady_clock::time_point black_refresh_at {}; ///< periodic blackout maintenance while all-black
     std::array<uint32_t, LedCount> wanted {};
     std::array<int64_t, LedCount> sent { -1, -1, -1 };
     bool has_wanted = false;
@@ -737,6 +738,11 @@ struct Monitors::Impl
         dirty = true;
     }
 
+    static bool AllBlack(const std::array<uint32_t, LedCount>& colors)
+    {
+        return colors[0] == 0 && colors[1] == 0 && colors[2] == 0;
+    }
+
     static bool NeedsSend(const Device& d)
     {
         if (!d.has_wanted || d.handle == INVALID_HANDLE_VALUE)
@@ -799,7 +805,20 @@ struct Monitors::Impl
             }
             // (a color, a switch or a device that comes wakes the thread)
             auto next_retry = devices.empty() ? last_scan + scan_every : now + std::chrono::milliseconds(idle_pace::kDriverIdleMs);
+            constexpr auto black_refresh = std::chrono::seconds(30);
             for (auto& [id, d] : devices) {
+                // Periodic blackout maintenance while all-black so a monitor that resets its
+                // lighting on the same USB handle goes dark again (never while backing off errors)
+                if (d.has_wanted && AllBlack(d.wanted) && d.failed_flushes == 0 && !NeedsSend(d)) {
+                    if (d.black_refresh_at == std::chrono::steady_clock::time_point())
+                        d.black_refresh_at = now + black_refresh;
+                    if (now >= d.black_refresh_at) {
+                        d.sent.fill(-1);
+                        d.black_refresh_at = now + black_refresh;
+                    } else {
+                        next_retry = std::min(next_retry, d.black_refresh_at);
+                    }
+                }
                 if (!NeedsSend(d))
                     continue;
                 if (now < d.retry_after) {
@@ -827,6 +846,12 @@ struct Monitors::Impl
                     next_retry = std::min(next_retry, d.retry_after);
                 } else {
                     d.failed_flushes = 0;
+                    if (AllBlack(wanted)) {
+                        d.black_refresh_at = std::chrono::steady_clock::now() + black_refresh;
+                        next_retry = std::min(next_retry, d.black_refresh_at);
+                    } else {
+                        d.black_refresh_at = {};
+                    }
                 }
                 if (ok && d.via_ddc) {
                     // The video cable route costs an NvAPI I2C call per LED plus waits: at most
@@ -888,6 +913,7 @@ void Monitors::Clear(const std::string& id)
         if (it == impl->devices.end() || !it->second.has_wanted)
             return;
         it->second.has_wanted = false;
+        it->second.black_refresh_at = {};
         it->second.release_wanted = it->second.realtek_v2;
         impl->dirty = true;
     }

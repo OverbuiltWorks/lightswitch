@@ -30,6 +30,7 @@ struct DeviceInfo
     Kind kind = Kind::Accessory;
     unsigned rows = 1, cols = 0;
     bool probed = false;    ///< rows and cols are known (false: not probed yet, it is when switched on)
+    bool receiver = false;  ///< standalone wireless receiver (HyperSpeed dongle), not a cabled device
 };
 
 /// Whether a Razer product id is one this module drives (so other drivers leave it alone).

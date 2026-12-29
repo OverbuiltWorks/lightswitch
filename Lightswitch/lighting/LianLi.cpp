@@ -1473,6 +1473,8 @@ struct Manager::Impl
                 if (uint64_t took = NowMs() - started; took >= 1000 || !std::exchange(e.upload_logged, true))
                     Say("Lian Li: upload to %s took %llu ms (%zu frames)", e.info.model.c_str(),
                         static_cast<unsigned long long>(took), fitted.frames.size());
+                if (want != e.uploaded)
+                    e.retries = 0;
                 e.uploaded = std::move(want);
                 e.has_uploaded = true;
                 e.last_effect = effect;

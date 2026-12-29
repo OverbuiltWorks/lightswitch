@@ -49,6 +49,10 @@ struct Light
     bool asleep = false;
     bool refuses_brightness = false; ///< ... to be set
     std::atomic<int> frames { 0 };
+    std::atomic<int> frames_sent { 0 }; ///< every 0F/02 mode-commit sent via SetFeature (even when wait=false)
+    std::atomic<uint32_t> last_rgb { 0xFFFFFFFFu };
+    std::atomic<int> brightness_writes { 0 };
+    std::atomic<int> last_brightness_written { -1 };
 };
 /// What answers on one USB device, by transaction id
 struct Usb
@@ -96,6 +100,19 @@ static BOOL SetFeature(HANDLE h, const void* data, ULONG size)
         return FALSE;
     memcpy(it->second.report, data, 91);
     it->second.asked = clock::now();
+    const uint8_t* r = it->second.report;
+    const uint8_t tid = r[2], cls = r[7], id = r[8];
+    if (auto to = it->second.on->by_tid.find(tid); to != it->second.on->by_tid.end()) {
+        Light& light = *to->second;
+        if (cls == 0x0F && id == 0x03)
+            light.last_rgb = (uint32_t(r[14]) << 16) | (uint32_t(r[15]) << 8) | uint32_t(r[16]);
+        else if (cls == 0x0F && id == 0x02)
+            light.frames_sent++;
+        else if (cls == 0x0F && id == 0x04 && !light.refuses_brightness) {
+            light.brightness_writes++;
+            light.last_brightness_written = r[11];
+        }
+    }
     return TRUE;
 }
 
@@ -573,28 +590,155 @@ void RefusedTests()
     std::erase_if(fake::handles, [&](const auto& h) { return h.second.on == &usb; });
 }
 
+void DarkBrightnessTests()
+{
+    const std::vector<uint32_t> black(13, 0), green(13, 0x00FF00);
+    // 1. Mouse Dock Pro (0x00A4): never write 0xFF brightness while dark/away (including Reassert(false)),
+    //    and do write 0xFF once lit colors are wanted
+    {
+        fake::Light dock;
+        dock.serial = "DARKDOCK";
+        dock.raw = 0;
+        dock.stored = 0;
+        fake::Usb usb;
+        usb.by_tid = { { uint8_t(0xFF), &dock } };
+        {
+            std::lock_guard lock(fake::m);
+            fake::usb[L"dark_dock"] = &usb;
+        }
+        Shared shared;
+        Found f;
+        f.key = "dark_dock";
+        f.pid = 0x00A4;
+        f.product = L"Mouse Dock Pro";
+        Candidate c;
+        c.path = L"dark_dock";
+        c.iface = 0;
+        f.interfaces = { c };
+        auto unit = std::make_unique<Unit>(shared, f, true, std::set<std::string> { "dark_dock" }, std::map<std::wstring, std::wstring> {});
+        Check(FoundAll(*unit, 1), "dark dock found");
+        unit->SetColors("dark_dock", std::vector<uint32_t>(9, 0), 0);
+        Check(Until([&] { return dock.frames_sent >= 1 && dock.last_rgb == 0u; }), "dark dock takes black frame");
+        Sleep(50); // let Unit record d.sent before Reassert clears it
+        const int before = dock.frames_sent.load();
+        unit->Reassert(clock::now() + std::chrono::seconds(10), false);
+        Check(Until([&] { return dock.frames_sent > before; }), "dark dock reasserts black frame when away");
+        Check(dock.brightness_writes == 0 && dock.raw == 0, "Mouse Dock Pro never gets 0xFF brightness while dark/away");
+        unit->SetColors("dark_dock", std::vector<uint32_t>(9, 0x00FF00), 100);
+        Check(Until([&] { return dock.brightness_writes == 1 && dock.raw == 255 && dock.last_rgb == 0x00FF00u; }),
+              "Mouse Dock Pro gets 0xFF brightness once lit");
+        unit.reset();
+        std::lock_guard lock(fake::m);
+        fake::usb.erase(L"dark_dock");
+        std::erase_if(fake::handles, [&](const auto& h) { return h.second.on == &usb; });
+    }
+    // 2. Non-dock device reading 0/255 brightness (!level_ok): never write 0xFF while dark/away
+    {
+        fake::Light dev;
+        dev.serial = "DARKDEV";
+        dev.raw = 0;
+        dev.stored = 0;
+        fake::Usb usb;
+        usb.by_tid = { { uint8_t(0x1F), &dev } };
+        {
+            std::lock_guard lock(fake::m);
+            fake::usb[L"dark_dev"] = &usb;
+        }
+        Shared shared;
+        Found f;
+        f.key = "dark_dev";
+        f.pid = 0x7FF6;
+        f.product = L"Dark Test Device";
+        Candidate c;
+        c.path = L"dark_dev";
+        c.iface = 0;
+        f.interfaces = { c };
+        auto unit = std::make_unique<Unit>(shared, f, true, std::set<std::string> { "dark_dev" }, std::map<std::wstring, std::wstring> {});
+        Check(FoundAll(*unit, 1), "dark non-dock device found");
+        unit->SetColors("dark_dev", std::vector<uint32_t>(10, 0), 0);
+        Check(Until([&] { return dev.frames >= 1; }), "dark non-dock device takes black frame");
+        Check(dev.brightness_writes == 0 && dev.raw == 0, "non-dock device reading 0 never gets 0xFF brightness while dark/away");
+        unit->SetColors("dark_dev", std::vector<uint32_t>(10, 0x00FF00), 100);
+        Check(Until([&] { return dev.brightness_writes >= 1 && dev.raw == 255; }), "non-dock device gets brightness turned up once lit");
+        unit.reset();
+        std::lock_guard lock(fake::m);
+        fake::usb.erase(L"dark_dev");
+        std::erase_if(fake::handles, [&](const auto& h) { return h.second.on == &usb; });
+    }
+    // 3. Standalone HyperSpeed receiver (0x00AB) is flagged as receiver and still takes color changes immediately
+    {
+        fake::Light mouse;
+        mouse.serial = "WIRELESS00AB";
+        mouse.refuses_brightness = true;
+        fake::Usb usb;
+        usb.by_tid = { { uint8_t(0x1F), &mouse } };
+        {
+            std::lock_guard lock(fake::m);
+            fake::usb[L"hyperspeed_00ab"] = &usb;
+        }
+        Shared shared;
+        Found f;
+        f.key = "hyperspeed_00ab";
+        f.pid = 0x00AB;
+        f.product = L"Basilisk V3 Pro";
+        Candidate c;
+        c.path = L"hyperspeed_00ab";
+        c.iface = 0;
+        f.interfaces = { c };
+        auto unit = std::make_unique<Unit>(shared, f, true, std::set<std::string> { "hyperspeed_00ab" }, std::map<std::wstring, std::wstring> {});
+        Check(FoundAll(*unit, 1), "standalone HyperSpeed receiver 0x00AB found");
+        auto infos = unit->Infos();
+        Check(infos.size() == 1 && infos[0].receiver, "0x00AB is marked as a standalone wireless receiver");
+        unit->SetColors("hyperspeed_00ab", green, 100);
+        Check(Until([&] { return mouse.frames_sent >= 1 && mouse.last_rgb == 0x00FF00u; }), "0x00AB receives new colors immediately");
+        const int before = mouse.frames_sent.load();
+        unit->SetColors("hyperspeed_00ab", black, 0);
+        Check(Until([&] { return mouse.frames_sent > before && mouse.last_rgb == 0u; }), "0x00AB receives blackout immediately on change");
+        unit.reset();
+        std::lock_guard lock(fake::m);
+        fake::usb.erase(L"hyperspeed_00ab");
+        std::erase_if(fake::handles, [&](const auto& h) { return h.second.on == &usb; });
+    }
+}
+
 } // namespace
 
-/// Black that a device took is sent again seldom once Synapse's time to set devices up is past
+/// Unchanged frame refresh pacing across wired, dock-relayed, and standalone HyperSpeed receivers
 void BlackRefreshTests()
 {
     using namespace std::chrono_literals;
     const auto t0 = clock::now();
     const std::vector<uint32_t> black(13, 0), lit(13, 0x00FF00);
-    auto count = [&](const std::vector<uint32_t>& wanted, const std::vector<uint32_t>& shown, bool relayed,
-                     clock::time_point reassert_until, std::chrono::seconds span, std::chrono::seconds step) {
-        clock::time_point last {};
+    auto count_refresh = [&](const std::vector<uint32_t>& wanted, const std::vector<uint32_t>& shown, bool relayed, bool receiver,
+                             clock::time_point reassert_until, std::chrono::seconds span) {
+        clock::time_point last_black {};
+        clock::time_point last_relayed = t0;
         int sent = 0;
-        for (auto t = t0; t < t0 + span; t += step)
-            sent += BlackRefreshDue(t, reassert_until, wanted, shown, relayed, last);
+        for (auto t = t0; t < t0 + span; t += 1s) {
+            bool relayed_due = t - last_relayed >= 30s;
+            if (relayed_due)
+                last_relayed = t;
+            sent += RefreshDue(t, reassert_until, {}, 0, {}, relayed, receiver, relayed_due, wanted, shown, last_black);
+        }
         return sent;
     };
-    // An hour with the monitors off, refreshed every second as before
-    Check(count(black, black, false, t0, 3600s, 1s) <= 3600 / 5 + 1, "a cabled mouse that took black: again every 5 s, not every second");
-    Check(count(black, black, true, t0, 3600s, 30s) <= 12 + 1, "a mouse through a dock that took black: again every 5 minutes");
-    Check(count(black, black, false, t0 + 180s, 180s, 1s) == 180, "while Synapse may set devices up again: every second still");
-    Check(count(lit, lit, false, t0, 600s, 1s) == 600, "colors: every second as before");
-    Check(count(black, lit, false, t0, 60s, 1s) == 60, "black it hasn't taken yet: every second until it does");
+    // Wired cabled mouse (e.g. 0x00AA)
+    Check(count_refresh(black, black, false, false, t0, 3600s) <= 3600 / 5 + 1, "a cabled mouse that took black: again every 5 s, not every second");
+    Check(count_refresh(black, black, false, false, t0 + 180s, 180s) == 180, "while Synapse may set devices up again: every second still");
+    Check(count_refresh(lit, lit, false, false, t0, 600s) == 600, "cabled colors: every second as before");
+    Check(count_refresh(black, lit, false, false, t0, 60s) == 60, "black it hasn't taken yet: every second until it does");
+    // Dock-relayed mouse (behind Mouse Dock Pro)
+    Check(count_refresh(black, black, true, false, t0, 3600s) <= 12 + 1, "a mouse through a dock that took black: again every 5 minutes");
+    Check(count_refresh(lit, lit, true, false, t0, 3600s) == 119, "a mouse through a dock while lit: every 30 s");
+    // Standalone HyperSpeed wireless receiver (e.g. 0x00AB)
+    Check(count_refresh(lit, lit, false, true, t0, 3600s) == 119,
+          "standalone HyperSpeed receiver while lit after reassert: every 30 s, not 1 Hz");
+    Check(count_refresh(black, black, false, true, t0, 3600s) <= 12 + 1,
+          "standalone HyperSpeed receiver while black after reassert: every 5 minutes, not every 5 s");
+    Check(count_refresh(lit, lit, false, true, t0 + 180s, 180s) == 180,
+          "standalone HyperSpeed receiver during initial reassert window: immediate 1 s writes kept");
+    Check(count_refresh(black, lit, false, true, t0, 600s) == 19,
+          "standalone HyperSpeed receiver with black not yet taken: retried on every 30 s wireless tick");
 }
 
 int RazerDriverTests()
@@ -602,7 +746,8 @@ int RazerDriverTests()
     BlackRefreshTests();
     // (each waits most of its time, for a device that sleeps or for the next check)
     std::thread all[] = { std::thread(QuitTests), std::thread(AsleepTests), std::thread(WokenTests), std::thread(HeldTests),
-                          std::thread(KeyboardTests), std::thread(SharedLockTests), std::thread(RefusedTests) };
+                          std::thread(KeyboardTests), std::thread(SharedLockTests), std::thread(RefusedTests),
+                          std::thread(DarkBrightnessTests) };
     for (auto& one : all)
         one.join();
     return driver_failures;

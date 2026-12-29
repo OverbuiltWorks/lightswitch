@@ -584,6 +584,37 @@ static void FansArrive()
     Expect(Until([&] { return air.radios[0].uploads == 1 && air.radios[0].shown.size() == 360; }), "and all are lit");
 }
 
+/// Exhausting retries on an earlier dropped upload must not leave a new blackout upload with 0 retries
+static void BlackoutRetriesReset()
+{
+    TheBus().Clear();
+    Air air;
+    air.radios = { Strimer(cable24, home, 2, 132, 8, 1) };
+    air.radios[0].deaf = true;
+    Receiver a(air, 1, { 1 }, home);
+    Manager m(false);
+    m.SetContent("02:aa:00:00:00:24", Plain(132, 200, 100, 50));
+    m.SetEnabled(true, false, false);
+    // 1 initial upload + 5 retries = 6 refused attempts, then retries cap at 5
+    Expect(Until([&] { return air.radios[0].refused == 6; }), "earlier upload exhausts all 5 retries");
+    std::this_thread::sleep_for(std::chrono::milliseconds(1800));
+    {
+        std::lock_guard lock(TheBus().mutex);
+        Expect(air.radios[0].refused == 6, "retries still cap at 5 for the same upload");
+    }
+    // Now send a new blackout frame while the radio drops the first attempt
+    m.SetContent("02:aa:00:00:00:24", Plain(132, 0, 0, 0));
+    Expect(Until([&] { return air.radios[0].refused >= 7; }), "blackout upload goes out");
+    {
+        std::lock_guard lock(TheBus().mutex);
+        air.radios[0].deaf = false;
+    }
+    Expect(Until([&] { return air.radios[0].uploads == 1; }), "dropped blackout upload gets fresh retries and succeeds");
+    Expect(Until([&] { auto d = m.GetDevices(); return d.size() == 1 && d[0].confirmed; }), "blackout upload is confirmed");
+    std::lock_guard lock(TheBus().mutex);
+    Expect(air.radios[0].shown == Bytes(132 * 3, 0), "device shows the black frame");
+}
+
 //---------------------------------------------------------------------------
 // Fans
 
@@ -781,6 +812,7 @@ int LianLiTests()
     ForeignFans(Mac {});
     Fans();
     FansArrive();
+    BlackoutRetriesReset();
     TwoScreens();
     Vision();
     TheBus().Clear();

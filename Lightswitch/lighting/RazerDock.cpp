@@ -402,19 +402,42 @@ static const wchar_t* KindName(Kind k)
 }
 
 namespace {
-/// Whether an unchanged frame that is due to go again does (see the Unit's refresh): black that a
-/// device has taken goes again only every black_refresh (black_refresh_relayed through a dock) once
-/// `reassert_until` is past; `last` is when it last went so, and is set when it goes now
-bool BlackRefreshDue(clock::time_point now, clock::time_point reassert_until, const std::vector<uint32_t>& wanted,
-                     const std::vector<uint32_t>& shown, bool relayed, clock::time_point& last)
+bool AllBlack(const std::vector<uint32_t>& colors)
 {
-    if (now < reassert_until || wanted.empty() || shown != wanted
-        || std::any_of(wanted.begin(), wanted.end(), [](uint32_t c) { return c != 0; }))
+    return !colors.empty() && std::all_of(colors.begin(), colors.end(), [](uint32_t c) { return c == 0; });
+}
+
+/// Whether an unchanged frame that is due to go again does (see the Unit's refresh): black that a
+/// device has taken goes again only every black_refresh (black_refresh_relayed over radio, whether
+/// through a dock or a standalone HyperSpeed receiver) once `reassert_until` is past; `last` is
+/// when it last went so, and is set when it goes now.
+bool BlackRefreshDue(clock::time_point now, clock::time_point reassert_until, const std::vector<uint32_t>& wanted,
+                     const std::vector<uint32_t>& shown, bool wireless, clock::time_point& last)
+{
+    if (now < reassert_until || wanted.empty() || shown != wanted || !AllBlack(wanted))
         return true;
-    if (now - last < (relayed ? black_refresh_relayed : black_refresh))
+    if (now - last < (wireless ? black_refresh_relayed : black_refresh))
         return false;
     last = now;
     return true;
+}
+
+/// Whether an unchanged frame is due to be re-sent on this 1-second tick.
+/// Standalone wireless receivers (e.g. HyperSpeed dongles) use wireless/dock-friendly intervals
+/// (30 s lit / 5 m black) once `reassert_until` is past, keeping immediate writes when colors
+/// change or during initial reassert.
+bool RefreshDue(clock::time_point now, clock::time_point reassert_until, clock::time_point reassert_next,
+                int refresh_pause_s, clock::time_point refresh_after, bool relayed, bool receiver, bool relayed_due,
+                const std::vector<uint32_t>& wanted, const std::vector<uint32_t>& shown, clock::time_point& black_last)
+{
+    const bool wireless = relayed || receiver;
+    bool due = relayed            ? relayed_due
+        : now < reassert_until    ? now >= reassert_next
+        : receiver                ? relayed_due
+                                  : !refresh_pause_s || now >= refresh_after;
+    if (due)
+        due = BlackRefreshDue(now, reassert_until, wanted, shown, wireless, black_last);
+    return due;
 }
 
 struct Dev
@@ -1442,6 +1465,7 @@ struct Unit
             Dev d;
             d.info.id = id;
             d.info.pid = f.pid;
+            d.info.receiver = hint && hint->receiver;
             d.pace_ms = hint ? hint->pace_ms : 0;
             if (!f.product.empty())
                 d.info.name = f.product;
@@ -1840,19 +1864,23 @@ struct Unit
     /// (NOSTORE): the device's saved brightness is never written, so its own setting is back at
     /// its next power-up. A device whose brightness reads a level follows Lightswitch's level
     /// (`level`, 0-100, -1: none given; see Dev::level_ok and FollowLevel).
-    void Prepare(Dev& d, int level)
+    void Prepare(Dev& d, int level, bool want_dark)
     {
         if (d.prepared)
             return;
-        d.prepared = true;
-        if (d.brightness_unreadable)
-            return; // its reading means nothing (see below): no point asking every half minute
         /* The Mouse Dock Pro reads 0 whatever it was set to (see below): it is turned up once
          * without the reads before and after, each of which was one more chance for the dock to
          * hold a transfer (see Exchange). A write that didn't go out (it waited behind another
          * program's held read until Windows gave up) is tried again with the next half-minute
-         * check; one that went out is not, whether or not its answer could be read. */
+         * check; one that went out is not, whether or not its answer could be read.
+         * Never turn brightness up to 255 while dark / away: leave it unprepared so the next lit
+         * frame turns it up. */
         if (d.info.pid == mouse_dock_pro && !d.relayed) {
+            if (want_dark)
+                return;
+            d.prepared = true;
+            if (d.brightness_unreadable)
+                return;
             Report st = Make(d, 0x0F, 0x04, 0x03);
             st.args[0] = 0x00; // NOSTORE
             st.args[1] = 0x00;
@@ -1871,6 +1899,9 @@ struct Unit
             timing::Pause(2);
             return;
         }
+        d.prepared = true;
+        if (d.brightness_unreadable)
+            return; // its reading means nothing (see below): no point asking every half minute
         auto read = [&](Report& br) { return ReadBrightness(d, br); };
         // Checked again every half minute: the log gets the first reading and every time it had
         // to be turned up
@@ -1898,6 +1929,8 @@ struct Unit
                 return;
             }
             if (dark) {
+                if (want_dark)
+                    return; // already at 0 and dark is wanted: never write 255 while away/black
                 timing::Pause(2);
                 const int up = 0xFF;
                 Report st = Make(d, 0x0F, 0x04, 0x03);
@@ -2373,17 +2406,11 @@ struct Unit
                         hdrlog::Write("Razer direct: %ls has taken every frame promptly for ten minutes; its frame is sent "
                                       "again every second", d.info.name.c_str());
                     }
-                    bool due = d.relayed                 ? relayed_due
-                        : now < d.reassert_until ? now >= d.reassert_next
-                                                 : !d.refresh_pause_s || now >= d.refresh_after;
-                    /* Black that it has taken, once the time Synapse sets devices up again is over
-                     * (lights out while nobody looks, or switched off): sent again every few
-                     * seconds, and through a dock every five minutes, rather than every second all
-                     * night. A mouse on a charging cable or a battery has nothing to show, and its
-                     * firmware and the dock's radio are left in peace. */
-                    if (due)
-                        due = BlackRefreshDue(now, d.reassert_until, d.wanted, d.shown, d.relayed, d.black_refresh_at);
-                    if (due)
+                    /* Standalone wireless receivers (HyperSpeed dongles) match dock-relayed pacing
+                     * (30 s lit, 5 m black) once the initial reassert window is past; wired devices
+                     * resend lit every second and taken black every 5 s. */
+                    if (RefreshDue(now, d.reassert_until, d.reassert_next, d.refresh_pause_s, d.refresh_after,
+                                   d.relayed, d.info.receiver, relayed_due, d.wanted, d.shown, d.black_refresh_at))
                         d.sent.clear();
                     /* Something keeps setting the Mouse Dock Pro's brightness back to 0 (found
                      * at 0 again within half a minute), and Synapse dims devices
@@ -2392,10 +2419,11 @@ struct Unit
                     if (relayed_due)
                         d.prepared = false;
                     /* Synapse switches the dock off too once nobody has used the PC for a while,
-                     * and it doesn't say so: from the first idle minute on its brightness is set
-                     * again with every check, without a line in the log. */
+                     * and it doesn't say so: while lit, from the first idle minute on its brightness
+                     * is set again with every check, without a line in the log. Never while dark. */
+                    const bool want_dark = d.wanted_level == 0 || AllBlack(d.wanted);
                     if (relayed_due && !d.relayed && d.info.pid == mouse_dock_pro && d.brightness_unreadable
-                        && IdleMs() >= brightness_keys::Watch::away_ms && SynapseRuns()) {
+                        && !want_dark && IdleMs() >= brightness_keys::Watch::away_ms && SynapseRuns()) {
                         d.brightness_unreadable = false;
                         d.kept_lit = true;
                     }
@@ -2468,8 +2496,9 @@ struct Unit
                      * isn't asked at all (it is asked once it answers again): that was a second
                      * five-second wait on the dock for every try. */
                     auto prepare_started = clock::now();
+                    const bool want_dark = level == 0 || AllBlack(colors);
                     if (may && !asleep)
-                        Prepare(d, level);
+                        Prepare(d, level, want_dark);
                     auto send_started = clock::now();
                     // (at full with its brightness at the level, else dimmed here: see Dev::level_ok)
                     bool ok = may && Send(d, d.level_ok ? colors : Dimmed(colors, level));
@@ -2632,7 +2661,7 @@ struct Unit
              * the device lock (it is read the next time round). */
             if (enabled && !quit) {
                 for (auto& [id, d] : devices) {
-                    if (!d.level_ok || d.relayed || d.handle == INVALID_HANDLE_VALUE || d.wanted.empty() || set_aside.count(id))
+                    if (!d.level_ok || d.relayed || d.info.receiver || d.handle == INVALID_HANDLE_VALUE || d.wanted.empty() || set_aside.count(id))
                         continue;
                     auto due = d.level_read_at + LevelCheckAfter(d);
                     if (clock::now() < due) {
@@ -2795,7 +2824,7 @@ struct Unit
      * device reached through a dock is left to its half-minute resend: each of its frames reads
      * its answer through the dock, and every read of the dock can hold it for five seconds.
      * Returns whether this unit has a device of the first kind. */
-    bool Reassert(clock::time_point until)
+    bool Reassert(clock::time_point until, bool back = true)
     {
         bool any = false;
         {
@@ -2812,7 +2841,7 @@ struct Unit
                 d.adopt_after = std::max(d.adopt_after, until);
                 d.sent.clear();
                 d.reprepare = true; // (taken by the unit's thread before the frame, see Dev::reprepare)
-                if (d.info.pid == mouse_dock_pro)
+                if (d.info.pid == mouse_dock_pro && back)
                     d.reassert_brightness = true;
             }
             if (any)
@@ -2864,6 +2893,8 @@ struct Unit
             Dev& d = it->second;
             if (d.wanted == colors && d.wanted_level == level)
                 return;
+            const bool was_dark = d.wanted_level == 0 || AllBlack(d.wanted);
+            const bool now_dark = level == 0 || AllBlack(colors);
             if (d.wanted_level != level) {
                 // A new level: sent with the next frame, its brightness set first (see Dev::reprepare)
                 d.wanted_level = level;
@@ -2871,6 +2902,12 @@ struct Unit
                 if (d.adopted < 0)
                     d.level_override = true;
                 if (d.info.pid != mouse_dock_pro || d.relayed)
+                    d.reprepare = true;
+            }
+            if (was_dark && !now_dark) {
+                if (d.info.pid == mouse_dock_pro && !d.relayed)
+                    d.reassert_brightness = true;
+                else
                     d.reprepare = true;
             }
             d.wanted = colors;
@@ -3297,7 +3334,7 @@ void Devices::Reassert(bool back)
     auto until = clock::now() + reassert_window;
     bool any = false;
     for (auto& [key, unit] : impl->units)
-        any |= unit->Reassert(until);
+        any |= unit->Reassert(until, back);
     if (any)
         hdrlog::Write("Razer direct: %s: the Razer devices get their frame again every second for three minutes, "
                       "every five seconds after a slow one (Synapse sets them up again %s)",
