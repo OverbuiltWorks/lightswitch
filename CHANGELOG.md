@@ -9,11 +9,27 @@
   were next switched on. Now the monitors count as on only while the PC is really being used, and
   the lights go out again a minute after it stops. Input from Moonlight or Remote Desktop no longer
   counts, because it says nothing about the monitors on the desk.
+- **Lights out across monitor wakes and schedules:** lights stay off when Windows dims the display
+  state while already dark, briefly wakes the displays with monitors still in standby, or
+  temporarily returns an incomplete display list. Monitors that drop their Windows brightness handle
+  when switched off now count as off instead of permanently on, and turning lighting on from off via
+  a schedule, hotkey or `lsw` while nobody is looking no longer flashes the lights first.
+- **Lights staying dark across lighting backends:** Lian Li wireless lights retry blackout frames
+  even after an earlier upload exhausted its retries; the Razer Mouse Dock Pro (and other Razer
+  devices reading zero brightness) no longer get turned up to full brightness while dark; and
+  OpenRGB and Alienware monitor lights re-assert black periodically if a controller resets while
+  nobody is looking.
+- **Motherboard sensors after sleep:** ITE sensor chips (including IT8688E) now report when their
+  ports stop answering after sleep, so the sensor helper re-detects them automatically.
+- **Updates:** closing the update window while an installer is starting no longer writes back to a
+  closed window, portable updates wait for the full file swap to finish, and recovery after an
+  interrupted portable update cleans up newly added files too.
 
 ### Changed
 
 - **Razer devices:** once they show black (lights out, or switched off), they are sent it again every
-  5 seconds instead of every second, and a mouse through its dock every 5 minutes.
+  5 seconds instead of every second, and wireless mice (both through a dock and on a standalone
+  HyperSpeed receiver) every 30 seconds while lit and every 5 minutes while black.
 - **Lian Li Universal Screen:** before the sensor helper resets the screen's USB port, it asks the
   hub what is on that port right now. It never resets a port with another working device on it, or
   a port that drew too much current or has too little power.
