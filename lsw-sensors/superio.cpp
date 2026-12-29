@@ -380,26 +380,38 @@ bool SuperIo::DetectNuvoton(Lpc& bus, unsigned at, FanStatus& status)
     ok = ok && (enabled & 1) && base == verify && base >= 0x100 && (base & 0xF000) == 0;
     base &= ~7u;
     port = ok ? uint16_t(base) : 0;
-    if (ok && OpenPorts(bus, true)) {
-        ok = nuvoton == Nuvoton::Nct6775 ? SetUpNct6775(bus) : SetUpNct6683(bus);
-        OpenPorts(bus, false);
-    } else {
-        ok = false;
-    }
+    bool opened = false;
+    ok = ok && OpenPorts(bus, opened) && (nuvoton == Nuvoton::Nct6775 ? SetUpNct6775(bus) : SetUpNct6683(bus));
+    if (opened)
+        ShutPorts(bus);
     status = ok ? FanStatus::Ok : FanStatus::NoController;
     return true;
 }
 
-/// Opens or shuts the monitoring ports, on a chip whose firmware shuts them
-bool SuperIo::OpenPorts(Lpc& bus, bool open) const
+/// Opens the monitoring ports, on a chip whose firmware shuts them. `opened`: they were shut, and are to
+/// be shut again (ShutPorts), also when this fails. Another program (LibreHardwareMonitor, FanControl) may
+/// have opened them since, for good: then they stay open, or its next access would go nowhere.
+bool SuperIo::OpenPorts(Lpc& bus, bool& opened) const
 {
+    opened = false;
     if (!locked)
         return true;
     unsigned value = 0;
-    bool ok = bus.SelectSlot(slot) && EnterNuvoton(bus, slot) && bus.ConfigIn(0x28, value) && value != 0xFF
-        && bus.ConfigOut(0x28, open ? value & ~0x10u : value | 0x10u);
+    bool ok = bus.SelectSlot(slot) && EnterNuvoton(bus, slot) && bus.ConfigIn(0x28, value) && value != 0xFF;
+    if (ok && (value & 0x10)) {
+        opened = true;
+        ok = bus.ConfigOut(0x28, value & ~0x10u);
+    }
     ExitNuvoton(bus, slot);
     return ok;
+}
+
+void SuperIo::ShutPorts(Lpc& bus) const
+{
+    unsigned value = 0;
+    if (bus.SelectSlot(slot) && EnterNuvoton(bus, slot) && bus.ConfigIn(0x28, value) && value != 0xFF)
+        bus.ConfigOut(0x28, value | 0x10u);
+    ExitNuvoton(bus, slot);
 }
 
 /// Which of the chip's temperatures is the CPU's own, and what else it follows
@@ -493,11 +505,12 @@ bool SuperIo::Read(Lpc& bus, Readings& out) const
     if (ite) {
         ok = ReadIte(bus, out);
     } else {
-        ok = nuvoton != Nuvoton::None && OpenPorts(bus, true);
+        bool opened = false;
+        ok = nuvoton != Nuvoton::None && OpenPorts(bus, opened);
         if (ok)
             ok = nuvoton == Nuvoton::Nct6775 ? ReadNct6775(bus, out) : ReadNct6683(bus, out);
-        if (nuvoton != Nuvoton::None)
-            OpenPorts(bus, false);
+        if (opened)
+            ShutPorts(bus);
     }
     if (out.cpu >= out.fans)
         out.cpu = memsensors::no_cpu_fan;

@@ -190,6 +190,10 @@ void NuvotonTests()
         chip.lock = 0x30;
         Check(io.Detect(chip, L"", L"", true) == FanStatus::Ok && chip.lock == 0x30 && io.Read(chip, r) && r.rpm[1] == 1234 && chip.lock == 0x30,
               "ports the firmware shuts are shut again");
+        chip.lock = 0x20;
+        Check(io.Read(chip, r) && r.rpm[1] == 1234 && chip.lock == 0x20, "ports another program has opened since stay open");
+        chip.lock = 0x30;
+        Check(io.Read(chip, r) && chip.lock == 0x30, "and are opened again once they are shut");
         // ...and only after a sleep
         chip.lock = 0;
         Check(io.Detect(chip, L"", L"", true) == FanStatus::Ok, "open ports");

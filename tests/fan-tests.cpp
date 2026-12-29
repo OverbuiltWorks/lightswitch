@@ -251,6 +251,30 @@ void AmissTests()
         });
     }
     {
+        // The chip's vendor mark doesn't read any more, so there are no readings at all, though what was set still stands
+        World w;
+        driving(w, now, [&](Process& p) {
+            w.chip.reg[0x58] = 0;
+            p.Rounds(1, now);
+            Check(p.driver->state == Driver::State::Driving, "one failed reading is waited out");
+            p.Rounds(3, now);
+            Check(p.driver->state == Driver::State::Resting && p.driver->reason == Reason::NoTemperature, "readings that fail: not driven on blindly");
+            w.chip.reg[0x58] = w.chip.original[0x58];
+            Check(sim::IsOriginal(w.chip), "and back");
+        });
+    }
+    {
+        // ... just as the fans are to be taken: tried again, not given up
+        World w;
+        Process p(w);
+        w.chip.reg[0x58] = 0;
+        p.Rounds(1, now);
+        Check(p.driver->state == Driver::State::Resting && p.driver->reason == Reason::NoTemperature && !w.chip.wrong, "a failed reading takes no fans");
+        w.chip.reg[0x58] = w.chip.original[0x58];
+        p.Rounds(60, now);
+        Check(p.driver->state == Driver::State::Driving, "and is tried again");
+    }
+    {
         World w;
         driving(w, now, [&](Process& p) {
             w.chip.stuck_temperature = 1;

@@ -122,7 +122,8 @@ private:
     bool DetectNuvoton(Lpc& bus, unsigned at, memsensors::FanStatus& status);
     bool SetUpNct6775(Lpc& bus);
     bool SetUpNct6683(Lpc& bus);
-    bool OpenPorts(Lpc& bus, bool open) const;
+    bool OpenPorts(Lpc& bus, bool& opened) const;
+    void ShutPorts(Lpc& bus) const;
     bool ReadIte(Lpc& bus, Readings& out) const;
     uint8_t ItePercent(Lpc& bus, uint32_t i) const;
     bool ReadNct6775(Lpc& bus, Readings& out) const;

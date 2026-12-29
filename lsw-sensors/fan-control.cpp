@@ -489,7 +489,15 @@ void Driver::Take(uint64_t now)
         if (!held)
             return; // the next round tries again
         Readings r;
-        if (!chip.Read(bus, r) || r.cpu_temp == memsensors::no_index || r.temp[r.cpu_temp] == memsensors::no_temp)
+        if (!chip.Read(bus, r)) {
+            // Nothing is known of the fans either: no word that none can be taken
+            if (++rests > max_rests)
+                state = State::Finished;
+            reason = Reason::NoTemperature;
+            next_try = now + timing.rest;
+            return;
+        }
+        if (r.cpu_temp == memsensors::no_index || r.temp[r.cpu_temp] == memsensors::no_temp)
             degrees = -1;
         else
             degrees = r.temp[r.cpu_temp];
@@ -605,7 +613,9 @@ void Driver::Drive(uint64_t now)
                     amiss = control & automatic ? Reason::BoardTookBack : Reason::OtherProgram;
             }
             Readings r;
-            if (amiss == Reason::None && chip.Read(bus, r)) {
+            if (amiss == Reason::None) {
+                // (a reading that failed has no temperature: the fans mustn't stay as they are for long then)
+                const bool read = chip.Read(bus, r);
                 const int t = r.cpu_temp < r.temps ? r.temp[r.cpu_temp] : memsensors::no_temp;
                 if (t != memsensors::no_temp) {
                     last_seen = now;
@@ -619,7 +629,7 @@ void Driver::Drive(uint64_t now)
                     amiss = Reason::NoTemperature;
                 else if (now - last_change >= timing.stuck)
                     amiss = Reason::NoTemperature, stood_at = degrees;
-                for (unsigned i = 0; i < mine && amiss == Reason::None; i++) {
+                for (unsigned i = 0; read && i < mine && amiss == Reason::None; i++) {
                     const uint8_t index = note.fan[i].index;
                     rpm[i] = r.rpm[index];
                     standing[i] = r.rpm[index] == 0 || r.rpm[index] == memsensors::no_rpm ? standing[i] + 1 : 0;
@@ -638,7 +648,7 @@ void Driver::Drive(uint64_t now)
                     if (!Set(note.fan[i], want) && (amiss = WhoRuns(note.fan[i])) == Reason::None)
                         amiss = Reason::ChipRefused;
                 }
-                if (amiss == Reason::None)
+                if (read && amiss == Reason::None)
                     UndoLeft(bus, chip, note, seen, 3);
             }
         }
