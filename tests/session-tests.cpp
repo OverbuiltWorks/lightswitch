@@ -10,6 +10,7 @@
 #include "SilentMonitors.hpp"
 #include "lighting/IdlePace.hpp"
 
+#include <cstdint>
 #include <cstdio>
 #include <random>
 #include <string>
@@ -146,6 +147,81 @@ static void SilentMonitorTests()
         int last = int(random() % 15000);
         auto v = Watch([&](int t) { return std::min(t, last); }, 60, 2000 + int(random() % 3) * 1000);
         Check(v.in_use >= 0 || (v.off >= 3000 && v.off <= last + 16000), "untouched ends dark");
+    }
+    {
+        // Somebody streaming from elsewhere (Moonlight, Remote Desktop): their input says nothing of the monitors
+        brightness::SilentMonitors m;
+        m.Start(1000000);
+        bool in_use = false;
+        for (int t = 3000; t <= 120000; t += 2000)
+            in_use |= m.Look(1000000 + t, brightness::SilentMonitors::kNoInput) == brightness::SilentMonitors::Says::InUse;
+        Check(!in_use, "input from a remote session never counts as use of the monitors");
+    }
+}
+
+/// Looks every `step` ms at a monitor doubted at 0, with the input times a scene gives (INT64_MIN:
+/// none, as from a remote session); the time at which each verdict first came, or -1
+struct DoubtVerdicts
+{
+    int off = -1, sure = -1;
+};
+template <typename Input>
+static DoubtVerdicts Doubt(Input last_input_at, int seconds, int step = 5000)
+{
+    using brightness::DoubtedMonitor;
+    const uint64_t start = 5000000;
+    DoubtedMonitor d(start);
+    DoubtVerdicts v;
+    for (int t = step; t <= seconds * 1000; t += step) {
+        int64_t input = last_input_at(t);
+        uint64_t age = input == INT64_MIN ? brightness::SilentMonitors::kNoInput : uint64_t(t - input);
+        auto says = d.Look(start + t, age);
+        if (says == DoubtedMonitor::Says::Off) {
+            v.off = t;
+            break;
+        }
+        if (says == DoubtedMonitor::Says::Sure) {
+            v.sure = t;
+            break;
+        }
+    }
+    return v;
+}
+
+static void DoubtedMonitorTests()
+{
+    using brightness::DoubtedMonitor;
+    {
+        /* As on 29 December: both monitors off with their buttons, lights out; 18 s later a few
+         * seconds of input (a mouse that misbehaved, or a hand) made the silent monitor count as
+         * on, and in 0.13.0 the lights stayed on until the monitors were on again */
+        auto v = Doubt([](int t) { return std::min(t, 4000); }, 3600);
+        Check(v.off > 0 && v.off <= 4000 + int(DoubtedMonitor::kRearm) + 5000 && v.sure < 0,
+              "a burst of input with the monitors off: their silence counts again within about a minute");
+    }
+    {
+        auto v = Doubt([](int) { return INT64_MIN; }, 600);
+        Check(v.off == 5000, "used only from elsewhere (Moonlight, a virtual display): dark again at the next look");
+    }
+    {
+        auto v = Doubt([](int t) { return t - 300; }, 3600);
+        Check(v.sure > 0 && v.sure >= int(DoubtedMonitor::kSure) && v.sure <= int(DoubtedMonitor::kSure) + 10000 && v.off < 0,
+              "used all along for ten minutes: on and silent for good (DDC/CI switched off in its menu)");
+    }
+    {
+        // Reading: a scroll every 20 s, never a minute's pause
+        auto v = Doubt([](int t) { return t / 20000 * 20000; }, 3600);
+        Check(v.off < 0 && v.sure > 0, "reading with a scroll now and then keeps it on");
+    }
+    {
+        // A mouse that clicks by itself every 45 s (gaps longer than kGap, shorter than kRearm): on, never sure
+        auto v = Doubt([](int t) { return t / 45000 * 45000; }, 7200);
+        Check(v.off < 0 && v.sure < 0, "stray clicks with long gaps never make the silence count as on for good");
+    }
+    {
+        auto v = Doubt([](int t) { return t < 300000 ? t - 100 : 300000; }, 3600);
+        Check(v.sure < 0 && v.off > 300000 && v.off <= 300000 + int(DoubtedMonitor::kRearm) + 5000,
+              "used for five minutes, then left with the monitors off: dark a minute later");
     }
 }
 
@@ -312,5 +388,6 @@ int SessionTests()
     IdlePaceTests();
     HdrWishTests();
     SilentMonitorTests();
+    DoubtedMonitorTests();
     return failures;
 }

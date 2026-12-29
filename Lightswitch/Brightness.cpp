@@ -1385,7 +1385,18 @@ struct Service::Worker
             on_because = L"Windows' list of displays could not be read in full";
         if (displays.empty())
             off_because.push_back(L"Windows lists no display");
-        for (const auto& d : displays) {
+        auto now = clock::now();
+        uint64_t now_ms = uint64_t(std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count());
+        /* How long ago the PC was touched. Input while somebody uses it from elsewhere (Moonlight,
+         * Remote Desktop: a remote session, or a virtual display that a streaming host made) says
+         * nothing about the monitors on the desk, which may well be off: it counts as none. */
+        LASTINPUTINFO input = { sizeof(input) };
+        uint64_t input_age = GetLastInputInfo(&input) ? uint64_t(DWORD(GetTickCount() - input.dwTime)) : SilentMonitors::kNoInput;
+        const bool remote = GetSystemMetrics(SM_REMOTESESSION) != 0
+            || std::any_of(displays.begin(), displays.end(), [](const Display& d) { return d.info.virtual_display; });
+        if (remote)
+            input_age = SilentMonitors::kNoInput;
+        for (auto& d : displays) {
             if (d.info.virtual_display) {
                 off_because.push_back(d.info.name + L" is virtual");
                 continue;
@@ -1394,17 +1405,28 @@ struct Service::Worker
                 off_because.push_back(d.info.name + L" is listed with no monitor behind it");
                 continue;
             }
+            if (d.silent && StillDoubted(d, now_ms, input_age)) {
+                dark = false;
+                if (on_because.empty())
+                    on_because = d.info.name + L" does not answer, but the PC is being used, so it counts as on for now";
+                continue;
+            }
             if (d.silent) {
                 any_silent = true;
                 off_because.push_back(d.info.name + L" does not answer");
                 continue;
             }
+            doubted.erase(d.key);
             dark = false;
             if (on_because.empty())
                 on_because = !FindKnown(d) ? d.info.name + L" is listed (never seen answering DDC/CI, so it counts as on)"
                     : d.ddc_ok             ? d.info.name + L" answers again"
                                            : d.info.name + L" could not be asked, so it counts as on";
         }
+        // (a doubt about a display no longer listed is dropped)
+        std::erase_if(doubted, [&](const auto& e) {
+            return std::none_of(displays.begin(), displays.end(), [&](const Display& d) { return d.key == e.first; });
+        });
         // (a monitor remembered from an earlier run and not listed now may be long gone: not named)
         for (const auto& [key, known] : answered) {
             if (known.this_run && !Lists(key, known))
@@ -1419,26 +1441,22 @@ struct Service::Worker
             }
             return;
         }
-        auto now = clock::now();
-        uint64_t now_ms = uint64_t(std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count());
         if (dark_rounds++ == 0) {
             dark_since = now;
             silent_monitors.Start(now_ms);
         }
         if (any_silent) {
-            LASTINPUTINFO input = { sizeof(input) };
-            uint64_t age = GetLastInputInfo(&input) ? GetTickCount() - input.dwTime : SilentMonitors::kQuiet;
-            switch (silent_monitors.Look(now_ms, age)) {
+            switch (silent_monitors.Look(now_ms, input_age)) {
             case SilentMonitors::Says::Off:
                 break;
             case SilentMonitors::Says::Wait:
                 return;
             case SilentMonitors::Says::InUse:
-                ForgetSilent();
+                DoubtSilent(now_ms);
                 dark_rounds = 0;
                 if (none_on) {
                     none_on = false;
-                    why = L"the PC is being used, so a silent monitor counts as on";
+                    why = L"the PC is being used, so a silent monitor counts as on for now";
                 }
                 return;
             }
@@ -1451,29 +1469,65 @@ struct Service::Worker
         }
     }
 
-    /* Silent monitors while the PC is being used are not switched off: DDC/CI was switched off in
-     * their menu, or a KVM switch, dock or adapter does not pass it on (see SilentMonitors). They
-     * are forgotten (and so is what was stored), so they count as on from now on, as ones never
-     * seen answering do; each is remembered again when it answers. */
-    void ForgetSilent()
+    /* Silent monitors while the PC is being used may not be switched off: DDC/CI was switched off
+     * in their menu, or a KVM switch, dock or adapter does not pass it on. They count as on for
+     * now (see DoubtedMonitor), and are still asked at each look. Until 0.13.0 they were forgotten
+     * at once, and stored so: one burst of input with the monitors off (a misbehaving mouse, a
+     * streaming client's input) then lit the lights until the monitors were next on. */
+    std::map<std::wstring, DoubtedMonitor> doubted;
+
+    void DoubtSilent(uint64_t now_ms)
     {
-        for (auto& d : displays) {
-            if (!d.silent)
+        for (const auto& d : displays) {
+            if (!d.silent || doubted.contains(d.key))
                 continue;
-            d.silent = false;
-            if (const Known* known = FindKnown(d)) {
-                hdrlog::Write("Brightness: %ls does not answer DDC/CI while the PC is being used; no longer counted as switched off",
-                              d.info.name.c_str());
-                std::erase_if(answered, [&](const auto& e) { return &e.second == known; });
-            }
+            doubted.emplace(d.key, DoubtedMonitor(now_ms));
+            hdrlog::Write("Brightness: %ls does not answer DDC/CI while the PC is being used; counted as on until nobody has used the PC for %llu s",
+                          d.info.name.c_str(), static_cast<unsigned long long>(DoubtedMonitor::kRearm / 1000));
         }
-        SaveKnown();
+    }
+
+    /// Whether a silent display still counts as on for the use of the PC (see DoubtedMonitor)
+    bool StillDoubted(Display& d, uint64_t now_ms, uint64_t input_age)
+    {
+        auto it = doubted.find(d.key);
+        if (it == doubted.end())
+            return false;
+        switch (it->second.Look(now_ms, input_age)) {
+        case DoubtedMonitor::Says::On:
+            return true;
+        case DoubtedMonitor::Says::Off:
+            hdrlog::Write("Brightness: nobody has used the PC for a while (or only from elsewhere); %ls's silence counts again",
+                          d.info.name.c_str());
+            doubted.erase(it);
+            return false;
+        case DoubtedMonitor::Says::Sure:
+            doubted.erase(it);
+            ForgetSilent(d);
+            return true;
+        }
+        return true;
+    }
+
+    /* A silent monitor that the PC was used with all along is not switched off (see above). It is
+     * forgotten (and so is what was stored), so it counts as on from now on, as ones never seen
+     * answering do; it is remembered again when it answers. */
+    void ForgetSilent(Display& d)
+    {
+        d.silent = false;
+        if (const Known* known = FindKnown(d)) {
+            hdrlog::Write("Brightness: %ls does not answer DDC/CI while the PC has been used for ten minutes; no longer counted as switched off",
+                          d.info.name.c_str());
+            std::erase_if(answered, [&](const auto& e) { return &e.second == known; });
+            SaveKnown();
+        }
     }
 
     /// The judgement starts afresh (the watch was switched): every display counts as on again,
     /// or, with `dark`, none does (Windows' list said so: see NoDisplayOn) until a look finds one
     void ForgetPresence(bool dark)
     {
+        doubted.clear();
         dark_rounds = 0;
         none_on = dark;
         why.clear();
