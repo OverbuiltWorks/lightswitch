@@ -47,6 +47,21 @@ inline bool Nobody(const Now& n)
     return n.locked || n.suspending || n.ending || n.displays_off || n.none_on || n.others_turn;
 }
 
+/// Whether `GUID_CONSOLE_DISPLAY_STATE` (0: off, 1: on, 2: dimmed) counts the displays as off.
+/// Dimmed while already off (0 -> 2) is not a wake; dimmed from on (1 -> 2) leaves them on until
+/// Windows turns them off (0) or the monitors themselves stop answering.
+inline bool DisplaysOff(unsigned long state, bool was_off)
+{
+    return state == 0 || (state == 2 && was_off);
+}
+
+/// Whether turning the master switch on from off must set `away` atomically before lighting
+/// threads wake up (so a schedule, hotkey or CLI command never flashes RGB while monitors are off).
+inline bool StayDarkOnMasterOn(bool master_was_on, bool already_away, bool dark_now)
+{
+    return !master_was_on && !already_away && dark_now;
+}
+
 } // namespace away
 
 #endif // AWAYRULES_HPP_

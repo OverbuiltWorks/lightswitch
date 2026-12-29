@@ -5,6 +5,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <set>
+#include <string>
+#include <vector>
 
 namespace brightness {
 
@@ -112,5 +115,91 @@ public:
 private:
     uint64_t run_since, last_use;
 };
+
+/**
+ * Windows' display list can briefly come back incomplete during display sleep, hotplug or a
+ * virtual display handoff. While the lights are already out, a single hiccup does not wake them;
+ * only kWakeLooks incomplete lists in a row fail safe to "something is on". Pure, for unit tests.
+ */
+class IncompleteListing
+{
+public:
+    static constexpr int kWakeLooks = 3;
+
+    void Reset() { misses = 0; }
+    int Misses() const { return misses; }
+
+    /// True when an incomplete display list should end "none on" (lights already out)
+    bool Wakes(bool complete, bool none_on)
+    {
+        if (complete || !none_on) {
+            misses = 0;
+            return false;
+        }
+        if (++misses < kWakeLooks)
+            return false;
+        misses = 0;
+        return true;
+    }
+
+private:
+    int misses = 0;
+};
+
+/// Whether a known-answering monitor that did not answer DDC/CI counts as silent (switched off):
+/// on NVIDIA's route when NVIDIA reported no answer or no active output; on Windows' DXVA2 route
+/// whenever it is not duplicated (whether its handle failed to answer or Windows listed no
+/// physical monitor handle for a switched-off monitor). Pure, for unit tests.
+inline bool CountsAsSilent(bool via_nv, bool nv_asked, bool duplicated)
+{
+    return via_nv ? nv_asked : !duplicated;
+}
+
+/// Summary of one display from Windows' list, for ListedNoneOn
+struct ListedDisplay
+{
+    std::wstring name;
+    std::wstring key;
+    bool virtual_display = false;
+    bool no_monitor_device = false;
+    bool internal = false;
+};
+
+/**
+ * Whether Windows' list of displays already says no display is on (consistent with Worker::Judge).
+ * An empty complete list counts as no display on ("Windows lists no display"). A physical external
+ * display retaining a standby device path counts as off if it is already known silent
+ * (`silent_keys`), or while preserving dark across a wake / master-on transition
+ * (`assume_known_off`) if it is in `known_keys` (known to answer DDC/CI, verified immediately by
+ * the brightness service's quick probe). Pure, for unit tests.
+ */
+inline bool ListedNoneOn(bool complete, const std::vector<ListedDisplay>& screens,
+                         const std::set<std::wstring>& known_keys,
+                         const std::set<std::wstring>& silent_keys,
+                         bool assume_known_off, std::wstring& why)
+{
+    if (!complete)
+        return false;
+    why.clear();
+    if (screens.empty()) {
+        why = L"Windows lists no display";
+        return true;
+    }
+    for (const auto& s : screens) {
+        std::wstring part;
+        if (s.virtual_display)
+            part = s.name + L" is virtual";
+        else if (s.no_monitor_device)
+            part = s.name + L" is listed with no monitor behind it";
+        else if (!s.internal && silent_keys.count(s.key))
+            part = s.name + L" does not answer";
+        else if (!s.internal && assume_known_off && known_keys.count(s.key))
+            part = s.name + L" has not answered yet";
+        else
+            return false;
+        why += (why.empty() ? L"" : L", ") + part;
+    }
+    return true;
+}
 
 } // namespace brightness

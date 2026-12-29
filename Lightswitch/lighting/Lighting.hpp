@@ -12,6 +12,7 @@
 #include "ScreenPanel.hpp"
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -506,6 +507,10 @@ public:
     /// switch, until this is taken back. The master switch itself and what is stored are not
     /// touched.
     void SetAway(bool away);
+    /// Called (without the engine's lock) before the master switch turns from off to on. Returning
+    /// true sets `away` atomically before lighting threads wake up, closing the flash race when
+    /// displays/monitors are already off while master was off.
+    void SetBeforeMasterOn(std::function<bool()> dark_now);
     /**
      * The PC goes to sleep or the session ends (and false: it is back, and somebody at it, see
      * net::PcGone). Until then smart lights

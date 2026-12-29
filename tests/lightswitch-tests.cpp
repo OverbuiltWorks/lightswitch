@@ -782,6 +782,18 @@ static void AwayTests()
     n = {};
     n.lit = false;
     Check(!Watch(n, both), "Lighting off: the monitors are left alone");
+
+    // GUID_CONSOLE_DISPLAY_STATE dimmed (2) preserves off across 0 -> 2, leaves on across 1 -> 2
+    Check(DisplaysOff(0, false) && DisplaysOff(0, true), "display state 0 is off");
+    Check(DisplaysOff(2, true), "0 -> 2 (dimmed from off) stays off");
+    Check(!DisplaysOff(2, false), "1 -> 2 (dimmed from on) stays on until 0");
+    Check(!DisplaysOff(1, true) && !DisplaysOff(1, false), "state 1 is on (handled by NoDisplayOn + quick probe)");
+
+    // Master turning on from off while monitors are already off sets away atomically before threads wake
+    Check(StayDarkOnMasterOn(false, false, true), "master off -> on while dark sets away atomically");
+    Check(!StayDarkOnMasterOn(false, false, false), "master off -> on while displays are on lights normally");
+    Check(!StayDarkOnMasterOn(true, false, true), "master already on does not force away");
+    Check(!StayDarkOnMasterOn(false, true, true), "already away stays away without duplicating");
 }
 
 /// Devices dragged to another place on the audio page

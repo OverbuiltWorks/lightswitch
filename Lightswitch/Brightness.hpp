@@ -19,6 +19,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -206,6 +207,12 @@ public:
     void SetWatch(Watch watch, bool none_on = false);
     /// Whether any display counts as on (with Watch::Off, always "some display is on")
     Presence GetPresence() const;
+    /// Whether Windows' display list together with what this service knows of DDC/CI-answering
+    /// monitors says no display is on (consistent with Judge, including an empty list and standby
+    /// physical monitors). When `assume_known_off` is true (preserving dark across a wake or
+    /// master-on transition), any non-doubted known-answering external monitor counts as off until
+    /// an immediate quick probe confirms otherwise.
+    bool NoDisplayOn(std::wstring& why, bool assume_known_off = false) const;
 
     /// Get current state of all displays
     std::vector<DisplayState> GetState() const;
@@ -260,12 +267,16 @@ private:
     unsigned watch_epoch = 0; ///< counts the SetWatch changes; a judgement made before one is dropped
     bool start_none_on = false; ///< the watch started with no display on (SetWatch)
     Presence presence;
+    /// Known DDC/CI-answering (non-doubted) and currently silent display keys, for NoDisplayOn
+    std::set<std::wstring> known_keys;
+    std::set<std::wstring> silent_keys;
 
     /// The SDR content brightness is set by this, not by the thread (none in the picture harness)
     std::unique_ptr<SdrWriter> sdr;
     std::thread thread;
 
     bool BeingSet(const std::wstring& key, Kind kind, std::chrono::steady_clock::time_point now) const;
+    void SyncKnown();
     void ThreadFunc();
     void PublishState(std::vector<DisplayState> new_state);
 };
@@ -277,9 +288,9 @@ GUID MonitorInterface();
 /// anything: a USB change that leaves it the same needs no new detection
 std::wstring MonitorList();
 
-/// Whether Windows' list of displays alone says no display is on: every display it lists is
-/// virtual or has no monitor behind it (a list with none, or one it could not give in full, says
-/// nothing). Read without asking any monitor anything, so it can be known before the first
+/// Whether Windows' list of displays alone says no display is on: Windows lists no display, or
+/// every display it lists is virtual or has no monitor behind it (a list it could not give in full
+/// says nothing). Read without asking any monitor anything, so it can be known before the first
 /// look; `why` names the displays, as the looks' judgement does.
 bool NoDisplayOn(std::wstring& why);
 

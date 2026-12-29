@@ -22,6 +22,7 @@
 #include "SlowBus.hpp"
 #include "IdlePace.hpp"
 #include "SwitchOn.hpp"
+#include "../AwayRules.hpp"
 #include "../Lang.hpp"
 #include "../Settings.hpp"
 #include "../ShellRun.hpp"
@@ -1017,6 +1018,7 @@ struct Engine::Impl
     bool running = false;                   // mutex; the threads run (not: let go for another session)
     bool moving = false, moving_orgb = false; // mutex; an effect moves, on the native devices and through OpenRGB
     std::atomic<bool> away { false };       // nobody is looking: dark for the time being (SetAway)
+    std::function<bool()> before_master_on; // called without mutex before master flips off -> on (mutex)
     std::atomic<bool> pc_gone { false };    // the PC sleeps or the session ends (SetPcGone)
     std::atomic<bool> smart_rested { false }; // ... and the smart lights have been told (lighting thread)
     uint64_t dark_since = 0;                // when the lights last went from lit to dark (mutex)
@@ -1698,17 +1700,39 @@ struct Engine::Impl
         }
     }
 
-    /// Something was switched on: the master too (mutex held)
-    void MasterOnLocked()
+    /// Called without `mutex` held before turning master from off to on
+    bool DarkBeforeMasterOn()
+    {
+        if (master || away || !drive_outputs)
+            return false;
+        std::function<bool()> check;
+        {
+            std::lock_guard lock(mutex);
+            if (master || away || leaving || !before_master_on)
+                return false;
+            check = before_master_on;
+        }
+        return check();
+    }
+
+    /// Something was switched on: the master too (mutex held). Returns true if master turned on.
+    bool MasterOnLocked(bool start_away = false)
     {
         ResizeOwedLocked();
         if (master || !drive_outputs)
-            return;
+            return false;
+        if (away::StayDarkOnMasterOn(master, away, start_away) && !leaving) {
+            away = true;
+            razer_reassert = true;
+            hdrlog::Write("Lighting: master switch on while nobody is looking; staying dark");
+        }
         master = true;
         lights_out = false;
         SaveMaster();
+        HoldTimer();
         hdrlog::Write("Lighting: master switch on");
         reconnect = true;
+        return true;
     }
 
     //------------------------------------------------------------------
@@ -5371,25 +5395,34 @@ void Engine::SetAlert(std::optional<Group> group, uint32_t color)
 
 void Engine::SetMaster(bool on)
 {
+    const bool start_away = on && impl->DarkBeforeMasterOn();
+    bool turned_on = false;
     {
         std::lock_guard lock(impl->mutex);
         if (impl->master == on || !impl->drive_outputs)
             return;
-        impl->master = on;
-        impl->lights_out = !on; // off by hand: what is switched on goes dark and is held dark
-        if (!on && !impl->away)
-            impl->dark_since = GetTickCount64();
-        impl->SaveMaster();
-        hdrlog::Write("Lighting: master switch %s", on ? "on" : "off (everything that is switched on goes dark)");
-        if (on)
-            impl->reconnect = true;
+        if (on) {
+            turned_on = impl->MasterOnLocked(start_away);
+        } else {
+            impl->master = false;
+            impl->lights_out = true; // off by hand: what is switched on goes dark and is held dark
+            if (!impl->away)
+                impl->dark_since = GetTickCount64();
+            impl->SaveMaster();
+            impl->HoldTimer();
+            hdrlog::Write("Lighting: master switch off (everything that is switched on goes dark)");
+        }
         impl->Changed(true);
     }
+    if (turned_on && impl->notify_wnd)
+        PostMessageW(impl->notify_wnd, impl->notify_msg, 0, 0);
     impl->cond.notify_all();
 }
 
 void Engine::SetDeviceOn(const std::string& device_key, bool on)
 {
+    const bool start_away = on && impl->DarkBeforeMasterOn();
+    bool turned_on = false;
     {
         std::lock_guard lock(impl->mutex);
         impl->device_on[device_key] = on;
@@ -5410,17 +5443,21 @@ void Engine::SetDeviceOn(const std::string& device_key, bool on)
                     impl->zone_on[z] = true;
                     impl->SaveSwitch(false, z, true);
                 }
-            impl->MasterOnLocked();
+            turned_on = impl->MasterOnLocked(start_away);
         }
         impl->SaveZoneSwitches(device_key);
         hdrlog::Write("Lighting: device %s switched %s", LogHash(device_key).c_str(), on ? "on" : "off");
         impl->Changed(true);
     }
+    if (turned_on && impl->notify_wnd)
+        PostMessageW(impl->notify_wnd, impl->notify_msg, 0, 0);
     impl->cond.notify_all();
 }
 
 void Engine::SetZoneOn(const std::string& zone_key, bool on)
 {
+    const bool start_away = on && impl->DarkBeforeMasterOn();
+    bool turned_on = false;
     {
         std::lock_guard lock(impl->mutex);
         impl->zone_on[zone_key] = on;
@@ -5435,15 +5472,19 @@ void Engine::SetZoneOn(const std::string& zone_key, bool on)
                             impl->SaveSwitch(true, d.key, true);
                             impl->SaveZoneSwitches(d); // the other zones stay as they are (off)
                         }
-            impl->MasterOnLocked();
+            turned_on = impl->MasterOnLocked(start_away);
         }
         impl->Changed(true);
     }
+    if (turned_on && impl->notify_wnd)
+        PostMessageW(impl->notify_wnd, impl->notify_msg, 0, 0);
     impl->cond.notify_all();
 }
 
 void Engine::SetGroupOn(Group group, bool on)
 {
+    const bool start_away = on && impl->DarkBeforeMasterOn();
+    bool turned_on = false;
     {
         std::lock_guard lock(impl->mutex);
         bool spare = on && SparesUntested(group, impl->orgb_devices, impl->native_devices);
@@ -5471,10 +5512,12 @@ void Engine::SetGroupOn(Group group, bool on)
             }
         }
         if (on)
-            impl->MasterOnLocked();
+            turned_on = impl->MasterOnLocked(start_away);
         hdrlog::Write("Lighting: group %ls switched %s", GroupName(group), on ? "on" : "off");
         impl->Changed(true);
     }
+    if (turned_on && impl->notify_wnd)
+        PostMessageW(impl->notify_wnd, impl->notify_msg, 0, 0);
     impl->cond.notify_all();
 }
 
@@ -5942,6 +5985,12 @@ void Engine::SetAway(bool away)
         impl->Changed(false);
     }
     impl->cond.notify_all();
+}
+
+void Engine::SetBeforeMasterOn(std::function<bool()> dark_now)
+{
+    std::lock_guard lock(impl->mutex);
+    impl->before_master_on = std::move(dark_now);
 }
 
 void Engine::SetPcGone(bool gone)
@@ -6564,7 +6613,8 @@ bool Engine::AnyDeviceSwitchedOn() const
  * be nothing to light. */
 static SceneResult ApplyLooks(auto& m, PresetData p, const std::wstring& name)
 {
-    bool any_on = false;
+    const bool start_away = m.DarkBeforeMasterOn();
+    bool any_on = false, turned_on = false;
     {
         std::lock_guard lock(m.mutex);
         scene_keys::Fit(SplitNowLocked(m), p.zone_on, p.zone_look);
@@ -6575,11 +6625,13 @@ static SceneResult ApplyLooks(auto& m, PresetData p, const std::wstring& name)
                                      { m.master, m.device_on, m.zone_on, m.device_mode });
         ready_scenes::SetLooks(m, to, p.adopted);
         if (turns_on)
-            m.MasterOnLocked();
+            turned_on = m.MasterOnLocked(start_away);
         hdrlog::Write("Lighting: a scene of colors applied (master %s, %s)", m.master ? "on" : "off",
                       any_on ? "the devices stay as they are" : "no device is switched on");
         m.Changed(true);
     }
+    if (turned_on && m.notify_wnd)
+        PostMessageW(m.notify_wnd, m.notify_msg, 0, 0);
     m.cond.notify_all();
     return any_on ? SceneResult::Applied : SceneResult::NothingOn;
 }
@@ -6630,6 +6682,8 @@ SceneResult Engine::ApplyPreset(const std::wstring& name)
     CameOn(*impl, name);
     if (p.looks_only)
         return ApplyLooks(*impl, std::move(p), name);
+    const bool start_away = p.master && impl->DarkBeforeMasterOn();
+    bool turned_on = false;
     {
         std::lock_guard lock(impl->mutex);
         auto& m = *impl;
@@ -6672,16 +6726,23 @@ SceneResult Engine::ApplyPreset(const std::wstring& name)
         const ready_scenes::Switches after { p.master, m.device_on, m.zone_on, m.device_mode };
         m.undo = ready_scenes::Taken(m.undo, looks_now, adopted_now, name, to, false, before, &after);
         if (m.master != p.master) {
-            m.master = p.master;
-            m.lights_out = !p.master;
-            m.SaveMaster();
-            if (p.master)
-                m.reconnect = true;
+            if (p.master) {
+                turned_on = m.MasterOnLocked(start_away);
+            } else {
+                m.master = false;
+                m.lights_out = true;
+                if (!m.away)
+                    m.dark_since = GetTickCount64();
+                m.SaveMaster();
+                m.HoldTimer();
+            }
         }
         hdrlog::Write("Lighting: preset applied (master %s, %zu devices on)", p.master ? "on" : "off",
                       size_t(std::count_if(m.device_on.begin(), m.device_on.end(), [](const auto& d) { return d.second; })));
         m.Changed(true);
     }
+    if (turned_on && impl->notify_wnd)
+        PostMessageW(impl->notify_wnd, impl->notify_msg, 0, 0);
     impl->cond.notify_all();
     return SceneResult::Applied;
 }
@@ -6715,6 +6776,8 @@ std::wstring Engine::UndoablePreset() const
 
 bool Engine::UndoPreset()
 {
+    const bool start_away = impl->DarkBeforeMasterOn();
+    bool turned_on = false;
     {
         std::lock_guard lock(impl->mutex);
         auto& m = *impl;
@@ -6748,7 +6811,7 @@ bool Engine::UndoPreset()
             m.ResizeOwedLocked();
             dark_again = !before.master && after.master;
             if (before.master && !after.master)
-                m.MasterOnLocked();
+                turned_on = m.MasterOnLocked(start_away);
         }
         if (dark_again && m.master) {
             // Dark again, as by hand (see SetMaster)
@@ -6757,10 +6820,13 @@ bool Engine::UndoPreset()
             if (!m.away)
                 m.dark_since = GetTickCount64();
             m.SaveMaster();
+            m.HoldTimer();
         }
         hdrlog::Write("Lighting: the look from before the scene is back");
         m.Changed(true);
     }
+    if (turned_on && impl->notify_wnd)
+        PostMessageW(impl->notify_wnd, impl->notify_msg, 0, 0);
     impl->cond.notify_all();
     return true;
 }

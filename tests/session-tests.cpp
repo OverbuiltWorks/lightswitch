@@ -225,6 +225,59 @@ static void DoubtedMonitorTests()
     }
 }
 
+static void PresenceEdgeTests()
+{
+    using namespace brightness;
+    // #3: Debounce incomplete display listings while already dark
+    {
+        IncompleteListing inc;
+        Check(!inc.Wakes(false, false), "incomplete listing while already lit does not report wake");
+        Check(inc.Misses() == 0, "misses stay 0 while lit");
+        Check(!inc.Wakes(false, true) && inc.Misses() == 1, "first transient incomplete listing while dark is ignored");
+        Check(!inc.Wakes(false, true) && inc.Misses() == 2, "second consecutive incomplete listing while dark is ignored");
+        Check(!inc.Wakes(true, true) && inc.Misses() == 0, "a complete listing resets the miss counter");
+        Check(!inc.Wakes(false, true) && !inc.Wakes(false, true) && inc.Wakes(false, true),
+              "three consecutive incomplete listings fail safe and wake lights");
+        Check(inc.Misses() == 0, "miss counter resets after fail-safe wake");
+        inc.Wakes(false, true);
+        inc.Reset();
+        Check(inc.Misses() == 0, "Reset clears miss counter");
+    }
+
+    // #4: Switched-off Windows DXVA2 monitor with null physical handle counts as silent unless duplicated
+    Check(CountsAsSilent(false, false, false), "Windows DXVA2 known monitor with null handle (not duplicated) counts as silent");
+    Check(!CountsAsSilent(false, false, true), "Windows DXVA2 duplicated display cannot be told apart, counts as on");
+    Check(CountsAsSilent(true, true, false), "NVIDIA route no-answer / no-output counts as silent");
+    Check(!CountsAsSilent(true, false, false), "NVIDIA route not asked (ambiguous/no driver) counts as on");
+
+    // #2: ListedNoneOn consistency with Judge (empty list + standby EDID + silent monitors)
+    const std::set<std::wstring> none;
+    const std::set<std::wstring> known { L"\\\\?\\DISPLAY#DEL41A3#1" };
+    const std::set<std::wstring> silent { L"\\\\?\\DISPLAY#DEL41A3#1" };
+    std::wstring why;
+    Check(!ListedNoneOn(false, {}, none, none, true, why), "incomplete list never says none on");
+    Check(ListedNoneOn(true, {}, none, none, false, why) && why == L"Windows lists no display",
+          "complete empty display list says no display on (consistent with Judge)");
+    const ListedDisplay standby { L"AW3225QF", L"\\\\?\\DISPLAY#DEL41A3#1", false, false, false };
+    const ListedDisplay unknown { L"Plain Monitor", L"\\\\?\\DISPLAY#UNK0001#1", false, false, false };
+    const ListedDisplay laptop { L"Built-in display", L"\\\\?\\DISPLAY#BOE0900#1", false, false, true };
+    const ListedDisplay virt { L"Virtual Display", L"DISPLAY2/1", true, false, false };
+    const ListedDisplay no_edid { L"DP Monitor", L"DISPLAY1/0", false, true, false };
+    Check(ListedNoneOn(true, { virt, no_edid }, none, none, false, why), "virtual + no-monitor-device counts as none on");
+    Check(ListedNoneOn(true, { standby }, none, silent, false, why),
+          "standby physical monitor already known silent counts as off even without assume_known_off");
+    Check(!ListedNoneOn(true, { standby }, known, none, false, why),
+          "known-answering monitor not yet silent counts as on when not preserving dark (no blink when toggling option)");
+    Check(ListedNoneOn(true, { standby }, known, none, true, why),
+          "standby physical monitor in known-answering set preserves dark across 0 -> 1 wake or master-on");
+    Check(ListedNoneOn(true, { virt, standby }, known, none, true, why),
+          "Moonlight virtual display + known standby physical monitor preserves dark");
+    Check(!ListedNoneOn(true, { standby, unknown }, known, silent, true, why),
+          "unknown (never-DDC/CI) physical monitor still counts as on");
+    Check(!ListedNoneOn(true, { laptop }, { laptop.key }, { laptop.key }, true, why),
+          "built-in internal display never counts as DDC/CI-silent");
+}
+
 static void IdlePaceTests()
 {
     using namespace idle_pace;
@@ -389,5 +442,6 @@ int SessionTests()
     HdrWishTests();
     SilentMonitorTests();
     DoubtedMonitorTests();
+    PresenceEdgeTests();
     return failures;
 }

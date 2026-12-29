@@ -157,6 +157,48 @@ static float SdrNits(int percent)
 static constexpr auto set_rest = std::chrono::milliseconds(1500);
 static constexpr auto held_most = std::chrono::seconds(30);
 
+static constexpr wchar_t kStoreKey[] = L"Software\\Lightswitch\\Brightness";
+static constexpr wchar_t kStoreValue[] = L"AnsweringMonitors";
+static constexpr size_t kStoreMax = 32;
+
+struct StoredKnown
+{
+    std::wstring name;
+    bool via_nv = false;
+};
+
+static std::map<std::wstring, StoredKnown> ReadStoredKnown()
+{
+    std::map<std::wstring, StoredKnown> result;
+    DWORD size = 0;
+    if (RegGetValueW(settings::UserHive(), kStoreKey, kStoreValue, RRF_RT_REG_MULTI_SZ, nullptr, nullptr, &size) != ERROR_SUCCESS
+        || size == 0 || size > 64 * 1024)
+        return result;
+    std::wstring data(size / sizeof(wchar_t) + 1, L'\0');
+    if (RegGetValueW(settings::UserHive(), kStoreKey, kStoreValue, RRF_RT_REG_MULTI_SZ, nullptr, data.data(), &size)
+        != ERROR_SUCCESS)
+        return result;
+    for (const wchar_t* p = data.c_str(); *p && result.size() < kStoreMax; p += wcslen(p) + 1) {
+        std::wstring entry = p;
+        size_t tab1 = entry.find(L'\t'), tab2 = tab1 == std::wstring::npos ? tab1 : entry.find(L'\t', tab1 + 1);
+        if (tab2 == std::wstring::npos)
+            continue;
+        std::wstring route = entry.substr(0, tab1), key = entry.substr(tab2 + 1);
+        if ((route != L"windows" && route != L"nvidia") || key.empty())
+            continue;
+        StoredKnown& known = result[key];
+        known.name = entry.substr(tab1 + 1, tab2 - tab1 - 1);
+        known.via_nv = route == L"nvidia";
+    }
+    return result;
+}
+
+static std::wstring ScreenKeyOf(const hdrctl::Screen& info)
+{
+    return !info.monitor_device_path.empty() ? info.monitor_device_path
+                                             : info.gdi_device_name + L"/" + std::to_wstring(info.id.target_id);
+}
+
 struct Service::Worker
 {
     /* A detection's lines about one display, held back until it is known whether anything
@@ -258,31 +300,12 @@ struct Service::Worker
      * AnsweringMonitors (REG_MULTI_SZ), one string per monitor, "route<TAB>name<TAB>key", the
      * route "windows" or "nvidia", the key its monitor device path. Only monitors with a device
      * path are stored: the other keys are Windows' display numbers, which can change. */
-    static constexpr wchar_t kStoreKey[] = L"Software\\Lightswitch\\Brightness";
-    static constexpr wchar_t kStoreValue[] = L"AnsweringMonitors";
-    static constexpr size_t kStoreMax = 32;
-
     void LoadKnown()
     {
-        DWORD size = 0;
-        if (RegGetValueW(settings::UserHive(), kStoreKey, kStoreValue, RRF_RT_REG_MULTI_SZ, nullptr, nullptr, &size) != ERROR_SUCCESS
-            || size == 0 || size > 64 * 1024)
-            return;
-        std::wstring data(size / sizeof(wchar_t) + 1, L'\0');
-        if (RegGetValueW(settings::UserHive(), kStoreKey, kStoreValue, RRF_RT_REG_MULTI_SZ, nullptr, data.data(), &size)
-            != ERROR_SUCCESS)
-            return;
-        for (const wchar_t* p = data.c_str(); *p && answered.size() < kStoreMax; p += wcslen(p) + 1) {
-            std::wstring entry = p;
-            size_t tab1 = entry.find(L'\t'), tab2 = tab1 == std::wstring::npos ? tab1 : entry.find(L'\t', tab1 + 1);
-            if (tab2 == std::wstring::npos)
-                continue;
-            std::wstring route = entry.substr(0, tab1), key = entry.substr(tab2 + 1);
-            if ((route != L"windows" && route != L"nvidia") || key.empty())
-                continue;
+        for (auto& [key, stored] : ReadStoredKnown()) {
             Known& known = answered[key];
-            known.name = entry.substr(tab1 + 1, tab2 - tab1 - 1);
-            known.via_nv = route == L"nvidia";
+            known.name = std::move(stored.name);
+            known.via_nv = stored.via_nv;
         }
     }
 
@@ -357,13 +380,10 @@ struct Service::Worker
     clock::time_point dark_since;
     bool none_on = false;
     SilentMonitors silent_monitors;
+    IncompleteListing incomplete_listing;
     std::wstring why;
 
-    static std::wstring KeyOf(const hdrctl::Screen& info)
-    {
-        return !info.monitor_device_path.empty() ? info.monitor_device_path
-                                                 : info.gdi_device_name + L"/" + std::to_wstring(info.id.target_id);
-    }
+    static std::wstring KeyOf(const hdrctl::Screen& info) { return ScreenKeyOf(info); }
 
     /* A display Windows lists with no monitor device behind it. A monitor that is plugged in
      * and on always has one (one without an EDID gets a generic one), so this is a connector
@@ -1003,9 +1023,10 @@ struct Service::Worker
             } else if (before && !no_monitor) {
                 /* Silent counts only when it was asked on the route it answered on: a monitor
                  * that answers only over NVIDIA's route says nothing through Windows even when
-                 * it is on. NVIDIA no longer listing it (switched off) counts as asked. */
+                 * it is on. NVIDIA no longer listing it, or Windows listing a switched-off
+                 * non-duplicated monitor without a physical monitor handle, counts as silent. */
                 bool nv_asked = said == NvSaid::NoAnswer || said == NvSaid::NoOutput;
-                d.silent = before->via_nv ? nv_asked : d.physical_monitor != nullptr;
+                d.silent = CountsAsSilent(before->via_nv, nv_asked, d.duplicated);
             }
         }
 
@@ -1269,11 +1290,58 @@ struct Service::Worker
     //-----------------------------------------------------------------------
     // Whether any display is on ("lights out" for monitors switched off with their own buttons)
 
+    /// Tries to acquire a Windows physical monitor handle for a non-duplicated display that had
+    /// none at the last detection (e.g. switched back on while keeping the same standby EDID path).
+    bool TryWindowsHandle(Display& d)
+    {
+        if (d.physical_monitor || d.duplicated || NoMonitorDevice(d.info))
+            return d.physical_monitor != nullptr;
+        struct FindCtx
+        {
+            std::wstring target;
+            std::vector<PHYSICAL_MONITOR> found;
+        } ctx { ToUpper(d.info.gdi_device_name), {} };
+        EnumDisplayMonitors(
+            nullptr, nullptr,
+            [](HMONITOR monitor, HDC, LPRECT, LPARAM param) -> BOOL {
+                auto* c = reinterpret_cast<FindCtx*>(param);
+                MONITORINFOEXW mi = {};
+                mi.cbSize = sizeof(mi);
+                if (!GetMonitorInfoW(monitor, &mi) || ToUpper(mi.szDevice) != c->target)
+                    return TRUE;
+                DWORD num = 0;
+                if (!GetNumberOfPhysicalMonitorsFromHMONITOR(monitor, &num) || num == 0)
+                    return FALSE;
+                c->found.resize(num);
+                if (!GetPhysicalMonitorsFromHMONITOR(monitor, num, c->found.data()))
+                    c->found.clear();
+                return FALSE;
+            },
+            reinterpret_cast<LPARAM>(&ctx));
+        if (ctx.found.empty())
+            return false;
+        HANDLE picked = nullptr;
+        std::vector<PHYSICAL_MONITOR> extras;
+        for (const auto& m : ctx.found) {
+            if (!picked && m.hPhysicalMonitor) {
+                picked = m.hPhysicalMonitor;
+                physical_monitors.push_back(m);
+            } else if (m.hPhysicalMonitor) {
+                extras.push_back(m);
+            }
+        }
+        if (!extras.empty())
+            DestroyPhysicalMonitors(static_cast<DWORD>(extras.size()), extras.data());
+        d.physical_monitor = picked;
+        return d.physical_monitor != nullptr;
+    }
+
     /* A known monitor that had no brightness route at the last detection, asked again on the
      * route it answered on last. NVIDIA's list is read again every fifth time, as its handles
      * change when cables do, and every time for a monitor remembered from an earlier run (no
      * handle of this run yet). When it answers, its brightness control is back as after a
-     * detection. Nothing: it could not be asked (no handle for it), so nothing is known. */
+     * detection. Nothing: it could not be asked (ambiguous/duplicated or unavailable route), so
+     * nothing is known. */
     std::optional<bool> LookAgain(Display& d, const Known& known)
     {
         d.lost_probes++;
@@ -1308,8 +1376,10 @@ struct Service::Worker
                 d.nv = {};
             }
         } else {
-            if (!d.physical_monitor)
+            if (d.duplicated)
                 return std::nullopt;
+            if (!d.physical_monitor && !TryWindowsHandle(d))
+                return false;
             value = ReadDDC(d);
         }
         if (!value)
@@ -1377,12 +1447,24 @@ struct Service::Worker
      * rests on a monitor's silence, nobody may be using the PC meanwhile. */
     void Judge(bool complete)
     {
+        if (!complete) {
+            dark_rounds = 0;
+            if (!none_on)
+                return;
+            if (!incomplete_listing.Wakes(false, true)) {
+                hdrlog::Write("Brightness: Windows' list of displays could not be read in full (%d of %d); keeping lights out for now",
+                              incomplete_listing.Misses(), IncompleteListing::kWakeLooks);
+                return;
+            }
+            none_on = false;
+            why = L"Windows' list of displays could not be read in full";
+            return;
+        }
+        incomplete_listing.Wakes(true, none_on);
         bool any_silent = false;
         std::wstring on_because;
         std::vector<std::wstring> off_because;
-        bool dark = complete;
-        if (!complete)
-            on_because = L"Windows' list of displays could not be read in full";
+        bool dark = true;
         if (displays.empty())
             off_because.push_back(L"Windows lists no display");
         auto now = clock::now();
@@ -1528,6 +1610,7 @@ struct Service::Worker
     void ForgetPresence(bool dark)
     {
         doubted.clear();
+        incomplete_listing.Reset();
         dark_rounds = 0;
         none_on = dark;
         why.clear();
@@ -1619,6 +1702,8 @@ static void TellChromium(SdrNotice::Send to)
 Service::Service(HWND notify_wnd, UINT notify_msg, bool remember)
     : notify_wnd(notify_wnd), notify_msg(notify_msg), remember(remember)
 {
+    for (const auto& [key, stored] : ReadStoredKnown())
+        known_keys.insert(key);
     /* It is written with a request Windows doesn't document; where a build, driver or remote session
      * refuses it, the display is shown as not adjustable (until the next detection) instead of a
      * slider that snaps back. */
@@ -1744,6 +1829,37 @@ Presence Service::GetPresence() const
 {
     std::lock_guard lock(mutex);
     return presence;
+}
+
+void Service::SyncKnown()
+{
+    std::set<std::wstring> known, silent;
+    for (const auto& [key, info] : worker->answered)
+        if (!worker->doubted.contains(key))
+            known.insert(key);
+    for (const auto& d : worker->displays)
+        if (d.silent && !worker->doubted.contains(d.key))
+            silent.insert(d.key);
+    std::lock_guard lock(mutex);
+    known_keys = std::move(known);
+    silent_keys = std::move(silent);
+}
+
+bool Service::NoDisplayOn(std::wstring& why, bool assume_known_off) const
+{
+    bool complete = false;
+    auto screens = hdrctl::ListScreens(&complete);
+    std::vector<ListedDisplay> listed;
+    listed.reserve(screens.size());
+    for (const auto& s : screens)
+        listed.push_back({ s.name, ScreenKeyOf(s), s.virtual_display, s.monitor_device_path.empty(), s.internal });
+    std::set<std::wstring> known, silent;
+    {
+        std::lock_guard lock(mutex);
+        known = known_keys;
+        silent = silent_keys;
+    }
+    return ListedNoneOn(complete, listed, known, silent, assume_known_off, why);
 }
 
 std::vector<DisplayState> Service::GetState() const
@@ -1922,6 +2038,10 @@ void Service::ThreadFunc()
         }
         if (watch_changed || watch_restarted)
             look_at.reset(); // scheduled again below, at the new pace
+        // Starting dark (preserving blackout across a wake or master-on): probe immediately so
+        // an awake monitor lights back up in ~50 ms instead of waiting for quick_look_interval
+        if (watch_restarted && restart_none_on && seen_watch != Watch::Off && !redetect)
+            from_look = true;
         // A look that finds Windows' list of displays changed becomes a detection
         bool judged = false;
         if (from_look && !redetect && seen_watch != Watch::Off) {
@@ -1945,6 +2065,8 @@ void Service::ThreadFunc()
         }
         if (judged && seen_watch != Watch::Off)
             worker->Judge(worker->listing_complete);
+        if (judged || watch_restarted)
+            SyncKnown();
         if (seen_watch == Watch::Off)
             look_at.reset();
         else if (judged || !look_at) {
@@ -2054,20 +2176,12 @@ bool NoDisplayOn(std::wstring& why)
 {
     bool complete = false;
     auto screens = hdrctl::ListScreens(&complete);
-    if (!complete || screens.empty())
-        return false;
-    why.clear();
-    for (const auto& screen : screens) {
-        std::wstring part;
-        if (screen.virtual_display)
-            part = screen.name + L" is virtual";
-        else if (screen.monitor_device_path.empty())
-            part = screen.name + L" is listed with no monitor behind it";
-        else
-            return false;
-        why += (why.empty() ? L"" : L", ") + part;
-    }
-    return true;
+    std::vector<ListedDisplay> listed;
+    listed.reserve(screens.size());
+    for (const auto& s : screens)
+        listed.push_back({ s.name, ScreenKeyOf(s), s.virtual_display, s.monitor_device_path.empty(), s.internal });
+    const std::set<std::wstring> none;
+    return ListedNoneOn(complete, listed, none, none, false, why);
 }
 
 GUID MonitorInterface()
