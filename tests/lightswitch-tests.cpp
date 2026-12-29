@@ -795,6 +795,11 @@ static void AwayTests()
     Check(!StayDarkOnMasterOn(true, false, true), "master already on does not force away");
     Check(!StayDarkOnMasterOn(false, true, true), "already away stays away without duplicating");
 
+    // A controller left out by a scene: its own mode, perhaps a rainbow, not while nobody is looking
+    Check(HandBackNow(false, true, false), "switched off with somebody at the PC: its own mode is back at once");
+    Check(!HandBackNow(false, true, true), "in a dark room it stays black until somebody is back");
+    Check(!HandBackNow(true, true, false) && !HandBackNow(false, false, false), "one still driven, or never touched, is left alone");
+
     // AssumeKnownOff: never on initial startup or interactive desk Lighting OFF -> ON;
     // always when preserving dark across a wake, or on unattended/remote master-on
     Check(!AssumeKnownOff(false, false, false, false), "initial startup never assumes known monitors are off");

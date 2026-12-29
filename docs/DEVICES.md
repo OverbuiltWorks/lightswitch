@@ -183,8 +183,10 @@ darkens a mode that shows its color. An effect with its own colors stays lit.
 
 Lightswitch drives a device with a mode called "Direct" or "Custom" LED by LED, with its own
 effects. Other devices use their built-in modes. When you switch a device off, or quit, Lightswitch
-restores the mode the device had before Lightswitch first touched it. It never asks OpenRGB to save
-a mode to the device.
+restores the mode the device had before Lightswitch first touched it (if a scene does that while the
+lights are out because nobody is looking, once you're back). It never asks OpenRGB to save a mode to
+the device. Some devices save every mode they're given by themselves. Lightswitch sends those a mode
+or color only when it changes.
 
 ### Lightswitch's own drivers
 

@@ -511,6 +511,36 @@ static bool FromServer(uint32_t protocol, const std::vector<uint8_t>& controller
     return ok;
 }
 
+/// Sent again and again while the lights are out: never a mode the device stores each time
+static void ModeRepeatTests()
+{
+    using namespace orgb;
+    Mode plain, stores;
+    plain.color_mode = stores.color_mode = MODE_COLORS_PER_LED;
+    stores.flags = 1u << 9; // (OpenRGB's number for it)
+    Check(ModeDue(true, false, stores) && ModeDue(true, true, stores) && ModeDue(true, false, plain), "a changed mode always goes");
+    Check(ModeDue(false, true, plain) && !ModeDue(false, false, plain), "the same one goes again when it is due");
+    Check(!ModeDue(false, true, stores), "but never one the device saves by itself");
+    auto with = [](std::initializer_list<std::pair<const char*, Mode>> modes) {
+        Controller c;
+        for (auto [name, mode] : modes) {
+            mode.name = name;
+            c.modes.push_back(mode);
+        }
+        return c;
+    };
+    Check(CustomModeDue(true, false, with({ { "Custom", stores } })), "direct mode is set once whatever it is");
+    Check(!CustomModeDue(false, true, with({ { "Custom", stores } })), "a stored one not again");
+    Check(StoresColors(with({ { "Custom", stores } })) && !StoresColors(with({ { "Custom", stores }, { "Direct", plain } })) && !StoresColors({}),
+          "nor its colors, unless they have changed");
+    Check(CustomModeDue(false, true, with({ { "Custom", stores }, { "Static", stores }, { "Direct", plain } })), "Direct comes before them, as in the server");
+    Check(!CustomModeDue(false, true, with({ { "Static", plain }, { "Custom", stores } })), "and Custom before Static");
+    Mode no_colors = plain;
+    no_colors.color_mode = MODE_COLORS_NONE;
+    Check(!CustomModeDue(false, true, with({ { "Direct", no_colors }, { "Static", stores } })), "one without colors is passed over there");
+    Check(!CustomModeDue(false, false, with({ { "Direct", plain } })), "nothing that isn't due");
+}
+
 static void OpenRGBTests()
 {
     const uint32_t x = 0xFFFFFFFF;
@@ -544,5 +574,6 @@ int KeyColorTests()
     MoveInLayoutTests();
     EditorTests();
     OpenRGBTests();
+    ModeRepeatTests();
     return failures;
 }

@@ -74,6 +74,10 @@ constexpr auto reassert_window = std::chrono::minutes(3);
 /// on USB itself and through a dock
 constexpr auto black_refresh = std::chrono::seconds(5);
 constexpr auto black_refresh_relayed = std::chrono::minutes(5);
+/// The Mouse Dock Pro's brightness is set to full again with the first colors after this long in the
+/// dark (Synapse may have put it to 0 meanwhile). Not after every black frame of an effect: Identify
+/// has four a second, and each such write waits for the dock's answer.
+constexpr auto dark_long_enough = std::chrono::seconds(2);
 /// How often a device whose brightness follows Lightswitch's level is read, to catch its own
 /// brightness keys at once (one feature report, no frame; a device on USB itself: one reached
 /// through a dock is read with its half-minute check)
@@ -497,6 +501,7 @@ struct Dev
     brightness_keys::Watch watch; // its readings: its keys, Synapse or the device starting anew
     clock::time_point black_since {}; // only black is wanted for it since then ({}: colors are)
     clock::time_point black_refresh_at {}; // its black was last sent again (see black_refresh)
+    clock::time_point dark_since {}; // when black was asked for after colors (see dark_long_enough); under mutex
     int adopted = -1;             // a level turned on the device, for the lighting thread; under mutex
     bool level_override = false;  // new level from caller after TakeAdopted; under mutex
     bool dark_logged = false;     // it went dark, and the log has said what comes of it
@@ -2778,7 +2783,8 @@ struct Unit
                 return;
             }
             for (auto& [id, d] : devices) {
-                if (!d.relayed)
+                // (one on a receiver of its own is asleep without a sign: the receiver takes its frames)
+                if (!d.relayed && !d.info.receiver)
                     continue;
                 any = true;
                 if (set_aside.erase(id)) {
@@ -2877,7 +2883,7 @@ struct Unit
     {
         std::lock_guard lock(mutex);
         for (const auto& [id, d] : devices)
-            if (d.relayed)
+            if (d.relayed || d.info.receiver)
                 return true;
         return false;
     }
@@ -2904,10 +2910,12 @@ struct Unit
                     d.reprepare = true;
             }
             if (was_dark && !now_dark) {
-                if (d.info.pid == mouse_dock_pro && !d.relayed)
-                    d.reassert_brightness = true;
-                else
+                if (d.info.pid != mouse_dock_pro || d.relayed)
                     d.reprepare = true;
+                else if (clock::now() - d.dark_since >= dark_long_enough)
+                    d.reassert_brightness = true;
+            } else if (now_dark && !was_dark) {
+                d.dark_since = clock::now();
             }
             d.wanted = colors;
             dirty = poke = true;

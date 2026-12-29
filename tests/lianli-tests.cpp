@@ -602,9 +602,17 @@ static void BlackoutRetriesReset()
         std::lock_guard lock(TheBus().mutex);
         Expect(air.radios[0].refused == 6, "retries still cap at 5 for the same upload");
     }
+    // A sleep, or Rescan: what never arrived is tried again, with no new content
+    m.Reconnect();
+    Expect(Until([&] { return air.radios[0].refused >= 7; }), "an upload that was given up is sent again after a reconnect");
+    // At once a few times, then once a minute to a device that has taken one before; never to one that hasn't
+    Expect(!lianli::UploadAgain(0, true, 1500) && lianli::UploadAgain(0, false, 1501) && lianli::UploadAgain(lianli::quick_retries - 1, false, 1501), "quick retries");
+    Expect(!lianli::UploadAgain(lianli::quick_retries, true, 60000) && lianli::UploadAgain(lianli::quick_retries, true, 60001) && !lianli::UploadAgain(lianli::quick_retries, false, 3600000),
+           "then now and then, where one has arrived before");
+    Expect(Until([&] { return air.radios[0].refused == 11; }), "a reconnect gives it all its retries");
     // Now send a new blackout frame while the radio drops the first attempt
     m.SetContent("02:aa:00:00:00:24", Plain(132, 0, 0, 0));
-    Expect(Until([&] { return air.radios[0].refused >= 7; }), "blackout upload goes out");
+    Expect(Until([&] { return air.radios[0].refused >= 12; }), "blackout upload goes out");
     {
         std::lock_guard lock(TheBus().mutex);
         air.radios[0].deaf = false;

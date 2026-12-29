@@ -282,6 +282,17 @@ inline bool OwnAddressNeeded(const std::vector<Record>& records)
     return first && !cable;
 }
 
+/// How often an upload that a device hasn't taken is sent again at once
+inline constexpr int quick_retries = 5;
+
+/// Whether an upload the device doesn't show `since_ms` after it was sent goes out again: a few times
+/// at once, and then once a minute to a device that has taken one before (out of the radio's reach for a
+/// moment, it would keep its old colors all night while the lights are out)
+inline bool UploadAgain(int retries, bool took_one, uint64_t since_ms)
+{
+    return retries < quick_retries ? since_ms > 1500 : took_one && since_ms > 60000;
+}
+
 /// The colors of one frame with its fans in the opposite order (each fan's own LEDs stay as they are)
 inline std::vector<uint8_t> FansReversed(const std::vector<uint8_t>& frame, unsigned fans)
 {

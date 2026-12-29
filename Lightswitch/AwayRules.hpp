@@ -74,6 +74,14 @@ inline bool AssumeKnownOff(bool away_seen, bool was_dark, bool was_lit, bool loc
     return was_dark || (!was_lit && !local_desk_active);
 }
 
+/// Whether a controller that is no longer driven (`touched`: it was) gets the mode it had before back now.
+/// Not while nobody is looking: that mode may well be lit (a rainbow of its own), and a scene that leaves
+/// the controller out must not light up a dark room. It stays black until somebody is back.
+inline bool HandBackNow(bool driven, bool touched, bool away)
+{
+    return !driven && touched && !away;
+}
+
 } // namespace away
 
 #endif // AWAYRULES_HPP_

@@ -1026,6 +1026,8 @@ struct Manager::Impl
                     if (ask.reconnect) {
                         Close();
                         next_open = next_poll = 0;
+                        for (auto& [id, e] : wireless)
+                            e.retries = 0; // (after a sleep, or asked for by hand: what didn't arrive is tried again)
                     }
                     if (ask.check && !dongle.IsOpen())
                         next_open = 0; // something on USB came or went: maybe the dongle
@@ -1410,11 +1412,13 @@ struct Manager::Impl
                         }
                     } else if (now - e.last_upload > 1500) {
                         e.confirmed = false;
-                        if (e.retries < 5) {
-                            e.retries++;
+                        if (UploadAgain(e.retries, e.took_one, now - e.last_upload)) {
                             e.has_uploaded = false; // force resend
-                            Say("Lian Li: %s hasn't taken the upload after %llu ms; sending it again (%d of 5)", e.info.model.c_str(),
-                                static_cast<unsigned long long>(now - e.last_upload), e.retries);
+                            if (e.retries < quick_retries) { // (the later ones without a line for each)
+                                e.retries++;
+                                Say("Lian Li: %s hasn't taken the upload after %llu ms; sending it again (%d of %d)", e.info.model.c_str(),
+                                    static_cast<unsigned long long>(now - e.last_upload), e.retries, quick_retries);
+                            }
                         } else if (!e.took_one && !std::exchange(e.refusal_logged, true)) {
                             Say("Lian Li: %s (type %u) takes no upload of %u LEDs: it may have another number. Please report it",
                                 e.info.model.c_str(), e.info.device_type, e.info.LedCount());

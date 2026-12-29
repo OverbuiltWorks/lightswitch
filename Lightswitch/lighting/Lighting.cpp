@@ -2393,7 +2393,7 @@ struct Engine::Impl
                     orgb_original[d.key] = { c.active_mode, c.modes[c.active_mode] };
                 if (d.direct) {
                     const bool first = !custom_mode_set.count(d.key);
-                    if (first || (reassert_mode && openrgb.Ready(ci))) {
+                    if (orgb::CustomModeDue(first, reassert_mode && openrgb.Ready(ci), c)) {
                         openrgb.SetCustomMode(ci);
                         if (first) {
                             custom_mode_set.insert(d.key);
@@ -2406,14 +2406,14 @@ struct Engine::Impl
                     snprintf(sig, sizeof(sig), "%d|%u|%u|%u|%zu", d.mode, m.speed, m.brightness, m.colors.empty() ? 0 : m.colors[0],
                              m.colors.size());
                     const bool changed = orgb_mode_sent[d.key] != sig;
-                    if (changed || (reassert_mode && openrgb.Ready(ci))) {
+                    if (orgb::ModeDue(changed, reassert_mode && openrgb.Ready(ci), m)) {
                         orgb_mode_sent[d.key] = sig;
                         openrgb.UpdateMode(ci, d.mode, m);
                         if (changed)
                             hdrlog::Write("OpenRGB: %s set to its own mode \"%s\"", c.name.c_str(), c.modes[d.mode].name.c_str());
                     }
                 }
-            } else if (orgb_original.count(d.key)) {
+            } else if (away::HandBackNow(driven, orgb_original.count(d.key) != 0, away)) {
                 HandBack(ci, d.key, true);
             }
         }
@@ -2456,7 +2456,7 @@ struct Engine::Impl
         std::erase_if(last_zone_colors, [&](const auto& zone) { return zone.first.rfind(key + "|", 0) == 0; });
     }
 
-    void RescanOpenRGB(const char* why)
+    void RescanOpenRGB(const char* why, uint64_t now)
     {
         if (!Outputs()) {
             std::lock_guard lock(mutex);
@@ -2466,7 +2466,7 @@ struct Engine::Impl
         }
         bool ok = openrgb.RequestRescan();
         hdrlog::Write("OpenRGB: %s: asking it to look for its devices again%s", why, ok ? "" : " (the request failed)");
-        orgb_rescan_at = GetTickCount64();
+        orgb_rescan_at = now; // (the pass's own time: WatchOpenRGB compares with it in the same pass)
         std::lock_guard lock(mutex);
         rescan_due = 0;
         rescan_why.clear();
@@ -2534,7 +2534,7 @@ struct Engine::Impl
         if (orgb_rescan_at < orgb_short_since) {
             if (now - orgb_short_since < 20000)
                 return;
-            RescanOpenRGB(why);
+            RescanOpenRGB(why, now);
             return;
         }
         bool unplugged = device_change && (orgb_short_since > device_change ? orgb_short_since - device_change
@@ -2568,7 +2568,7 @@ struct Engine::Impl
                 rescan_due = rescan_at = 0;
         }
         if (rescan_at && now >= rescan_at && openrgb.IsConnected() && !force_reconnect)
-            RescanOpenRGB(why.empty() ? "asked to" : why.c_str());
+            RescanOpenRGB(why.empty() ? "asked to" : why.c_str(), now);
         if (!force_reconnect && openrgb.IsConnected() && do_resize)
             ApplyZoneSizes();
         if (force_reconnect && openrgb.IsConnected() && now - last_connect_tick < 3000) {
@@ -2701,6 +2701,8 @@ struct Engine::Impl
             if (!d.direct)
                 continue; // its own mode does the work (ApplyModes)
             bool held = custom_mode_set.count(d.key) != 0; // in direct mode: one of its zones is driven
+            // (colors that haven't changed go again now and then, but not to a device that stores each of them)
+            const bool again = resend && !orgb::StoresColors(c);
             const bool ready = openrgb.Ready(ci); // (else its colors wait: OpenRGB is still busy with those before)
             bool sent_any = false;
             for (uint32_t zi = 0; zi < c.zones.size(); zi++) {
@@ -2765,7 +2767,7 @@ struct Engine::Impl
                 }
                 // Only what changed: SMBus devices (RAM, board, GPU) are slow
                 auto& last = last_zone_colors[zone_key];
-                if (!resend && last == colors) {
+                if (!again && last == colors) {
                     orgb_owed.erase(zone_key);
                     slow_bus.Leave(ci, zone_key);
                     continue;
@@ -4968,8 +4970,10 @@ void Engine::LetGo()
     std::optional<ready_scenes::Undo> undo;
     std::wstring last_preset;
     std::optional<std::pair<std::string, keycolors::Colors>> key_preview;
+    std::function<bool()> before_master_on;
     {
         std::lock_guard lock(impl->mutex);
+        before_master_on = impl->before_master_on;
         undo = impl->undo;
         last_preset = impl->last_preset;
         key_preview = impl->key_preview;
@@ -4984,6 +4988,7 @@ void Engine::LetGo()
     // What the pages read and set in between: the settings as stored, and what was last known
     impl = std::make_unique<Impl>(notify_wnd, notify_msg, drive_outputs);
     impl->away = away;
+    impl->before_master_on = std::move(before_master_on);
     impl->alert_group = alert_group;
     impl->alert_color = alert_color;
     impl->status = std::move(status);

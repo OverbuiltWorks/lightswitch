@@ -44,6 +44,7 @@ enum : uint32_t
     MODE_FLAG_HAS_BRIGHTNESS = 1 << 4,
     MODE_FLAG_HAS_PER_LED_COLOR = 1 << 5,
     MODE_FLAG_HAS_MODE_SPECIFIC_COLOR = 1 << 6,
+    MODE_FLAG_AUTOMATIC_SAVE = 1 << 9, ///< the device stores this mode by itself each time it is set
 };
 
 /// OpenRGB's mode color modes
@@ -97,6 +98,31 @@ struct Controller
     /// The names of `count` LEDs from the controller's LED `first` on; fewer where they stop
     std::vector<std::string> LedNames(size_t first, size_t count) const;
 };
+
+/// Whether a mode goes to the server now. The same one again while the lights are out (`repeat`:
+/// a controller may have fallen back to its own effects) never where the device stores each one it is
+/// given: that would wear out its memory, twice a minute all night.
+inline bool ModeDue(bool changed, bool repeat, const Mode& mode)
+{
+    return changed || (repeat && !(mode.flags & MODE_FLAG_AUTOMATIC_SAVE));
+}
+
+/// Whether the device stores what direct control sends it: the mode SetCustomMode gives it, the first of
+/// these names that has colors to set (as the server chooses), is one that it saves by itself
+inline bool StoresColors(const Controller& c)
+{
+    for (const char* name : { "Direct", "Custom", "Static" })
+        for (const Mode& m : c.modes)
+            if (m.name == name && (m.color_mode == MODE_COLORS_PER_LED || m.color_mode == MODE_COLORS_MODE_SPECIFIC))
+                return (m.flags & MODE_FLAG_AUTOMATIC_SAVE) != 0;
+    return false;
+}
+
+/// As ModeDue, for SetCustomMode
+inline bool CustomModeDue(bool first, bool repeat, const Controller& c)
+{
+    return first || (repeat && !StoresColors(c));
+}
 
 /// Pack an RGB color the way OpenRGB expects (0x00BBGGRR)
 inline uint32_t MakeColor(uint8_t r, uint8_t g, uint8_t b)

@@ -627,6 +627,18 @@ void DarkBrightnessTests()
         unit->SetColors("dark_dock", std::vector<uint32_t>(9, 0x00FF00), 100);
         Check(Until([&] { return dock.brightness_writes == 1 && dock.raw == 255 && dock.last_rgb == 0x00FF00u; }),
               "Mouse Dock Pro gets 0xFF brightness once lit");
+        // Identify, or an effect with black pictures in it: its brightness isn't written with each
+        for (int i = 0; i < 6; i++) {
+            for (uint32_t c : { 0u, 0x0000FFu }) {
+                unit->SetColors("dark_dock", std::vector<uint32_t>(9, c), 100);
+                Check(Until([&] { return dock.last_rgb == c; }), "a flash arrives");
+            }
+        }
+        Check(dock.brightness_writes == 1, "flashes don't write its brightness again");
+        unit->SetColors("dark_dock", std::vector<uint32_t>(9, 0), 100);
+        Sleep(2200);
+        unit->SetColors("dark_dock", std::vector<uint32_t>(9, 0x00FF00), 100);
+        Check(Until([&] { return dock.brightness_writes == 2 && dock.last_rgb == 0x00FF00u; }), "after a while in the dark it is set again");
         unit.reset();
         std::lock_guard lock(fake::m);
         fake::usb.erase(L"dark_dock");
@@ -694,6 +706,15 @@ void DarkBrightnessTests()
         const int before = mouse.frames_sent.load();
         unit->SetColors("hyperspeed_00ab", black, 0);
         Check(Until([&] { return mouse.frames_sent > before && mouse.last_rgb == 0u; }), "0x00AB receives blackout immediately on change");
+        // It wakes with colors of its own, and its receiver says nothing: its movement does
+        Check(unit->Relays(), "a mouse on a receiver of its own is watched for movement");
+        Sleep(200);
+        const int asleep = mouse.frames_sent.load();
+        unit->Woke(0x00AB, false);
+        Sleep(1500);
+        Check(mouse.frames_sent == asleep, "a mouse that goes on moving isn't sent more");
+        unit->Woke(0x00AB, true);
+        Check(Until([&] { return mouse.frames_sent > asleep && mouse.last_rgb == 0u; }), "one that moves after a pause is sent its black again");
         unit.reset();
         std::lock_guard lock(fake::m);
         fake::usb.erase(L"hyperspeed_00ab");

@@ -286,6 +286,20 @@ static void PresenceEdgeTests()
           "built-in internal display never counts as DDC/CI-silent");
 }
 
+/// The pause after a refused color, which somebody coming back doesn't wait out
+static void PauseAfterBlackTests()
+{
+    idle_pace::PauseAfterBlack p;
+    Check(!p.EndsWith(false), "nothing was refused");
+    p.Failed(true);
+    Check(!p.EndsWith(true), "black again waits");
+    Check(p.EndsWith(false), "the first colors after a refused black don't");
+    Check(!p.EndsWith(false), "the next ones do, so a monitor that refuses isn't asked over and over");
+    p.Failed(true);
+    p.Failed(false);
+    Check(!p.EndsWith(false), "refused colors are waited out");
+}
+
 static void IdlePaceTests()
 {
     using namespace idle_pace;
@@ -456,6 +470,7 @@ int SessionTests()
 {
     SessionCoreTests();
     IdlePaceTests();
+    PauseAfterBlackTests();
     HdrWishTests();
     SilentMonitorTests();
     DoubtedMonitorTests();

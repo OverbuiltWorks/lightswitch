@@ -93,6 +93,7 @@ struct Device
     int ddc_failures = 0;
     int ddc_logged = 0; // first few DDC/CI exchanges are logged byte by byte
     std::chrono::steady_clock::time_point retry_after {};
+    idle_pace::PauseAfterBlack pause; ///< what `retry_after` is for
     std::chrono::steady_clock::time_point black_refresh_at {}; ///< periodic blackout maintenance while all-black
     std::array<uint32_t, LedCount> wanted {};
     std::array<int64_t, LedCount> sent { -1, -1, -1 };
@@ -842,6 +843,9 @@ struct Monitors::Impl
                     }
                     d.retry_after = std::chrono::steady_clock::now()
                         + std::chrono::seconds(stale ? 60 : d.via_ddc || d.login_protocol ? 5 : 60);
+                    d.pause.Failed(AllBlack(wanted));
+                    if (d.pause.EndsWith(AllBlack(d.wanted))) // (somebody came back while it was being refused)
+                        d.retry_after = {};
                     d.initialized = false;
                     next_retry = std::min(next_retry, d.retry_after);
                 } else {
@@ -900,6 +904,8 @@ void Monitors::SetColors(const std::string& id, const std::array<uint32_t, LedCo
             return;
         it->second.wanted = colors;
         it->second.has_wanted = true;
+        if (it->second.pause.EndsWith(Impl::AllBlack(colors)))
+            it->second.retry_after = {};
         impl->dirty = true;
     }
     impl->cond.notify_all();

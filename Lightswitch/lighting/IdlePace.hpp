@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <utility>
 
 /**
  * How long the lighting threads rest between two passes when nothing asks for one. Changes (a
@@ -74,5 +75,19 @@ inline bool AwayModeDue(bool away, uint64_t now, uint64_t& next_at)
     next_at = now + kAwayModeMs;
     return true;
 }
+
+/// A device that refuses a color is left alone for a while. When what it refused was black (sent again
+/// all the while nobody is looking), the first colors after it don't wait that out: somebody is back.
+/// Once: refused too, they wait as any do.
+class PauseAfterBlack
+{
+public:
+    void Failed(bool black) { after_black = black; }
+    /// Colors are wanted (`black`: none lit); true when the pause is over with them
+    bool EndsWith(bool black) { return !black && std::exchange(after_black, false); }
+
+private:
+    bool after_black = false;
+};
 
 } // namespace idle_pace
