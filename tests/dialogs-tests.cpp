@@ -162,6 +162,9 @@ void EnterTests()
         using namespace lighting_setup::split_window;
         Check(lighting_setup::split_window::EnterPresses(ID_EVEN, false) == ID_EVEN_APPLY, "Split: Enter in the number of even parts makes them");
         Check(lighting_setup::split_window::EnterPresses(ID_NAME, false) == ID_APPLY, "Split: elsewhere it is the window's own button");
+        Check(AskedAgain(true, true, false) == Open::Forward && AskedAgain(true, false, false) == Open::Forward, "Split asked for again: the same window, its changes kept");
+        Check(AskedAgain(false, true, false) == Open::Ask && AskedAgain(false, false, false) == Open::Replace, "Split for other LEDs: changes are asked about first");
+        Check(AskedAgain(false, true, true) == Open::Forward, "Split: one question at a time");
     }
 }
 

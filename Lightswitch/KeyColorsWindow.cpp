@@ -110,10 +110,10 @@ struct Window final : public Owner
     {
         if (!access) // (no screen reader has asked for the window)
             return;
-        // (from Windows 10 1709 on; the library is there, as the reader's providers use it)
+        // (from Windows 10 1709 on. An older reader's question for the window hasn't loaded the library yet)
         using Raise = HRESULT(WINAPI*)(IRawElementProviderSimple*, NotificationKind, NotificationProcessing, BSTR, BSTR);
         static const auto raise = reinterpret_cast<Raise>(
-            reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"UIAutomationCore.dll"), "UiaRaiseNotificationEvent")));
+            reinterpret_cast<void*>(GetProcAddress(LoadLibraryExW(L"uiautomationcore.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32), "UiaRaiseNotificationEvent")));
         if (!raise)
             return;
         IRawElementProviderSimple* root = access->Root();

@@ -917,18 +917,31 @@ struct Window
             break;
         case ID_DONE:
         case IDCANCEL:
-            if (parts != applied) { // (a dozen fans named by hand aren't lost with one click)
-                const HWND window = hwnd;
-                const int answer = info_window::Ask(window, T(L"Lightswitch - Lighting setup"), T(L"Save your changes?"),
-                                                    { { IDYES, T(L"&Save") }, { IDNO, T(L"Do&n't save") }, { IDCANCEL, T(L"Cancel") } }, IDYES, IDCANCEL);
-                if (answer == IDCANCEL || !IsWindow(window))
-                    break;
-                if (answer == IDYES)
-                    Apply();
-            }
-            DestroyWindow(hwnd);
+            if (MayClose())
+                DestroyWindow(hwnd);
             break;
         }
+    }
+
+    bool asking = false;
+    /// Asks about changes (a dozen fans named by hand aren't lost with one click); false: the window stays,
+    /// or it is gone already
+    bool MayClose()
+    {
+        if (asking)
+            return false;
+        if (parts == applied)
+            return true;
+        const HWND window = hwnd;
+        asking = true;
+        const int answer = info_window::Ask(window, T(L"Lightswitch - Lighting setup"), T(L"Save your changes?"),
+                                            { { IDYES, T(L"&Save") }, { IDNO, T(L"Do&n't save") }, { IDCANCEL, T(L"Cancel") } }, IDYES, IDCANCEL);
+        if (!IsWindow(window))
+            return false;
+        asking = false;
+        if (answer == IDYES)
+            Apply();
+        return answer != IDCANCEL;
     }
 };
 
@@ -989,12 +1002,43 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
     return DefWindowProcW(hwnd, msg, wParam, lParam);
 }
 
-/// Opens the split window for a zone, owned by `owner` (so it closes with it)
-void Show(HWND owner, lighting::Engine& engine, const std::string& key, const std::wstring& name, unsigned leds,
-          lighting::Group group)
+/// Its question, while it asks one
+void Forward()
 {
     if (instance)
-        DestroyWindow(instance->hwnd); // (one at a time: it is about the row that is selected now)
+        SetForegroundWindow(GetLastActivePopup(instance->hwnd));
+}
+
+/// Lighting setup is to close, and this window with it: asks about its changes; false: neither closes
+bool MayClose()
+{
+    if (!instance || instance->MayClose())
+        return true;
+    Forward();
+    return false;
+}
+
+/// Opens the split window for a zone, owned by `owner` (so it closes with it). (The texts as copies: the
+/// row they come from may be listed anew while a question is open.)
+void Show(HWND owner, lighting::Engine& engine, const std::string key, const std::wstring name, unsigned leds,
+          lighting::Group group)
+{
+    if (instance) { // (one at a time)
+        const HWND open = instance->hwnd;
+        switch (split_window::AskedAgain(instance->key == key && instance->leds == leds, instance->parts != instance->applied, instance->asking)) {
+        case split_window::Open::Forward:
+            Forward();
+            return;
+        case split_window::Open::Ask:
+            if (!instance->MayClose())
+                return;
+            break;
+        case split_window::Open::Replace: break;
+        }
+        DestroyWindow(open);
+        if (!IsWindow(owner))
+            return;
+    }
     static bool registered = false;
     if (!registered) {
         WNDCLASSEXW wc = { sizeof(wc) };
@@ -1719,7 +1763,8 @@ struct Window
             break;
         case ID_CLOSE:
         case IDCANCEL:
-            DestroyWindow(hwnd);
+            if (const HWND window = hwnd; split_dialog::MayClose() && IsWindow(window))
+                DestroyWindow(window);
             break;
         }
     }
@@ -1814,6 +1859,10 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
         return 0;
     case DM_GETDEFID: // (Enter, see TakesDialogKeys)
         return window_parts::DefaultButton(hwnd, main_window::EnterPresses);
+    case WM_CLOSE:
+        if (w)
+            w->OnCommand(ID_CLOSE, 0);
+        return 0;
     case WM_GETMINMAXINFO:
         {
             auto* mmi = reinterpret_cast<MINMAXINFO*>(lParam);

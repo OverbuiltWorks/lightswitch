@@ -105,6 +105,18 @@ inline int EnterPresses(int focus, bool focus_is_button)
     return window_parts::EnterPresses(focus, focus_is_button, { { ID_EVEN, ID_EVEN_APPLY } }, ID_APPLY);
 }
 
+/// What becomes of the window that is open when Split is asked for (`same`: for the LEDs it is about)
+enum class Open
+{
+    Forward, ///< it comes to the front
+    Ask,     ///< its changes first: they aren't lost with one click
+    Replace,
+};
+inline Open AskedAgain(bool same, bool changed, bool asking)
+{
+    return asking || same ? Open::Forward : changed ? Open::Ask : Open::Replace;
+}
+
 } // namespace split_window
 
 } // namespace lighting_setup
