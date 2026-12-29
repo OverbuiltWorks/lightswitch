@@ -575,8 +575,31 @@ void RefusedTests()
 
 } // namespace
 
+/// Black that a device took is sent again seldom once Synapse's time to set devices up is past
+void BlackRefreshTests()
+{
+    using namespace std::chrono_literals;
+    const auto t0 = clock::now();
+    const std::vector<uint32_t> black(13, 0), lit(13, 0x00FF00);
+    auto count = [&](const std::vector<uint32_t>& wanted, const std::vector<uint32_t>& shown, bool relayed,
+                     clock::time_point reassert_until, std::chrono::seconds span, std::chrono::seconds step) {
+        clock::time_point last {};
+        int sent = 0;
+        for (auto t = t0; t < t0 + span; t += step)
+            sent += BlackRefreshDue(t, reassert_until, wanted, shown, relayed, last);
+        return sent;
+    };
+    // An hour with the monitors off, refreshed every second as before
+    Check(count(black, black, false, t0, 3600s, 1s) <= 3600 / 5 + 1, "a cabled mouse that took black: again every 5 s, not every second");
+    Check(count(black, black, true, t0, 3600s, 30s) <= 12 + 1, "a mouse through a dock that took black: again every 5 minutes");
+    Check(count(black, black, false, t0 + 180s, 180s, 1s) == 180, "while Synapse may set devices up again: every second still");
+    Check(count(lit, lit, false, t0, 600s, 1s) == 600, "colors: every second as before");
+    Check(count(black, lit, false, t0, 60s, 1s) == 60, "black it hasn't taken yet: every second until it does");
+}
+
 int RazerDriverTests()
 {
+    BlackRefreshTests();
     // (each waits most of its time, for a device that sleeps or for the next check)
     std::thread all[] = { std::thread(QuitTests), std::thread(AsleepTests), std::thread(WokenTests), std::thread(HeldTests),
                           std::thread(KeyboardTests), std::thread(SharedLockTests), std::thread(RefusedTests) };

@@ -70,6 +70,10 @@ using clock = std::chrono::steady_clock;
 
 /// How long a device is painted again every second after somebody is back (Dev::reassert_until)
 constexpr auto reassert_window = std::chrono::minutes(3);
+/// How often a device that has taken black is sent it again after that window (Unit's refresh),
+/// on USB itself and through a dock
+constexpr auto black_refresh = std::chrono::seconds(5);
+constexpr auto black_refresh_relayed = std::chrono::minutes(5);
 /// How often a device whose brightness follows Lightswitch's level is read, to catch its own
 /// brightness keys at once (one feature report, no frame; a device on USB itself: one reached
 /// through a dock is read with its half-minute check)
@@ -398,6 +402,21 @@ static const wchar_t* KindName(Kind k)
 }
 
 namespace {
+/// Whether an unchanged frame that is due to go again does (see the Unit's refresh): black that a
+/// device has taken goes again only every black_refresh (black_refresh_relayed through a dock) once
+/// `reassert_until` is past; `last` is when it last went so, and is set when it goes now
+bool BlackRefreshDue(clock::time_point now, clock::time_point reassert_until, const std::vector<uint32_t>& wanted,
+                     const std::vector<uint32_t>& shown, bool relayed, clock::time_point& last)
+{
+    if (now < reassert_until || wanted.empty() || shown != wanted
+        || std::any_of(wanted.begin(), wanted.end(), [](uint32_t c) { return c != 0; }))
+        return true;
+    if (now - last < (relayed ? black_refresh_relayed : black_refresh))
+        return false;
+    last = now;
+    return true;
+}
+
 struct Dev
 {
     DeviceInfo info;
@@ -455,6 +474,7 @@ struct Dev
     bool own_kept = false;        // its own is in the registry (see OwnBrightnessKey)
     brightness_keys::Watch watch; // its readings: its keys, Synapse or the device starting anew
     clock::time_point black_since {}; // only black is wanted for it since then ({}: colors are)
+    clock::time_point black_refresh_at {}; // its black was last sent again (see black_refresh)
     int adopted = -1;             // a level turned on the device, for the lighting thread; under mutex
     bool level_override = false;  // new level from caller after TakeAdopted; under mutex
     bool dark_logged = false;     // it went dark, and the log has said what comes of it
@@ -2356,6 +2376,13 @@ struct Unit
                     bool due = d.relayed                 ? relayed_due
                         : now < d.reassert_until ? now >= d.reassert_next
                                                  : !d.refresh_pause_s || now >= d.refresh_after;
+                    /* Black that it has taken, once the time Synapse sets devices up again is over
+                     * (lights out while nobody looks, or switched off): sent again every few
+                     * seconds, and through a dock every five minutes, rather than every second all
+                     * night. A mouse on a charging cable or a battery has nothing to show, and its
+                     * firmware and the dock's radio are left in peace. */
+                    if (due)
+                        due = BlackRefreshDue(now, d.reassert_until, d.wanted, d.shown, d.relayed, d.black_refresh_at);
                     if (due)
                         d.sent.clear();
                     /* Something keeps setting the Mouse Dock Pro's brightness back to 0 (found
