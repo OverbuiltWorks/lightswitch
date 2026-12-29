@@ -165,18 +165,29 @@ struct ListedDisplay
     bool internal = false;
 };
 
+/// Whether any listed display is a software/streaming virtual display (e.g. Moonlight/Apollo)
+inline bool HasVirtualDisplay(const std::vector<ListedDisplay>& screens)
+{
+    for (const auto& s : screens)
+        if (s.virtual_display)
+            return true;
+    return false;
+}
+
 /**
  * Whether Windows' list of displays already says no display is on (consistent with Worker::Judge).
  * An empty complete list counts as no display on ("Windows lists no display"). A physical external
  * display retaining a standby device path counts as off if it is already known silent
- * (`silent_keys`), or while preserving dark across a wake / master-on transition
- * (`assume_known_off`) if it is in `known_keys` (known to answer DDC/CI, verified immediately by
- * the brightness service's quick probe). Pure, for unit tests.
+ * (`silent_keys`), or while preserving dark across a wake / unattended master-on transition
+ * (`assume_known_off`, or `assume_if_virtual` when a streaming virtual display is present) if it
+ * is in `known_keys` (known to answer DDC/CI, verified immediately by the brightness service's
+ * quick probe). Pure, for unit tests.
  */
 inline bool ListedNoneOn(bool complete, const std::vector<ListedDisplay>& screens,
                          const std::set<std::wstring>& known_keys,
                          const std::set<std::wstring>& silent_keys,
-                         bool assume_known_off, std::wstring& why)
+                         bool assume_known_off, std::wstring& why,
+                         bool assume_if_virtual = false)
 {
     if (!complete)
         return false;
@@ -185,6 +196,7 @@ inline bool ListedNoneOn(bool complete, const std::vector<ListedDisplay>& screen
         why = L"Windows lists no display";
         return true;
     }
+    const bool assume = assume_known_off || (assume_if_virtual && HasVirtualDisplay(screens));
     for (const auto& s : screens) {
         std::wstring part;
         if (s.virtual_display)
@@ -193,7 +205,7 @@ inline bool ListedNoneOn(bool complete, const std::vector<ListedDisplay>& screen
             part = s.name + L" is listed with no monitor behind it";
         else if (!s.internal && silent_keys.count(s.key))
             part = s.name + L" does not answer";
-        else if (!s.internal && assume_known_off && known_keys.count(s.key))
+        else if (!s.internal && assume && known_keys.count(s.key))
             part = s.name + L" has not answered yet";
         else
             return false;

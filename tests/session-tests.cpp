@@ -272,6 +272,14 @@ static void PresenceEdgeTests()
           "standby physical monitor in known-answering set preserves dark across 0 -> 1 wake or master-on");
     Check(ListedNoneOn(true, { virt, standby }, known, none, true, why),
           "Moonlight virtual display + known standby physical monitor preserves dark");
+    Check(HasVirtualDisplay({ virt, standby }) && !HasVirtualDisplay({ standby }),
+          "HasVirtualDisplay detects streaming virtual display");
+    Check(ListedNoneOn(true, { virt, standby }, known, none, false, why, true),
+          "assume_if_virtual stays dark when streaming virtual display is present alongside known standby monitor");
+    Check(!ListedNoneOn(true, { standby }, known, none, false, why, true),
+          "assume_if_virtual does not black out normal desk monitor when no virtual display is present");
+    Check(!ListedNoneOn(true, { virt, standby }, known, none, false, why, false),
+          "startup (both assume flags false) does not black out physical monitor even with a virtual display adapter");
     Check(!ListedNoneOn(true, { standby, unknown }, known, silent, true, why),
           "unknown (never-DDC/CI) physical monitor still counts as on");
     Check(!ListedNoneOn(true, { laptop }, { laptop.key }, { laptop.key }, true, why),

@@ -40,6 +40,7 @@
 #include "SessionWatch.hpp"
 #include "SettingsFile.hpp"
 #include "ShellRun.hpp"
+#include "SilentMonitors.hpp"
 #include "Tray.hpp"
 #include "TrayTip.hpp"
 #include "UiText.h"
@@ -252,6 +253,7 @@ private:
     // drives none but virtual ones (the brightness service judges it, see brightness::Presence)
     bool monitors_off = false;
     bool watching = false; ///< the brightness service is asked whether any display is on
+    bool away_seen = false; ///< AwayChanged has run at least once (initial startup does not assume monitors off)
     bool was_dark = false; ///< away::Dark at the last AwayChanged (for preserving blackout on wake)
     bool was_lit = false;  ///< Lighting was on at the last AwayChanged
     // ... or the session is ending: Windows asks whether it may, and the lights go out already
@@ -389,6 +391,7 @@ private:
     void MemoryTemperaturesDone(bool wanted, bool started, unsigned long exit_code);
 
     void AwayChanged();
+    bool LocalInputRecent() const;
     bool BeforeMasterOn() const;
     void MonitorsChecked();
     void LookChanged();
@@ -500,9 +503,10 @@ void Controller::AwayChanged()
      * from the outset, rather than lighting up until the looks agree, and come on at the first
      * look that finds a display on. */
     std::wstring why;
-    const bool preserve_dark = was_dark || !was_lit;
+    const bool assume_known_off = away::AssumeKnownOff(away_seen, was_dark, was_lit, LocalInputRecent());
+    const bool assume_if_virtual = away_seen && !was_lit;
     if (watch && !watching && !monitors_off
-        && (brightness ? brightness->NoDisplayOn(why, preserve_dark) : brightness::NoDisplayOn(why))) {
+        && (brightness ? brightness->NoDisplayOn(why, assume_known_off, assume_if_virtual) : brightness::NoDisplayOn(why))) {
         monitors_off = true;
         hdrlog::Write("Lights out: no display is on (%ls)", why.c_str());
     }
@@ -512,6 +516,7 @@ void Controller::AwayChanged()
                              monitors_off);
     now.none_on = monitors_off;
     const bool dark_now = away::Dark(now, options);
+    away_seen = true;
     was_dark = dark_now;
     was_lit = now.lit;
     if (lighting)
@@ -525,6 +530,18 @@ void Controller::AwayChanged()
         HdrWishDue(); // (else once the state has been read)
 }
 
+/// Whether local keyboard/mouse input occurred recently on the console session (not RDP)
+bool Controller::LocalInputRecent() const
+{
+    if (GetSystemMetrics(SM_REMOTESESSION) != 0)
+        return false;
+    LASTINPUTINFO input = { sizeof(input) };
+    if (!GetLastInputInfo(&input))
+        return false;
+    const uint64_t age = uint64_t(DWORD(GetTickCount() - input.dwTime));
+    return age < brightness::SilentMonitors::kQuiet;
+}
+
 /// Pure check called before Lighting turns master from off to on: stays dark if nobody can see the
 /// lights (or monitors are off / waiting to answer DDC/CI), closing the async MasterOn flash race
 bool Controller::BeforeMasterOn() const
@@ -536,7 +553,9 @@ bool Controller::BeforeMasterOn() const
     if (!away::Watch(now, options))
         return false;
     std::wstring why;
-    return brightness ? brightness->NoDisplayOn(why, true) : brightness::NoDisplayOn(why);
+    const bool assume_known_off = away::AssumeKnownOff(away_seen, was_dark, false, LocalInputRecent());
+    const bool assume_if_virtual = away_seen;
+    return brightness ? brightness->NoDisplayOn(why, assume_known_off, assume_if_virtual) : brightness::NoDisplayOn(why);
 }
 
 /// The brightness service has looked at the displays: whether any of them is on has changed

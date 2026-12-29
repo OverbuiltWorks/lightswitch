@@ -62,6 +62,18 @@ inline bool StayDarkOnMasterOn(bool master_was_on, bool already_away, bool dark_
     return !master_was_on && !already_away && dark_now;
 }
 
+/// Whether starting monitor watching (or turning Lighting master on from off) should assume known
+/// DDC/CI-answering physical displays are off until the immediate quick probe verifies them.
+/// Never on initial startup (`!away_seen`); always when preserving an existing blackout
+/// (`was_dark`); and when Lighting turns on from off without recent local desk input (e.g.
+/// scheduled scenes or remote sessions). Pure, for unit tests.
+inline bool AssumeKnownOff(bool away_seen, bool was_dark, bool was_lit, bool local_desk_active)
+{
+    if (!away_seen)
+        return false;
+    return was_dark || (!was_lit && !local_desk_active);
+}
+
 } // namespace away
 
 #endif // AWAYRULES_HPP_

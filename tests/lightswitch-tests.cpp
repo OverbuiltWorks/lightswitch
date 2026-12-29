@@ -794,6 +794,16 @@ static void AwayTests()
     Check(!StayDarkOnMasterOn(false, false, false), "master off -> on while displays are on lights normally");
     Check(!StayDarkOnMasterOn(true, false, true), "master already on does not force away");
     Check(!StayDarkOnMasterOn(false, true, true), "already away stays away without duplicating");
+
+    // AssumeKnownOff: never on initial startup or interactive desk Lighting OFF -> ON;
+    // always when preserving dark across a wake, or on unattended/remote master-on
+    Check(!AssumeKnownOff(false, false, false, false), "initial startup never assumes known monitors are off");
+    Check(!AssumeKnownOff(false, true, false, false), "first AwayChanged never assumes known monitors are off");
+    Check(AssumeKnownOff(true, true, true, true), "wake from dark preserves blackout even with desk input");
+    Check(AssumeKnownOff(true, true, false, true), "dark + unlit preserves blackout on wake");
+    Check(!AssumeKnownOff(true, false, false, true), "interactive desk Lighting OFF -> ON lights immediately");
+    Check(AssumeKnownOff(true, false, false, false), "unattended schedule / remote Lighting OFF -> ON stays dark until probed");
+    Check(!AssumeKnownOff(true, false, true, false), "already lit (toggling MonitorDark) does not assume monitors are off");
 }
 
 /// Devices dragged to another place on the audio page

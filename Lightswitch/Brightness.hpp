@@ -209,10 +209,10 @@ public:
     Presence GetPresence() const;
     /// Whether Windows' display list together with what this service knows of DDC/CI-answering
     /// monitors says no display is on (consistent with Judge, including an empty list and standby
-    /// physical monitors). When `assume_known_off` is true (preserving dark across a wake or
-    /// master-on transition), any non-doubted known-answering external monitor counts as off until
-    /// an immediate quick probe confirms otherwise.
-    bool NoDisplayOn(std::wstring& why, bool assume_known_off = false) const;
+    /// physical monitors). When `assume_known_off` is true (or `assume_if_virtual` is true and a
+    /// streaming virtual display is present), any non-doubted known-answering external monitor
+    /// counts as off until an immediate quick probe confirms otherwise.
+    bool NoDisplayOn(std::wstring& why, bool assume_known_off = false, bool assume_if_virtual = false) const;
 
     /// Get current state of all displays
     std::vector<DisplayState> GetState() const;
@@ -276,7 +276,7 @@ private:
     std::thread thread;
 
     bool BeingSet(const std::wstring& key, Kind kind, std::chrono::steady_clock::time_point now) const;
-    void SyncKnown();
+    void SyncKnown(bool watching);
     void ThreadFunc();
     void PublishState(std::vector<DisplayState> new_state);
 };

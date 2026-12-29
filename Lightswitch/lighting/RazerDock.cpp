@@ -423,17 +423,16 @@ bool BlackRefreshDue(clock::time_point now, clock::time_point reassert_until, co
 }
 
 /// Whether an unchanged frame is due to be re-sent on this 1-second tick.
-/// Standalone wireless receivers (e.g. HyperSpeed dongles) use wireless/dock-friendly intervals
-/// (30 s lit / 5 m black) once `reassert_until` is past, keeping immediate writes when colors
-/// change or during initial reassert.
+/// Dock-relayed devices and standalone wireless receivers (e.g. HyperSpeed dongles) both use
+/// wireless-friendly intervals (30 s lit or during reassert, 5 m black once settled), keeping
+/// immediate writes on color changes and Reassert().
 bool RefreshDue(clock::time_point now, clock::time_point reassert_until, clock::time_point reassert_next,
                 int refresh_pause_s, clock::time_point refresh_after, bool relayed, bool receiver, bool relayed_due,
                 const std::vector<uint32_t>& wanted, const std::vector<uint32_t>& shown, clock::time_point& black_last)
 {
     const bool wireless = relayed || receiver;
-    bool due = relayed            ? relayed_due
+    bool due = wireless           ? relayed_due
         : now < reassert_until    ? now >= reassert_next
-        : receiver                ? relayed_due
                                   : !refresh_pause_s || now >= refresh_after;
     if (due)
         due = BlackRefreshDue(now, reassert_until, wanted, shown, wireless, black_last);
@@ -2401,14 +2400,14 @@ struct Unit
                 if (relayed_due)
                     last_relayed_refresh = now;
                 for (auto& [id, d] : devices) {
-                    if (!d.relayed && d.refresh_pause_s && now - d.last_slow > std::chrono::minutes(10)) {
+                    if (!d.relayed && !d.info.receiver && d.refresh_pause_s && now - d.last_slow > std::chrono::minutes(10)) {
                         d.refresh_pause_s = 0;
                         hdrlog::Write("Razer direct: %ls has taken every frame promptly for ten minutes; its frame is sent "
                                       "again every second", d.info.name.c_str());
                     }
                     /* Standalone wireless receivers (HyperSpeed dongles) match dock-relayed pacing
-                     * (30 s lit, 5 m black) once the initial reassert window is past; wired devices
-                     * resend lit every second and taken black every 5 s. */
+                     * (30 s lit or during reassert, 5 m black once settled); wired devices resend
+                     * lit every second and taken black every 5 s. */
                     if (RefreshDue(now, d.reassert_until, d.reassert_next, d.refresh_pause_s, d.refresh_after,
                                    d.relayed, d.info.receiver, relayed_due, d.wanted, d.shown, d.black_refresh_at))
                         d.sent.clear();
@@ -2518,7 +2517,7 @@ struct Unit
                      * most of the time. Its routine resend is spaced out instead: half a minute,
                      * doubling while it stays slow, up to five minutes. */
                     bool spaced_out = false;
-                    if (send_took >= 1000 && !d.relayed) {
+                    if (send_took >= 1000 && !d.relayed && !d.info.receiver) {
                         std::lock_guard g(mutex); // (Reassert sets the window from the lighting thread)
                         int before = d.refresh_pause_s;
                         // (not while it is being painted again after somebody came back: see Dev::reassert_until)
@@ -2529,7 +2528,7 @@ struct Unit
                         d.last_slow = clock::now();
                         spaced_out = d.refresh_pause_s != before;
                     }
-                    if (!d.relayed && d.refresh_pause_s)
+                    if (!d.relayed && !d.info.receiver && d.refresh_pause_s)
                         d.refresh_after = clock::now() + std::chrono::seconds(d.refresh_pause_s);
                     /* A wireless device: while it is asleep its tries are only counted (said when it
                      * answers again); while it answers, the first slow frame of the hour that went

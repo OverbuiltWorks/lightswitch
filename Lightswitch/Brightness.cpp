@@ -1614,6 +1614,9 @@ struct Service::Worker
         dark_rounds = 0;
         none_on = dark;
         why.clear();
+        if (!dark)
+            for (auto& d : displays)
+                d.silent = false;
     }
 
     std::vector<DisplayState> BuildState() const
@@ -1819,6 +1822,8 @@ void Service::SetWatch(Watch new_watch, bool none_on)
             start_none_on = new_watch != Watch::Off && none_on;
             presence = {};
             presence.none_on = start_none_on;
+            if (new_watch == Watch::Off)
+                silent_keys.clear();
         }
         watch = new_watch;
     }
@@ -1831,21 +1836,22 @@ Presence Service::GetPresence() const
     return presence;
 }
 
-void Service::SyncKnown()
+void Service::SyncKnown(bool watching)
 {
     std::set<std::wstring> known, silent;
     for (const auto& [key, info] : worker->answered)
         if (!worker->doubted.contains(key))
             known.insert(key);
-    for (const auto& d : worker->displays)
-        if (d.silent && !worker->doubted.contains(d.key))
-            silent.insert(d.key);
+    if (watching)
+        for (const auto& d : worker->displays)
+            if (d.silent && !worker->doubted.contains(d.key))
+                silent.insert(d.key);
     std::lock_guard lock(mutex);
     known_keys = std::move(known);
     silent_keys = std::move(silent);
 }
 
-bool Service::NoDisplayOn(std::wstring& why, bool assume_known_off) const
+bool Service::NoDisplayOn(std::wstring& why, bool assume_known_off, bool assume_if_virtual) const
 {
     bool complete = false;
     auto screens = hdrctl::ListScreens(&complete);
@@ -1859,7 +1865,7 @@ bool Service::NoDisplayOn(std::wstring& why, bool assume_known_off) const
         known = known_keys;
         silent = silent_keys;
     }
-    return ListedNoneOn(complete, listed, known, silent, assume_known_off, why);
+    return ListedNoneOn(complete, listed, known, silent, assume_known_off, why, assume_if_virtual);
 }
 
 std::vector<DisplayState> Service::GetState() const
@@ -2066,7 +2072,7 @@ void Service::ThreadFunc()
         if (judged && seen_watch != Watch::Off)
             worker->Judge(worker->listing_complete);
         if (judged || watch_restarted)
-            SyncKnown();
+            SyncKnown(seen_watch != Watch::Off);
         if (seen_watch == Watch::Off)
             look_at.reset();
         else if (judged || !look_at) {

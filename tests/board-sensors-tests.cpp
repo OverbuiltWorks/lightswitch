@@ -124,6 +124,15 @@ void IteTests()
         Check(io.Detect(chip, L"GIGABYTE TECHNOLOGY CO., LTD.", L"X870E AORUS PRO ICE", true) == FanStatus::Ok && io.Read(chip, r)
                   && r.rpm[0] == 1000 && r.temp[2] == 62,
               "and reads cleanly again once re-detected");
+        // IT8688E does not echo the register index: floating 0xFF ports after sleep still fail via vendor mark 0x58
+        chip.id = 0x8688;
+        chip.echo = false;
+        Check(io.Detect(chip, L"", L"", true) == FanStatus::Ok && io.Read(chip, r), "IT8688E reads without index echo");
+        chip.regs[0x58] = 0xFF;
+        Check(!io.Read(chip, r), "IT8688E floating 0xFF ports after sleep fail Read via vendor mark");
+        chip.regs[0x58] = 0x90;
+        Check(io.Detect(chip, L"", L"", true) == FanStatus::Ok && io.Read(chip, r), "IT8688E recovers cleanly on re-detect");
+        chip.echo = true;
         chip.id = 0x8655;
         Check(io.Detect(chip, L"", L"", true) == FanStatus::UnknownChip && io.id == 0x8655, "an ITE chip that isn't read");
         chip.id = 0x8696;

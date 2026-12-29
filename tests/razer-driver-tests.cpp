@@ -735,8 +735,10 @@ void BlackRefreshTests()
           "standalone HyperSpeed receiver while lit after reassert: every 30 s, not 1 Hz");
     Check(count_refresh(black, black, false, true, t0, 3600s) <= 12 + 1,
           "standalone HyperSpeed receiver while black after reassert: every 5 minutes, not every 5 s");
-    Check(count_refresh(lit, lit, false, true, t0 + 180s, 180s) == 180,
-          "standalone HyperSpeed receiver during initial reassert window: immediate 1 s writes kept");
+    Check(count_refresh(lit, lit, false, true, t0 + 180s, 180s) == 5,
+          "standalone HyperSpeed receiver during reassert window: paced at 30 s, not 180 1 Hz radio bursts");
+    Check(count_refresh(black, black, false, true, t0 + 180s, 180s) == 5,
+          "standalone HyperSpeed receiver black during reassert window: paced at 30 s while Synapse settles");
     Check(count_refresh(black, lit, false, true, t0, 600s) == 19,
           "standalone HyperSpeed receiver with black not yet taken: retried on every 30 s wireless tick");
 }

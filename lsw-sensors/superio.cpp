@@ -525,9 +525,13 @@ uint8_t SuperIo::ItePercent(Lpc& bus, uint32_t i) const
 }
 
 /// Every tachometer, the fan controls' values and the temperature inputs: reads only.
-/// False when no ControllerIn read succeeded (ports shut or chip unresponsive after sleep).
+/// False when the chip's vendor mark is gone or no ControllerIn read succeeded (ports shut or
+/// floating 0xFF after sleep, including IT8688E which does not echo the register index).
 bool SuperIo::ReadIte(Lpc& bus, Readings& out) const
 {
+    unsigned vendor = 0;
+    if (!ControllerIn(bus, 0x58, vendor) || (vendor != 0x90 && vendor != 0x7F))
+        return false;
     out.fans = ite->fans;
     out.temps = ite->temps;
     out.cpu_temp = board.cpu_temp;

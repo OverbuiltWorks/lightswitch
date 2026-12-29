@@ -1723,7 +1723,6 @@ struct Engine::Impl
             return false;
         if (away::StayDarkOnMasterOn(master, away, start_away) && !leaving) {
             away = true;
-            razer_reassert = true;
             hdrlog::Write("Lighting: master switch on while nobody is looking; staying dark");
         }
         master = true;
