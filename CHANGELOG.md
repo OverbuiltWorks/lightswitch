@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.13.1 (beta) - 2026-12-29
+
+### Fixed
+
+- **Lights out when the monitors are off:** a moment of mouse or keyboard input while the monitors
+  were off (a hand on the desk, a mouse acting up) could turn the lights back on until the monitors
+  were next switched on. Now the monitors count as on only while the PC is really being used, and
+  the lights go out again a minute after it stops. Input from Moonlight or Remote Desktop no longer
+  counts, because it says nothing about the monitors on the desk.
+
+### Changed
+
+- **Razer devices:** once they show black (lights out, or switched off), they are sent it again every
+  5 seconds instead of every second, and a mouse through its dock every 5 minutes.
+- **Lian Li Universal Screen:** before the sensor helper resets the screen's USB port, it asks the
+  hub what is on that port right now. It never resets a port with another working device on it, or
+  a port that drew too much current or has too little power.
+
 ## 0.13.0 (beta) - 2026-12-26
 
 ### New
