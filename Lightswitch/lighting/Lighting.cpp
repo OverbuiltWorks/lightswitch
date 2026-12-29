@@ -3243,7 +3243,9 @@ struct Engine::Impl
                           p.kind == memsensors::PortCase::LcdGone ? "its LCD dropped off its hub" : where.c_str());
         }
         if (p.last_at && p.last_at != was.last_at && p.cycles) {
-            std::string result = p.last == 1 ? "ok" : "refused (error " + std::to_string(p.error) + ")";
+            std::string result = p.last == 1                          ? "ok"
+                : p.error == 5 /* ERROR_ACCESS_DENIED, from LiveAllows */ ? "not done: the hub says another device is on that port, or the port is busy or drew too much current"
+                                                                          : "refused (error " + std::to_string(p.error) + ")";
             hdrlog::Write("Lian Li: the sensor helper reset the screen's USB port (%s, %s time this outage): %s", where.c_str(),
                           Ordinal(p.cycles).c_str(), result.c_str());
         }

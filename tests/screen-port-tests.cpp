@@ -181,8 +181,40 @@ HANDLE SimCreateFile(PCWSTR path, DWORD, DWORD, SECURITY_ATTRIBUTES*, DWORD, DWO
     open_hub = path + 4;
     return reinterpret_cast<HANDLE>(INT_PTR(1));
 }
-WINBOOL SimIoControl(HANDLE, DWORD code, void* in, DWORD, void*, DWORD, DWORD*, OVERLAPPED*)
+/// What the hub itself says is on a port, where it differs from the device tree (hub id + port)
+struct Live
 {
+    int status;
+    USHORT vid, pid;
+};
+std::map<std::pair<std::wstring, ULONG>, Live> live_override;
+int live_asks = 0;
+WINBOOL SimIoControl(HANDLE, DWORD code, void* in, DWORD, void* out, DWORD, DWORD* got, OVERLAPPED*)
+{
+    if (code == IOCTL_USB_GET_NODE_CONNECTION_INFORMATION_EX) {
+        live_asks++;
+        auto* info = static_cast<USB_NODE_CONNECTION_INFORMATION_EX*>(out);
+        const ULONG port = info->ConnectionIndex;
+        info->ConnectionStatus = NoDeviceConnected;
+        info->DeviceDescriptor.idVendor = info->DeviceDescriptor.idProduct = 0;
+        if (auto it = live_override.find({ open_hub, port }); it != live_override.end()) {
+            info->ConnectionStatus = USB_CONNECTION_STATUS(it->second.status);
+            info->DeviceDescriptor.idVendor = it->second.vid;
+            info->DeviceDescriptor.idProduct = it->second.pid;
+        } else {
+            for (const Device& d : tree) {
+                if (!d.present || d.port != port || !SameId(d.parent, open_hub))
+                    continue;
+                unsigned vid = 0, pid = 0;
+                swscanf(d.id.c_str(), L"USB\\VID_%4x&PID_%4x", &vid, &pid);
+                info->ConnectionStatus = d.problem ? DeviceFailedEnumeration : DeviceConnected;
+                info->DeviceDescriptor.idVendor = USHORT(vid);
+                info->DeviceDescriptor.idProduct = USHORT(pid);
+            }
+        }
+        *got = sizeof(USB_NODE_CONNECTION_INFORMATION_EX);
+        return TRUE;
+    }
     if (code != IOCTL_USB_HUB_CYCLE_PORT)
         return FALSE;
     resets.push_back({ clock_ms, open_hub, static_cast<USB_CYCLE_PORT_PARAMS*>(in)->ConnectionIndex });
@@ -277,6 +309,8 @@ void Clear()
     registry.clear();
     registry_writes = 0;
     resets.clear();
+    live_override.clear();
+    live_asks = 0;
     on_reset = nullptr;
     clock_ms += 100 * kHour;
 }
@@ -445,6 +479,48 @@ int ScreenPortWatchTests()
         Check(store(HubOn(3)) && store(HubOn(3) + L'\0' + HubOn(3)) && store(root + L'\0' + HubOn(3)) && store(L"") && store(std::wstring(390, L'x'))
                   && !store(HubOn(3) + L'\0' + HubOn(4)),
               "only two hubs of a screen's kind are a pair");
+    }
+    // The hub's own word on the port, asked just before each reset
+    {
+        using screenport::LiveAllows;
+        Check(LiveAllows(NoDeviceConnected, 0, 0) && LiveAllows(DeviceFailedEnumeration, 0, 2) && LiveAllows(DeviceGeneralFailure, 0, 0),
+              "nothing there, or a device that failed with no descriptor: may be reset");
+        Check(LiveAllows(DeviceConnected, 0x1A86, 0x8091) && LiveAllows(DeviceConnected, 0x1CBE, 0xA088)
+                  && LiveAllows(DeviceFailedEnumeration, 0x0416, 0x8050),
+              "the screen's own hub, LCD and ring: may be reset");
+        Check(!LiveAllows(DeviceConnected, 0x1532, 0x00AA) && !LiveAllows(DeviceConnected, 0x1532, 0x00A4)
+                  && !LiveAllows(DeviceFailedEnumeration, 0x1532, 0x00AA) && !LiveAllows(DeviceConnected, 0x0BDA, 0x5411)
+                  && !LiveAllows(DeviceConnected, 0, 7),
+              "a Razer mouse or dock, any other device or hub: never");
+        Check(!LiveAllows(DeviceCausedOvercurrent, 0, 0) && !LiveAllows(DeviceNotEnoughPower, 0x1A86, 0x8091)
+                  && !LiveAllows(DeviceEnumerating, 0, 0) && !LiveAllows(DeviceReset, 0, 0) && !LiveAllows(99, 0, 0),
+              "overcurrent, too little power, Windows busy with the port: never");
+    }
+    {
+        // The tree still has the failed device on port 3, but the hub says a Razer mouse is there now
+        Clear();
+        Plug(3);
+        screenport::Screens s;
+        Run(s, kHour);
+        FailHub(3);
+        live_override[{ root, 3 }] = { DeviceConnected, 0x1532, 0x00AA };
+        Run(s, 3 * kHour);
+        Check(resets.empty() && live_asks > 0, "a working device of another maker on the port, by the hub's word: never reset",
+              std::to_string(resets.size()));
+        live_override.clear();
+        Run(s, 20 * kMinute);
+        Check(!resets.empty() && ResetsOf(root, 3) == int(resets.size()), "the port failed again by the hub's word too: reset, and only it");
+    }
+    {
+        // The LCD's port on the screen's hub drew too much current: left alone
+        Clear();
+        Plug(3);
+        screenport::Screens s;
+        Run(s, kHour);
+        Get(LcdOn(3)).present = false;
+        live_override[{ HubOn(3), 1 }] = { DeviceCausedOvercurrent, 0, 0 };
+        Run(s, 3 * kHour);
+        Check(resets.empty(), "a port in overcurrent is never reset", std::to_string(resets.size()));
     }
     return failed;
 }

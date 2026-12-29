@@ -65,6 +65,8 @@
 
 #include "ScreenPortMemory.h"
 
+#include <cstddef>
+
 #include <algorithm>
 #include <cwchar>
 #include <cwctype>
@@ -621,6 +623,23 @@ bool RecentlyReset(const Target& target, uint64_t window_ms)
     return recent;
 }
 
+bool LiveAllows(int status, uint16_t vid, uint16_t pid)
+{
+    // (the screen's hub, its LCD and its ring, or nothing read: a device whose descriptor didn't come)
+    const bool screens = (vid == 0x1A86 && pid == 0x8091) || (vid == 0x1CBE && pid == 0xA088) || (vid == 0x0416 && pid == 0x8050);
+    const bool unread = vid == 0 && pid == 0;
+    switch (status) {
+    case NoDeviceConnected:       // (a dead device can show so; nothing to harm)
+        return true;
+    case DeviceConnected:         // something answers there: only the screen's own parts, or one whose descriptor never came
+    case DeviceFailedEnumeration: // what a reset is for
+    case DeviceGeneralFailure:
+        return screens || unread || (vid == 0 && status != DeviceConnected);
+    default:                      // overcurrent, too little power or bandwidth, nested too deep, enumerating, being reset
+        return false;
+    }
+}
+
 CycleResult Cycle(const Target& target)
 {
     CycleResult r;
@@ -636,6 +655,27 @@ CycleResult Cycle(const Target& target)
     HANDLE h = CreateFileW(path.c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
     if (h == INVALID_HANDLE_VALUE) {
         r.error = GetLastError();
+        return r;
+    }
+    /* The device tree is Windows' record of what was set up; the hub itself knows what is on the
+     * port this very moment. Asked last, on the handle the reset goes through: a working device of
+     * anybody else's (a mouse, a dock, a hub of other devices plugged in there since the look)
+     * is never reset, and neither is a port Windows is busy with or one that drew too much current. */
+    USB_NODE_CONNECTION_INFORMATION_EX live = {};
+    live.ConnectionIndex = target.port;
+    DWORD got = 0;
+    if (!DeviceIoControl(h, IOCTL_USB_GET_NODE_CONNECTION_INFORMATION_EX, &live, sizeof(live), &live, sizeof(live), &got, nullptr)
+        || got < offsetof(USB_NODE_CONNECTION_INFORMATION_EX, PipeList)) {
+        r.error = GetLastError() ? GetLastError() : ERROR_INVALID_DATA;
+        r.refused = true;
+        CloseHandle(h);
+        return r;
+    }
+    if (!LiveAllows(int(live.ConnectionStatus), live.DeviceDescriptor.idVendor, live.DeviceDescriptor.idProduct)) {
+        r.error = ERROR_ACCESS_DENIED;
+        r.refused = true;
+        r.status = uint32_t(live.ConnectionStatus);
+        CloseHandle(h);
         return r;
     }
     USB_CYCLE_PORT_PARAMS params = {};

@@ -60,10 +60,18 @@ struct CycleResult
 {
     bool ok = false;
     uint32_t error = 0;   ///< Win32 error when refused
-    uint32_t status = 0;  ///< the USB status the hub returned
+    uint32_t status = 0;  ///< the USB status the hub returned (refused: the port's connection status)
+    bool refused = false; ///< not reset: the hub's own view of the port didn't allow it (see LiveAllows)
 };
 
-/// The one write: IOCTL_USB_HUB_CYCLE_PORT for target.port on target.hub
+/// Whether what the hub says is on a port right now (its USB_CONNECTION_STATUS, and the vendor and
+/// product of the device's descriptor, 0 when none was read) lets it be reset: nothing there, a
+/// device that failed, or one of the Universal Screen's own parts; never a working device of
+/// anybody else's, nor a port that drew too much current, has too little power or is busy
+bool LiveAllows(int status, uint16_t vid, uint16_t pid);
+
+/// The one write: IOCTL_USB_HUB_CYCLE_PORT for target.port on target.hub, once the hub has said what
+/// is on that port this moment (LiveAllows)
 CycleResult Cycle(const Target& target);
 
 /// The schedule: looks every 30 s (every 5 s for two minutes after a reset), resets on the
