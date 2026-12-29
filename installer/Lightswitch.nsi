@@ -901,6 +901,8 @@ Section "$(SectionMain)" SEC_MAIN
   WriteRegStr HKLM "${UNINST_KEY}" "DisplayName" "${NAME}"
   WriteRegStr HKLM "${UNINST_KEY}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKLM "${UNINST_KEY}" "Publisher" "Overbuilt Works"
+  WriteRegStr HKLM "${UNINST_KEY}" "URLInfoAbout" "https://overbuiltworks.com"
+  WriteRegStr HKLM "${UNINST_KEY}" "HelpLink" "https://overbuiltworks.com"
   WriteRegStr HKLM "${UNINST_KEY}" "DisplayIcon" "$INSTDIR\${EXE}"
   WriteRegStr HKLM "${UNINST_KEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKLM "${UNINST_KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
