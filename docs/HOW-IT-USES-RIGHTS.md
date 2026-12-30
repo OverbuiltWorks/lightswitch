@@ -13,8 +13,8 @@ to. To report a security problem, see [SECURITY.md](../SECURITY.md).
   program doesn't do this itself. A small separate helper, `lsw-sensors.exe`, reads the memory
   modules' temperature sensors and, from the motherboard's ITE or Nuvoton sensor chip, the fan
   speeds, the fans' control values and the temperature inputs (including the CPU's), and publishes
-  the numbers. It never sets a fan's speed, unless an administrator has unlocked fan control in a
-  command prompt (see [Fan control](#fan-control-locked)). It has one other job. When a Lian Li
+  the numbers. It never sets a fan's speed unless you turned on **Fan control (Beta)** and chose
+  Quieter or Cooler (see [Fan control](#fan-control-beta-off-by-default)). It has one other job. When a Lian Li
   Universal Screen drops off USB, it resets the one USB port the screen is connected to. It finds
   that port itself, and nobody can specify one for it (see below). The helper is off by default,
   comes only with the installed version, and asks for rights once (one UAC prompt) when you turn it
@@ -53,7 +53,7 @@ none of those things does the one job that needs more.
 | `lsw-sensors.exe look` | Yours | Prints which port of the Universal Screen the helper would reset now, and why; reads only Windows' device list and the helper's note of the screen's port in HKLM (`HKLM\SOFTWARE\Lightswitch\ScreenPort`) |
 | `lsw-sensors.exe install` / `uninstall` | Administrator, one UAC prompt, when you check or uncheck **Memory temperatures and CPU fan** | Creating or deleting a machine-wide scheduled task needs it |
 | `lsw-sensors.exe fans-status` | Yours | Prints the state of fan control; reads only HKLM |
-| `lsw-sensors.exe fans-unlock` / `fans-lock` | Administrator, typed in a command prompt | Allows fan control on this PC, or locks it again |
+| `lsw-sensors.exe fans-unlock` / `fans-lock` | Administrator, one UAC prompt when you turn **Fan control (Beta)** on or off | Allows fan control on this PC, or locks it again; the lock is in HKLM |
 | `lsw-sensors.exe fans-board` / `fans-quieter` / `fans-cooler` | Administrator, one UAC prompt when you choose it in the menu (shown only when unlocked) | Creating and removing a Windows service needs it |
 | `lsw-sensors.exe fans-service`, `fans-worker` | SYSTEM, the service "Lightswitch fans"; exists only while Quieter or Cooler is chosen | Setting a fan goes through PawnIO |
 | The installer (also when **Update now** starts it) and the uninstaller | Administrator (one UAC prompt) | They write to Program Files and to the machine's list of installed programs |
@@ -61,12 +61,14 @@ none of those things does the one job that needs more.
 | "Reconnect" for the Universal Screen | Administrator, one UAC prompt each time you press it | Restarting a USB hub needs it |
 | "Close them", when what it closes includes a Windows service or a window running with administrator rights | Administrator, one UAC prompt each time you confirm it | Stopping another program's service, or ending a program that has administrator rights, needs it. Windows of programs you run are closed with your rights, without a prompt |
 
-**Commands `lsw` can send to the tray program.** For scenes, the lights and their brightness, `lsw`
-sends the running Lightswitch one Windows message (`WM_COPYDATA`) in a fixed form: a scene's name,
-on, off, toggle, status, the list of scenes, or a brightness from 0 to 100. Lightswitch refuses
+**Commands `lsw` can send to the tray program.** For everything but HDR, `lsw` sends the running
+Lightswitch one Windows message (`WM_COPYDATA`) in a fixed form: which command, a number from 0 to
+100, and the name of a scene, a display or a playback device. The commands are a scene, the lights,
+their brightness, the displays' brightness, the playback device, its volume and mute, the monitors,
+and lists and states of these. Fan control isn't among them. Lightswitch refuses
 anything else. The message never contains a path, a program or a setting. Windows accepts it only
 from programs that run on the same desktop with at least the same rights, so a web page or a
-sandboxed app can't send it. Another program of yours could change the lights this way, and nothing
+sandboxed app can't send it. Another program of yours could change these things this way, and nothing
 more. No network port is opened.
 
 ### Memory temperatures and CPU fan: the helper
@@ -163,7 +165,7 @@ Every five seconds the helper:
   temperature inputs, and releases the lock;
 - publishes the numbers;
 - looks in HKLM for a note from fan control about fans to restore (see
-  [Fan control](#fan-control-locked)). Without fan control there is none;
+  [Fan control](#fan-control-beta-off-by-default)). Without fan control there is none;
 - every 30 seconds, looks at Windows' device list for the Universal Screen (see "The Universal
   Screen's USB port" below) and, only when it has dropped off USB, resets its port on the schedule
   there.
@@ -317,13 +319,22 @@ Windows' own `pnputil.exe` through a UAC prompt to restart the screen's hub whil
 table below; if you say no at the prompt, nothing happens), or unplug and replug the screen's USB
 cable or its power.
 
-### Fan control (locked)
+### Fan control (Beta, off by default)
 
-The helper can also run the CPU fan and the case fans by the CPU's temperature. This feature is
-locked. Without `HKLM\SOFTWARE\Lightswitch\Fans`, `Unlocked` = 1, which only
-`lsw-sensors.exe fans-unlock` in an administrator's command prompt sets, no value that sets a fan is
-written and the menu doesn't mention it. It has run against a simulated chip only, never on a real
-motherboard. This section is for people who read or work on the code.
+The helper can also run the CPU fan and the case fans by the CPU's temperature. **It has run against a
+simulated chip only, never on a real motherboard.** It takes two steps of yours, each behind a UAC
+prompt, before any value that sets a fan is written:
+
+1. **Fan control (Beta)…** in the settings menu, under **Experimental**, explains this and, after
+   **Turn on**, starts `lsw-sensors.exe fans-unlock`. The helper looks at the chip and the board. If
+   it knows them, it sets `HKLM\SOFTWARE\Lightswitch\Fans`, `Unlocked` = 1, and nothing else. If it
+   doesn't, fan control stays locked. The tray program can't set that value: it has no rights to.
+2. **Case and CPU fans** then appears in the same menu, with **Motherboard (BIOS)** chosen. **Quieter**
+   or **Cooler** installs the service that sets the fans.
+
+The helper checks the lock again itself each time it starts to run the fans, whoever asked. Choosing
+**Fan control (Beta)…** again runs `fans-lock`: the fans go back to the board, and the service and the
+settings are removed.
 
 **What input it takes.** The choice is one of three fixed words on the helper's command line, behind
 a UAC prompt. It is kept in HKLM as a number, 0 to 2. The tray program sends nothing to the service,

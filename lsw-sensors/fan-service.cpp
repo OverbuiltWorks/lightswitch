@@ -88,10 +88,7 @@ public:
     Profile Wanted() override
     {
         const Key k(fansettings::key, KEY_QUERY_VALUE);
-        const uint64_t p = k.Number(fansettings::profile);
-        if (program.empty() || k.Number(fansettings::unlocked) != 1 || k.Number(fansettings::other_program) || (p != 1 && p != 2))
-            return Profile::Board;
-        return Profile(p);
+        return Allowed(!program.empty(), k.Number(fansettings::unlocked) == 1, k.Number(fansettings::other_program) != 0, k.Number(fansettings::profile));
     }
 
     /* Anyone may make an object of this name first, and hold it. One that isn't SYSTEM's or the

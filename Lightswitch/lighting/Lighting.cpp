@@ -19,6 +19,7 @@
 #include "ReadyScenes.hpp"
 #include "SameNames.hpp"
 #include "SceneKeys.hpp"
+#include "SceneText.hpp"
 #include "SlowBus.hpp"
 #include "IdlePace.hpp"
 #include "SwitchOn.hpp"
@@ -152,27 +153,6 @@ const wchar_t* GroupName(Group group)
     }
 }
 
-const wchar_t* GroupId(Group group)
-{
-    switch (group) {
-    case Group::Motherboard: return L"motherboard";
-    case Group::Memory: return L"memory";
-    case Group::Graphics: return L"graphics";
-    case Group::Cooling: return L"cooling";
-    case Group::FansStrips: return L"fans-strips";
-    case Group::Case: return L"case";
-    case Group::Keyboard: return L"keyboard";
-    case Group::Mouse: return L"mouse";
-    case Group::Mousemat: return L"mousemat";
-    case Group::Headset: return L"headset";
-    case Group::Monitor: return L"monitor";
-    case Group::Screen: return L"screen";
-    case Group::Other: return L"other";
-    case Group::Smart: return L"smart";
-    default: return L"";
-    }
-}
-
 const wchar_t* EffectName(Effect effect)
 {
     switch (effect) {
@@ -223,26 +203,6 @@ const wchar_t* BackendName(Backend backend)
 
 //---------------------------------------------------------------------------
 // Strings and the registry
-
-static std::wstring Widen(const std::string& s)
-{
-    if (s.empty())
-        return {};
-    int n = MultiByteToWideChar(CP_UTF8, 0, s.data(), int(s.size()), nullptr, 0);
-    std::wstring w(n, 0);
-    MultiByteToWideChar(CP_UTF8, 0, s.data(), int(s.size()), w.data(), n);
-    return w;
-}
-
-static std::string Narrow(const std::wstring& s)
-{
-    if (s.empty())
-        return {};
-    int n = WideCharToMultiByte(CP_UTF8, 0, s.data(), int(s.size()), nullptr, 0, nullptr, nullptr);
-    std::string r(n, 0);
-    WideCharToMultiByte(CP_UTF8, 0, s.data(), int(s.size()), r.data(), n, nullptr, nullptr);
-    return r;
-}
 
 static std::wstring Lower(std::wstring s)
 {
@@ -375,25 +335,6 @@ struct LookData
 {
     DWORD brightness, color, effect, speed, color2;
 };
-
-static Look Sanitize(Look l)
-{
-    l.brightness = std::clamp(l.brightness, 0, 100);
-    if (l.effect == Effect::Off) { // (from before the Off choice went: dark, as it was)
-        l.effect = Effect::Static;
-        l.brightness = 0;
-    }
-    l.color &= 0xFFFFFF;
-    l.color2 &= 0xFFFFFF;
-    if (int(l.effect) < 0 || int(l.effect) >= int(Effect::Count))
-        l.effect = Effect::Static;
-    l.speed = std::clamp(l.speed, 1, 100);
-    return l;
-}
-
-/// Look::level_only as it is stored, above the second color: earlier versions take only the color
-/// from there, and show the look with the colors it had
-constexpr uint32_t kLevelOnly = 0x01000000;
 
 static bool DecodeLook(const std::vector<BYTE>& data, Look& out)
 {
@@ -994,6 +935,7 @@ struct Engine::Impl
     std::shared_ptr<const keycolors::ByZone> key_shown;
     std::optional<ready_scenes::Undo> undo; ///< what a scene replaced (mutex)
     std::wstring last_preset; ///< see LastPreset (mutex)
+    std::function<bool(const scene_parts::Parts&)> apply_parts; ///< see SetSceneParts (mutex)
     /* A look dragged on a slider changes with every mouse move: what SetLook, SetGroupLook and
      * SetZoneLook changed is written to the registry by the lighting thread once the looks have
      * rested for half a second, and as the engine ends (SaveLooksLocked) */
@@ -6318,171 +6260,6 @@ void Engine::Reconnect()
 
 static const wchar_t key_presets[] = L"Presets";
 
-namespace preset_text {
-
-static std::wstring Escape(const std::wstring& s)
-{
-    std::wstring o;
-    for (wchar_t c : s) {
-        if (c == L'\\')
-            o += L"\\\\";
-        else if (c == L'\t')
-            o += L"\\t";
-        else if (c == L'\n')
-            o += L"\\n";
-        else if (c == L'\r')
-            o += L"\\r";
-        else
-            o += c;
-    }
-    return o;
-}
-
-static std::wstring Unescape(const std::wstring& s)
-{
-    std::wstring o;
-    for (size_t i = 0; i < s.size(); i++) {
-        if (s[i] != L'\\' || i + 1 == s.size()) {
-            o += s[i];
-            continue;
-        }
-        wchar_t n = s[++i];
-        o += n == L't' ? L'\t' : n == L'n' ? L'\n' : n == L'r' ? L'\r' : n;
-    }
-    return o;
-}
-
-static std::wstring LookText(const Look& l)
-{
-    wchar_t b[64];
-    swprintf(b, 64, L"%d\t%06X\t%d\t%d\t%06X", l.brightness, unsigned(l.color & 0xFFFFFF), int(l.effect), l.speed,
-             unsigned((l.color2 & 0xFFFFFF) | (l.level_only ? kLevelOnly : 0)));
-    return b;
-}
-
-static bool ParseLook(const std::vector<std::wstring>& f, size_t at, Look& out)
-{
-    if (f.size() < at + 4)
-        return false;
-    Look l;
-    l.brightness = _wtoi(f[at].c_str());
-    l.color = uint32_t(wcstoul(f[at + 1].c_str(), nullptr, 16));
-    l.effect = Effect(_wtoi(f[at + 2].c_str()));
-    l.speed = _wtoi(f[at + 3].c_str());
-    if (f.size() > at + 4) // (a scene saved before there was a second color has four fields)
-        l.color2 = uint32_t(wcstoul(f[at + 4].c_str(), nullptr, 16));
-    l.level_only = (l.color2 & kLevelOnly) != 0;
-    out = Sanitize(l);
-    return true;
-}
-
-static std::vector<std::wstring> Split(const std::wstring& line)
-{
-    std::vector<std::wstring> f;
-    size_t pos = 0;
-    while (true) {
-        size_t tab = line.find(L'\t', pos);
-        f.push_back(Unescape(line.substr(pos, tab == std::wstring::npos ? std::wstring::npos : tab - pos)));
-        if (tab == std::wstring::npos)
-            break;
-        pos = tab + 1;
-    }
-    return f;
-}
-
-} // namespace preset_text
-
-/// What a preset holds
-struct PresetData
-{
-    bool master = false;
-    Look global;
-    std::array<std::optional<Look>, GroupCount> groups;
-    std::array<bool, GroupCount> adopted {}; ///< whose look came from a device's own brightness keys (earlier versions skip the line)
-    std::map<std::string, Look> zone_look;
-    std::map<std::string, bool> device_on, zone_on;
-    std::map<std::string, std::wstring> device_mode;
-    keycolors::InScene key_colors;
-    /* Applied, it sets the looks and leaves the switches alone. The switches are written all the
-     * same, as they were when it was saved: 0.11.1 and earlier skip this line and apply the scene
-     * whole, and would switch off every device it didn't name. */
-    bool looks_only = false;
-
-    std::wstring Encode() const
-    {
-        using namespace preset_text;
-        std::wstring t = L"lightswitch-preset\t1\n";
-        t += L"master\t" + std::wstring(master ? L"1" : L"0") + L"\n";
-        t += L"look\t" + LookText(global) + L"\n";
-        if (looks_only)
-            t += L"looksonly\t1\n";
-        for (int g = 0; g < GroupCount; g++)
-            if (groups[g])
-                t += L"group\t" + std::wstring(GroupId(Group(g))) + L"\t" + LookText(*groups[g]) + L"\n";
-        for (int g = 0; g < GroupCount; g++)
-            if (groups[g] && adopted[g])
-                t += L"adopted\t" + std::wstring(GroupId(Group(g))) + L"\n";
-        for (const auto& [k, l] : zone_look)
-            t += L"zonelook\t" + Escape(Widen(k)) + L"\t" + LookText(l) + L"\n";
-        for (const auto& [k, on] : device_on)
-            t += L"device\t" + Escape(Widen(k)) + (on ? L"\t1\n" : L"\t0\n");
-        for (const auto& [k, on] : zone_on)
-            t += L"zone\t" + Escape(Widen(k)) + (on ? L"\t1\n" : L"\t0\n");
-        for (const auto& [k, m] : device_mode)
-            t += L"mode\t" + Escape(Widen(k)) + L"\t" + Escape(m) + L"\n";
-        t += key_colors.Lines([](const std::string& k) { return Escape(Widen(k)); });
-        return t;
-    }
-
-    bool Decode(const std::wstring& text)
-    {
-        using namespace preset_text;
-        *this = PresetData();
-        size_t pos = 0;
-        bool header = false;
-        while (pos < text.size()) {
-            size_t end = text.find(L'\n', pos);
-            std::wstring line = text.substr(pos, end == std::wstring::npos ? std::wstring::npos : end - pos);
-            pos = end == std::wstring::npos ? text.size() : end + 1;
-            auto f = Split(line);
-            if (f.empty())
-                continue;
-            if (!header) {
-                if (f[0] != L"lightswitch-preset")
-                    return false;
-                header = true;
-                continue;
-            }
-            Look l;
-            if (f[0] == L"master" && f.size() >= 2)
-                master = f[1] == L"1";
-            else if (f[0] == L"look")
-                ParseLook(f, 1, global), global.level_only = false;
-            else if (f[0] == L"looksonly" && f.size() >= 2)
-                looks_only = f[1] == L"1";
-            else if (f[0] == L"group" && f.size() >= 2 && ParseLook(f, 2, l)) {
-                for (int g = 0; g < GroupCount; g++)
-                    if (f[1] == GroupId(Group(g)))
-                        groups[g] = l;
-            } else if (f[0] == L"adopted" && f.size() >= 2) {
-                for (int g = 0; g < GroupCount; g++)
-                    if (f[1] == GroupId(Group(g)))
-                        adopted[g] = true;
-            } else if (f[0] == L"zonelook" && f.size() >= 2 && ParseLook(f, 2, l))
-                zone_look[Narrow(f[1])] = l;
-            else if (f[0] == L"device" && f.size() >= 3)
-                device_on[Narrow(f[1])] = f[2] == L"1";
-            else if (f[0] == L"zone" && f.size() >= 3)
-                zone_on[Narrow(f[1])] = f[2] == L"1";
-            else if (f[0] == L"mode" && f.size() >= 3)
-                device_mode[Narrow(f[1])] = f[2];
-            else
-                key_colors.Read(f, Narrow);
-        }
-        return header;
-    }
-};
-
 /* A device's key, with its zones' switches and looks, renamed in every stored preset (see
  * CarryOverSwitches): a preset saved before Windows numbered the device anew would otherwise
  * switch it off under its new key and its old key on again. A preset that already names the
@@ -6557,20 +6334,23 @@ static bool ReadPreset(const std::wstring& name, PresetData& p)
     return !text.empty() && p.Decode(text);
 }
 
-bool Engine::PresetHasSwitches(const std::wstring& name) const
+std::optional<SceneContents> Engine::PresetContents(const std::wstring& name) const
 {
     PresetData p;
-    return !ReadPreset(name, p) || !p.looks_only;
+    if (!ReadPreset(name, p))
+        return std::nullopt;
+    return SceneContents { p.parts, !p.looks_only };
 }
 
-bool Engine::SavePreset(const std::wstring& raw_name, bool with_switches)
+bool Engine::SavePreset(const std::wstring& raw_name, const SceneContents& contents)
 {
     std::wstring name = CleanPresetName(raw_name);
-    if (name.empty() || !impl->persist)
+    if (name.empty() || !contents.parts.Any() || !impl->persist)
         return false;
     PresetData p;
-    p.looks_only = !with_switches;
-    {
+    p.parts = contents.parts;
+    p.looks_only = !contents.with_switches;
+    if (p.parts.lighting) {
         std::lock_guard lock(impl->mutex);
         p.master = impl->master;
         p.global = impl->global;
@@ -6590,8 +6370,12 @@ bool Engine::SavePreset(const std::wstring& raw_name, bool with_switches)
                 }
     }
     reg::WriteString(SubPath(key_presets), Narrow(name), p.Encode());
-    hdrlog::Write("Lighting: preset saved%s (%zu devices, %zu on)", with_switches ? "" : ", colors only", p.device_on.size(),
-                  size_t(std::count_if(p.device_on.begin(), p.device_on.end(), [](const auto& d) { return d.second; })));
+    const char* others = p.parts.display && p.parts.audio ? ", with displays and sound" : p.parts.display ? ", with displays" : p.parts.audio ? ", with sound" : "";
+    if (p.parts.lighting)
+        hdrlog::Write("Lighting: preset saved%s%s (%zu devices, %zu on)", p.looks_only ? ", colors only" : "", others, p.device_on.size(),
+                      size_t(std::count_if(p.device_on.begin(), p.device_on.end(), [](const auto& d) { return d.second; })));
+    else
+        hdrlog::Write("Lighting: a scene without lighting saved%s", others);
     return true;
 }
 
@@ -6674,31 +6458,13 @@ std::wstring Engine::LastPreset() const
     return impl->last_preset;
 }
 
-SceneResult Engine::ApplyPreset(const std::wstring& name)
+/* A scene that holds the switches too (the mutex not held): exactly what it names is on */
+static SceneResult ApplyWhole(auto& m, PresetData p, const std::wstring& name)
 {
-    if (!impl->drive_outputs)
-        return SceneResult::Failed;
-    PresetData p;
-    if (ready_scenes::IsReference(name)) {
-        auto ready = ready_scenes::Find(name);
-        if (!ready)
-            return SceneResult::Failed;
-        p.global = ready->look;
-        CameOn(*impl, name);
-        return ApplyLooks(*impl, std::move(p), ready->name);
-    }
-    if (!ReadPreset(name, p)) {
-        hdrlog::Write("Lighting: a preset couldn't be read");
-        return SceneResult::Failed;
-    }
-    CameOn(*impl, name);
-    if (p.looks_only)
-        return ApplyLooks(*impl, std::move(p), name);
-    const bool start_away = p.master && impl->DarkBeforeMasterOn();
+    const bool start_away = p.master && m.DarkBeforeMasterOn();
     bool turned_on = false;
     {
-        std::lock_guard lock(impl->mutex);
-        auto& m = *impl;
+        std::lock_guard lock(m.mutex);
         // A header split, or made whole again, since the scene was saved
         scene_keys::Fit(SplitNowLocked(m), p.zone_on, p.zone_look);
         const ready_scenes::Switches before { m.master, m.device_on, m.zone_on, m.device_mode };
@@ -6753,10 +6519,48 @@ SceneResult Engine::ApplyPreset(const std::wstring& name)
                       size_t(std::count_if(m.device_on.begin(), m.device_on.end(), [](const auto& d) { return d.second; })));
         m.Changed(true);
     }
-    if (turned_on && impl->notify_wnd)
-        PostMessageW(impl->notify_wnd, impl->notify_msg, 0, 0);
-    impl->cond.notify_all();
+    if (turned_on && m.notify_wnd)
+        PostMessageW(m.notify_wnd, m.notify_msg, 0, 0);
+    m.cond.notify_all();
     return SceneResult::Applied;
+}
+
+void Engine::SetSceneParts(std::function<bool(const scene_parts::Parts&)> apply)
+{
+    std::lock_guard lock(impl->mutex);
+    impl->apply_parts = std::move(apply);
+}
+
+SceneResult Engine::ApplyPreset(const std::wstring& name)
+{
+    if (!impl->drive_outputs)
+        return SceneResult::Failed;
+    PresetData p;
+    if (ready_scenes::IsReference(name)) {
+        auto ready = ready_scenes::Find(name);
+        if (!ready)
+            return SceneResult::Failed;
+        p.global = ready->look;
+        CameOn(*impl, name);
+        return ApplyLooks(*impl, std::move(p), ready->name);
+    }
+    if (!ReadPreset(name, p)) {
+        hdrlog::Write("Lighting: a preset couldn't be read");
+        return SceneResult::Failed;
+    }
+    CameOn(*impl, name);
+    const scene_parts::Parts parts = p.parts;
+    const SceneResult lit = !parts.lighting ? SceneResult::Applied
+        : p.looks_only                      ? ApplyLooks(*impl, std::move(p), name)
+                                            : ApplyWhole(*impl, std::move(p), name);
+    if (!parts.display && !parts.audio)
+        return lit;
+    std::function<bool(const scene_parts::Parts&)> apply;
+    {
+        std::lock_guard lock(impl->mutex);
+        apply = impl->apply_parts;
+    }
+    return apply && apply(parts) ? lit : SceneResult::Partly;
 }
 
 bool Engine::CopyPreset(const std::wstring& from, const std::wstring& raw_to)

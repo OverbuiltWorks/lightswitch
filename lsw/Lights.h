@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Lightswitch contributors
 //
-// lsw's words for the lights and the monitors: "scene", "lights", "brightness" and "monitors". The running Lightswitch does the
-// work (common/RemoteControl.h); this program never opens a device.
+// lsw's words for what the running Lightswitch does: "scene", "scenes", "lights" (or "lighting"), "brightness", "display", "audio",
+// "monitors" and "status all". Lightswitch does the work (common/RemoteControl.h); this program never opens a device.
 #pragma once
 
 #include "RemoteControl.h"
@@ -20,6 +20,9 @@ inline constexpr int kNoSuchScene = 5;
 inline constexpr int kNoVirtualDisplay = 6;
 inline constexpr int kNoMonitor = 7;
 inline constexpr int kNotEnabled = 8;
+inline constexpr int kScenePartly = 9; ///< the scene is on, but for a display or sound device
+inline constexpr int kNoSuchTarget = 10; ///< no display or playback device fits, or more than one does
+inline constexpr int kRefusedByWindows = 11;
 
 /// A command line's words after "lsw", understood; or nothing, with the reason in `why`
 struct Parsed
@@ -53,15 +56,113 @@ inline std::optional<int> Percent(std::wstring text)
     return value <= 100 ? std::optional<int>(value) : std::nullopt;
 }
 
+/// Words from `at` on as one name (it may come without quotes), into the request. False: `why` says what is wrong
+inline bool TakeName(const std::vector<std::wstring>& words, size_t at, const char* what, remote::Request& r, std::string& why)
+{
+    std::wstring name;
+    for (size_t i = at; i < words.size(); i++)
+        name += (i > at ? L" " : L"") + words[i];
+    if (name.size() >= std::size(r.name)) {
+        why = std::string(what) + " is too long";
+        return false;
+    }
+    for (size_t i = 0; i < name.size(); i++) {
+        if (name[i] < 0x20 || name[i] == 0x7F) {
+            why = std::string(what) + " has no such characters";
+            return false;
+        }
+        r.name[i] = name[i];
+    }
+    return true;
+}
+
+/// "display ..." and "audio ...", each with a word for what is wanted
+inline Parsed ParseTargets(const std::vector<std::wstring>& words, bool display)
+{
+    using remote::Verb;
+    Parsed p;
+    p.ours = true;
+    remote::Request r;
+    const std::wstring what = words.size() > 1 ? Lower(words[1]) : std::wstring();
+    const std::optional<int> value = words.size() > 2 ? Percent(words[2]) : std::nullopt;
+    if (display) {
+        if (what == L"status" && words.size() == 2) {
+            r.verb = Verb::DisplayStatus;
+        } else if (what == L"brightness") {
+            if (!value) {
+                p.why = "\"display brightness\" needs a number from 0 to 100";
+                return p;
+            }
+            r.verb = Verb::DisplayBrightness;
+            r.value = *value;
+            if (words.size() > 3 && (words[3].empty() || !TakeName(words, 3, "a display's name", r, p.why))) {
+                if (p.why.empty())
+                    p.why = "a display is chosen by its number or its name";
+                return p;
+            }
+        } else {
+            p.why = "\"display\" needs status, or brightness and a number from 0 to 100";
+            return p;
+        }
+    } else if (what == L"status" && words.size() == 2) {
+        r.verb = Verb::AudioStatus;
+    } else if (what == L"volume") {
+        if (!value || words.size() != 3) {
+            p.why = "\"audio volume\" needs a number from 0 to 100";
+            return p;
+        }
+        r.verb = Verb::AudioVolume;
+        r.value = *value;
+    } else if (what == L"mute") {
+        const std::wstring how = words.size() == 3 ? Lower(words[2]) : std::wstring();
+        if (how != L"on" && how != L"off" && how != L"toggle") {
+            p.why = "\"audio mute\" needs one of on, off or toggle";
+            return p;
+        }
+        r.verb = how == L"on" ? Verb::AudioMute : how == L"off" ? Verb::AudioUnmute : Verb::AudioMuteToggle;
+    } else if (what == L"device") {
+        if (words.size() < 3 || words[2].empty()) {
+            p.why = "\"audio device\" needs a playback device's name, or a part of it";
+            return p;
+        }
+        if (!TakeName(words, 2, "a device's name (a part of it is enough)", r, p.why))
+            return p;
+        r.verb = Verb::AudioDevice;
+    } else {
+        p.why = "\"audio\" needs one of status, volume, mute or device";
+        return p;
+    }
+    p.request = r;
+    return p;
+}
+
 inline Parsed Parse(const std::vector<std::wstring>& words)
 {
     using remote::Verb;
     Parsed p;
     const std::wstring first = words.empty() ? std::wstring() : Lower(words[0]);
-    p.ours = first == L"scene" || first == L"lights" || first == L"brightness" || first == L"monitors";
+    if (first == L"display" || first == L"audio")
+        return ParseTargets(words, first == L"display");
+    const bool overview = first == L"status" && words.size() == 2 && Lower(words[1]) == L"all"; // ("status" alone is HDR's)
+    const bool about_lights = first == L"lights" || first == L"lighting";
+    p.ours = first == L"scene" || first == L"scenes" || about_lights || first == L"brightness" || first == L"monitors" || overview;
     if (!p.ours)
         return p;
     remote::Request r;
+    if (overview) {
+        r.verb = Verb::Overview;
+        p.request = r;
+        return p;
+    }
+    if (first == L"scenes") {
+        if (words.size() != 1) {
+            p.why = "\"scenes\" lists them; to apply one, use \"scene\" and its name";
+            return p;
+        }
+        r.verb = Verb::ScenesInDetail;
+        p.request = r;
+        return p;
+    }
     if (first == L"scene") {
         // (a name of several words may come without quotes)
         std::wstring name;
@@ -101,7 +202,7 @@ inline Parsed Parse(const std::vector<std::wstring>& words)
             p.why = "\"monitors\" needs one of on, off, toggle or status";
             return p;
         }
-    } else if (first == L"lights") {
+    } else if (about_lights) {
         const std::wstring what = words.size() == 2 ? Lower(words[1]) : std::wstring();
         if (what == L"on")
             r.verb = Verb::LightsOn;

@@ -1,16 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Lightswitch contributors
 //
-// lsw: HDR and the lighting from a command prompt, a script or a shortcut.
+// lsw: HDR, scenes, lighting, displays and sound from a command prompt, a script or a shortcut.
 //
 //   lsw hdr on | off | toggle
 //   lsw hdr status [-m short | long | exitcode]
 //   lsw scene list | <name>
+//   lsw scenes
 //   lsw lights on | off | toggle | status
 //   lsw brightness <0-100>
+//   lsw display status | brightness <0-100> [<number or name>]
+//   lsw audio status | volume <0-100> | mute on | off | toggle | device <name>
 //   lsw monitors on | off | toggle | status
+//   lsw status all
 //
-// The last four ask the running Lightswitch (Lights.cpp).
+// All but the first ask the running Lightswitch (Lights.cpp).
 // "hdr" may be left out (lsw on, lsw status -m long). The exit codes are part of the contract
 // scripts rely on; they are listed in the help text below.
 
@@ -41,7 +45,7 @@ constexpr int kStatusOff = 1;
 constexpr int kStatusUnavailable = 2;
 
 constexpr char kHelp[] =
-    "lsw " VERSION_STR " - control HDR and lighting from the command line (part of Lightswitch)\n"
+    "lsw " VERSION_STR " - control HDR, scenes, lighting, displays and sound (part of Lightswitch)\n"
     "\n"
     "  lsw hdr on               turn HDR on for every display that supports it\n"
     "  lsw hdr off              turn HDR off on every display\n"
@@ -53,17 +57,29 @@ constexpr char kHelp[] =
     "\n"
     "  lsw scene list           list your saved scenes and the ready-made ones\n"
     "  lsw scene NAME           apply a scene, for example: lsw scene \"Warm white\"\n"
-    "  lsw lights on            turn the lighting on (also: off, toggle)\n"
+    "  lsw scenes               list the scenes with what each one changes: lighting, display, audio\n"
+    "\n"
+    "  lsw lights on            turn the lighting on (also: off, toggle; \"lighting\" works too)\n"
     "  lsw lights status        print whether lighting is on, and its brightness\n"
     "  lsw brightness 0-100     set the lighting brightness\n"
+    "\n"
+    "  lsw display status       list the displays with their brightness\n"
+    "  lsw display brightness 0-100 [DISPLAY]\n"
+    "                           set the brightness of every display, or of one, by its number or name\n"
+    "\n"
+    "  lsw audio status         print the default playback device and its volume, and list the others\n"
+    "  lsw audio volume 0-100   set the default playback device's volume\n"
+    "  lsw audio mute on        mute it (also: off, toggle)\n"
+    "  lsw audio device NAME    make a playback device the default; a part of its name is enough\n"
+    "\n"
+    "  lsw status all           print the state of HDR, lighting, displays and sound\n"
     "\n"
     "  lsw monitors off         turn the PC's monitors off while a virtual display is active (such\n"
     "                           as in a remote session); it then asks you to confirm.\n"
     "                           Experimental: turn it on in the settings menu first\n"
     "  lsw monitors on          turn them back on (also: toggle, status)\n"
     "\n"
-    "The scene, lights, brightness and monitors commands only work while Lightswitch is running\n"
-    "for the same user.\n"
+    "All commands except hdr only work while Lightswitch is running for the same user.\n"
     "\n"
     "You can leave out \"hdr\" (lsw on, lsw status -m long). Commands aren't case-sensitive, modes\n"
     "can be shortened (-m l), and the option can be written --mode, -m=VALUE, /m or /mode:VALUE.\n"
@@ -75,7 +91,11 @@ constexpr char kHelp[] =
     "            -1 no display supports HDR, or none switched\n"
     "  scene, lights, brightness\n"
     "            0 done, 1 done but no lighting device is turned on, 4 Lightswitch isn't\n"
-    "            running or isn't responding, 5 no scene has that name\n"
+    "            running or isn't responding, 5 no scene has that name, 9 the scene is on\n"
+    "            except for a display or sound device that isn't there or can't be set\n"
+    "  display, audio\n"
+    "            0 done, 4 as above, 10 no display or device fits (or more than one does),\n"
+    "            11 Windows didn't accept the change\n"
     "  monitors  0 done or in progress, 4 as above, 6 no virtual display is active,\n"
     "            7 the monitors are powered off or disconnected,\n"
     "            8 the experimental option isn't turned on\n"
@@ -301,9 +321,16 @@ int wmain(int argc, wchar_t** argv)
         return kTooOld;
     }
 
-    // The lighting's commands
+    // What the running Lightswitch does
     if (lights::Parsed parsed = lights::Parse(std::vector<std::wstring>(argv + std::min(argc, 1), argv + argc)); parsed.ours)
-        return parsed.request ? lights::Run(*parsed.request) : Refuse(parsed.why);
+    {
+        if (!parsed.request)
+            return Refuse(parsed.why);
+        if (parsed.request->verb == remote::Verb::Overview) // (HDR is read here: it needs no Lightswitch)
+            std::printf("HDR: %s\n", Word(hdrctl::SystemState()));
+        std::fflush(stdout);
+        return lights::Run(*parsed.request);
+    }
 
     // Skip the optional "hdr" in front of the command
     int at = 1;
@@ -337,5 +364,5 @@ int wmain(int argc, wchar_t** argv)
         return FlipAll();
     if (command == L"status")
         return Report(mode);
-    return Refuse("\"" + ToUtf8(argv[at]) + "\" is not a command (on, off, toggle, status, scene, lights or brightness)");
+    return Refuse("\"" + ToUtf8(argv[at]) + "\" is not a command (on, off, toggle, status, scene, scenes, lights, brightness, display, audio or monitors)");
 }

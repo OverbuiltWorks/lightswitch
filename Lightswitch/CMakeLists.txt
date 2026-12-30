@@ -65,6 +65,9 @@ add_executable(Lightswitch
                Menus.cpp
                Presets.hpp
                Presets.cpp
+               FanOptIn.hpp
+               RemoteTargets.hpp
+               SceneRun.hpp
                Remote.hpp
                Remote.cpp
                SceneTimes.hpp
@@ -128,6 +131,8 @@ add_executable(Lightswitch
                lighting/KeyLayout.cpp
                lighting/ReadyScenes.hpp
                lighting/SceneKeys.hpp
+               lighting/SceneParts.hpp
+               lighting/SceneText.hpp
                lighting/SwitchOn.hpp
                lighting/IdlePace.hpp
                lighting/Lighting.cpp

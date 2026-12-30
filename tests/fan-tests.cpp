@@ -4,6 +4,7 @@
  * point is an exception thrown out of the chip's bus: what a killed process leaves is exactly
  * what was done before it. The real processes and real kills are in fan-proof.cpp. */
 #include "../lsw-sensors/fan-control.h"
+#include "FanOptIn.hpp"
 #include "sim-chip.hpp"
 
 #include <cstdio>
@@ -590,16 +591,99 @@ void DeathTests()
     Check(nothing_wrong, "and never another register");
 }
 
+/// "Fan control (Beta)": nothing is set until it was turned on, and then a profile chosen
+void OptInTests()
+{
+    using namespace fan_opt_in;
+    // The click
+    Check(OnClick({ false, true, false }) == Click::Explain, "off: it is explained first");
+    Check(OnClick({ true, true, false }) == Click::Lock, "on: off at once");
+    for (bool unlocked : { false, true })
+        Check(OnClick({ unlocked, false, false }) == Click::Nothing && OnClick({ unlocked, true, true }) == Click::Nothing, "no helper, or a busy one: nothing");
+    int may = 0;
+    for (int bits = 0; bits < 8; bits++)
+        may += MaySetFans({ bool(bits & 1), bool(bits & 2), bool(bits & 4) });
+    Check(may == 1 && MaySetFans({ true, true, false }), "a profile is passed on only when it is on, with a helper that is free");
+
+    // What became of it: what HKLM says counts
+    Check(Judge(true, true, true, true, 0) == Outcome::On && Judge(true, true, false, true, 0) == Outcome::OnNoSensors, "on");
+    Check(Judge(true, true, true, true, kNoFans) == Outcome::OnNoFansNow && Judge(true, false, true, true, kNoFans) == Outcome::CantBeUsed,
+          "no fan to take now, and a PC that can't");
+    Check(Judge(true, false, true, true, 0) == Outcome::Failed && Judge(true, false, true, true, 8) == Outcome::Failed, "never said to be on while it is locked");
+    Check(Judge(false, false, true, true, 0) == Outcome::Off && Judge(false, true, true, true, 0) == Outcome::Failed && Judge(false, false, true, true, 14) == Outcome::Failed,
+          "off only when it is, with the fans given back");
+    Check(Judge(true, false, true, false, kNoAnswerYet) == Outcome::NotAllowed && Judge(true, false, true, true, kNoAnswerYet) == Outcome::Unfinished,
+          "no at Windows' prompt, and a helper that takes long");
+
+    // The helper's own gate, whatever the tray asked for
+    int runs = 0;
+    for (int bits = 0; bits < 8; bits++)
+        for (uint64_t chosen : { 0ull, 1ull, 2ull, 3ull, 0xFFFFFFFFull, 0x100000001ull })
+            if (const Profile p = Allowed(bits & 1, bits & 2, bits & 4, chosen); p != Profile::Board) {
+                runs++;
+                Check(bits == 3 && uint64_t(p) == chosen, "fans are run only unlocked, by a trusted helper, no other program having them, at a profile there is");
+            }
+    Check(runs == 2, "and then at both");
+}
+
+/// The CPU's sensor drops out at any point of a changing load, with either profile: the board has every
+/// fan back in time, and nothing is written while it stays out
+void DropoutTests()
+{
+    bool all_back = true, in_time = true, quiet = true, again = true, right = true;
+    for (Profile profile : { Profile::Quieter, Profile::Cooler })
+        for (int after = 5; after < 65; after += 4)
+            for (bool whole_reading : { false, true }) { // the temperature alone, or the chip's readings altogether
+                World w;
+                uint64_t now = 1000000;
+                Process p(w, profile);
+                p.Rounds(after, now);
+                if (p.driver->state != Driver::State::Driving)
+                    continue;
+                const uint64_t out_since = now;
+                auto out = [&](bool gone) {
+                    if (whole_reading)
+                        w.chip.reg[0x58] = gone ? 0 : w.chip.original[0x58];
+                    else
+                        w.chip.no_temperature = gone;
+                };
+                out(true);
+                while (p.driver->state == Driver::State::Driving && now - out_since < 60000)
+                    p.Rounds(1, now);
+                in_time = in_time && now - out_since <= p.timing.blind + p.timing.round;
+                bool back = p.driver->reason == Reason::NoTemperature && w.Settled();
+                for (int i = 0; i < 5; i++)
+                    back = back && sim::Automatic(w.chip, i);
+                all_back = all_back && back;
+                for (int i = 0; i < 25; i++) { // (a try to take them again may come by: it finds no temperature)
+                    p.Rounds(1, now);
+                    for (int fan = 0; fan < 5; fan++)
+                        quiet = quiet && sim::Automatic(w.chip, fan);
+                }
+                out(false);
+                p.Rounds(80, now);
+                again = again && p.driver->state == Driver::State::Driving;
+                right = right && p.driver->End(Reason::Stopped) && !w.chip.wrong;
+            }
+    Check(in_time, "a sensor that drops out: given back within seconds");
+    Check(all_back, "every fan is the board's then");
+    Check(quiet, "and stays so while there is no temperature");
+    Check(again, "once it is back the fans are run again");
+    Check(right, "no other register written");
+}
+
 } // namespace
 
 int FanTests()
 {
+    OptInTests();
     CurveTests();
     NoteTests();
     for (bool kind : { false, true }) {
         World::duty_is_start = kind;
         DriveTests();
         AmissTests();
+        DropoutTests();
         SleepTests();
         RivalTests();
         BootTests();

@@ -36,7 +36,9 @@ The Lighting page and Lighting setup pictures were taken on the developer's own 
 - **Key colors.** Give individual keys or LEDs their own color.
 - **Smart lights.** Control WLED, Philips Hue, Nanoleaf and Govee lights on your home network
   without a cloud service. So far this has only been tried with simulated lights.
-- **Scenes.** Use the nine ready-made scenes or create your own. Start them from the menu, at a set
+- **Scenes.** Use the nine ready-made scenes or create your own. A scene can change your lighting,
+  your displays (brightness and HDR) and your sound (playback device and volume), or just one of
+  them. Start them from the menu, at a set
   time or on an event (a program starting or closing, the PC locking or unlocking, or an audio
   device connecting).
 - **Lights out.** The lights turn off when the PC is locked or asleep or the displays turn off, and
@@ -46,7 +48,9 @@ The Lighting page and Lighting setup pictures were taken on the developer's own 
 - **Export and import** all your settings as one text file.
 - **Clean exit.** When you quit, each device goes back to its own software.
 - **`lsw` command** for scripts: `lsw hdr on`, `lsw scene "Warm white"`, `lsw lights off`,
-  `lsw brightness 40`.
+  `lsw display brightness 60`, `lsw audio volume 30`, `lsw status all`.
+- **Fan control (Beta)**, off by default, sets the CPU and case fans by temperature on some
+  motherboards. So far this has only been tried on simulated hardware.
 - **Screen readers** such as Narrator and NVDA can read and use the flyout.
 
 <p>
@@ -170,7 +174,7 @@ Lightswitch itself never runs with administrator rights. The following do ask fo
 
 - the installer (also when **Update now** starts it) and the uninstaller;
 - **Memory temperatures and CPU fan**, an optional sensor helper (installed copy only), when you
-  turn it on or off;
+  turn it on or off, and **Fan control (Beta)** when you turn it on or off or choose a fan mode;
 - **Reconnect** for the USB display, **Restart OpenRGB** when OpenRGB runs as a service, and
   **Close them** when a lighting program runs as services or with administrator rights, every time you
   use them;

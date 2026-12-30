@@ -58,6 +58,7 @@ BEGIN
             POPUP "E&xperimental"
             BEGIN
                 MENUITEM "Turn off &monitors while using a virtual display", CMD_EXPERIMENTAL_MONITORS
+                MENUITEM "&Fan control (Beta)…",      CMD_EXPERIMENTAL_FANS // lang: place fans
             END
         END
         POPUP "Help and &troubleshooting"

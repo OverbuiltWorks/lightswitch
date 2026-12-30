@@ -74,7 +74,8 @@ These rules protect people's hardware. We can't merge a pull request that breaks
   - It reads the memory, motherboard and CPU sensors.
   - It resets the one USB port the Universal Screen is connected to when the screen drops off USB, at
     most 27 times in a day.
-  - It contains fan control, which is [locked](docs/HOW-IT-USES-RIGHTS.md#fan-control-locked).
+  - It contains fan control, which is [off until the user turns it
+    on](docs/HOW-IT-USES-RIGHTS.md#fan-control-beta-off-by-default). Unlocking it sets no fan.
 
   Discuss any change to the helper first.
 

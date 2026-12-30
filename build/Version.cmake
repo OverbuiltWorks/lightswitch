@@ -4,7 +4,8 @@
 # ("MAJOR.MINOR.PATCH-COMMITS-gHASH", with "-dirty" when the tree has changes), when there is
 # such a tag and the tagged commit has a VERSION file (tags from before this project's own
 # history are ignored). Otherwise from the VERSION file in the source tree, so a source zip
-# without git builds with the right number too.
+# without git builds with the right number too, and so does a tree whose VERSION file is ahead of
+# that tag.
 #
 # Sets LIGHTSWITCH_VERSION, LIGHTSWITCH_VERSION_MAJOR, _MINOR, _PATCH and _COMMITS.
 
@@ -25,7 +26,13 @@ if(GIT_EXECUTABLE AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/.git")
                         RESULT_VARIABLE tag_has_version_file
                         OUTPUT_QUIET ERROR_QUIET)
         if(tag_has_version_file EQUAL 0)
-            string(REGEX REPLACE "^v" "" LIGHTSWITCH_VERSION "${described}")
+            # (the VERSION file is ahead of the last release: the next one is being made, and has its number already)
+            file(READ "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" version_file)
+            string(STRIP "${version_file}" version_file)
+            string(REGEX REPLACE "^v" "" tagged "${tag}")
+            if(NOT version_file VERSION_GREATER tagged)
+                string(REGEX REPLACE "^v" "" LIGHTSWITCH_VERSION "${described}")
+            endif()
         endif()
     endif()
     # Configure again when HEAD moves (a commit, a checkout, a reset), so a build gets the number

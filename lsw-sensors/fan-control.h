@@ -27,6 +27,13 @@ namespace fans {
 /// Who decides
 enum class Profile : uint32_t { Board = 0, Quieter = 1, Cooler = 2 };
 
+/// Who decides, by what HKLM says: the board, unless the user has turned fan control on, then chosen, the
+/// helper's program can be trusted, and no other program was found setting the fans since that choice
+constexpr Profile Allowed(bool trusted, bool unlocked, bool other_program, uint64_t chosen)
+{
+    return trusted && unlocked && !other_program && (chosen == 1 || chosen == 2) ? Profile(chosen) : Profile::Board;
+}
+
 inline constexpr unsigned max_controlled = 6;
 /// No fan is ever set slower than this
 inline constexpr int floor_percent = 30;

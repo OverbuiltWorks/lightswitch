@@ -35,7 +35,7 @@ struct Shape
     bool sensors_untrusted = false;   ///< ... since others can change the program's folder
     bool sensors_on = false;          ///< the helper has been switched on: its item is the way to remove it
     bool helper_busy = false;         ///< it is being installed or removed
-    bool fans = false;                ///< fan control is unlocked: its submenu goes below the helper's item
+    bool fans = false;                ///< fan control is unlocked: its item is ticked, and its submenu below it
 };
 
 /// Something this PC can't use, and why

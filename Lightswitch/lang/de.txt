@@ -281,6 +281,42 @@ de:
 en: You can only turn the monitors on or off while a virtual display is active, such as in a remote session.
 de:
 
+en: Turn on Fan control (Beta)?\n\nLightswitch can set your CPU fan and case fans based on the CPU temperature. So far this has only been tested on simulated hardware, not on a real motherboard.\n\n•  Turning it on doesn't change any fan. Fans are only set after you choose Quieter or Cooler.\n•  It works only on some motherboards with an ITE sensor chip. It never sets the pump, and never sets a fan below 30%.\n•  The motherboard gets its fans back if the CPU reaches 90 °C, if its temperature can't be read for 6 seconds, or if a fan stops.\n•  If Windows freezes, the fans stay at their last speed until you restart the PC.\n\nWindows will ask for administrator rights. You can turn this off here at any time.
+de:
+
+en: &Turn on
+de:
+
+# a button: the colors are gone
+# a button: OpenRGB is installed
+# a button: the changes are dropped
+# a button
+# a button; max 12
+# a question; %1 is a time or an event in a list: "07:00", "When game.exe starts"
+# a button: the light is not Lightswitch's any more
+en: Cancel
+de:
+
+# max 250
+en: Fan control (Beta) is on. The motherboard still controls your fans until you choose Quieter or Cooler under Case and CPU fans.
+de:
+
+# max 250
+en: Fan control (Beta) is on, but no fan is set yet. Turn on Memory temperatures and CPU fan under Lighting options, then choose Quieter or Cooler under Case and CPU fans.
+de:
+
+# max 250
+en: Fan control (Beta) is on, but no fan can be set right now. Close other fan control programs, then choose Quieter or Cooler under Case and CPU fans.
+de:
+
+# max 250
+en: Fan control (Beta) is off. The motherboard controls the fans.
+de:
+
+# max 250
+en: Fan control stays off. It needs a motherboard Lightswitch knows with an ITE sensor chip, PawnIO and OpenRGB's sensor module, or the chip didn't respond. No fan was changed.
+de:
+
 # max 250
 en: The motherboard controls the fans again.
 de:
@@ -1367,16 +1403,6 @@ de:
 
 # a button: the colors are gone
 en: C&lear
-de:
-
-# a button: the colors are gone
-# a button: OpenRGB is installed
-# a button: the changes are dropped
-# a button
-# a button; max 12
-# a question; %1 is a time or an event in a list: "07:00", "When game.exe starts"
-# a button: the light is not Lightswitch's any more
-en: Cancel
 de:
 
 en: Lightswitch - Install OpenRGB
@@ -2772,7 +2798,7 @@ de:
 en: Follow the main color, effect and brightness
 de:
 
-en: Save the current lighting as a scene, or load a saved one
+en: Save the current settings as a scene, or load a saved one
 de:
 
 en: Give every light the main color, effect and brightness
@@ -3164,6 +3190,15 @@ de:
 en: St&ats page: the Universal Screen isn't connected
 de:
 
+en: &Fan control (Beta): program folder isn't protected
+de:
+
+en: &Fan control (Beta): requires the installed version
+de:
+
+en: &Fan control (Beta)…
+de:
+
 en: &Not available on this PC
 de:
 
@@ -3182,7 +3217,7 @@ de:
 en: &Lighting: no lighting device found (connect one, or install OpenRGB)
 de:
 
-en: Lightswitch hasn't found a lighting device on this PC.\n\nConnect one, or install OpenRGB, which adds support for many motherboards, graphics cards and memory modules. The Lighting page detects new devices automatically.\n\nThe lighting switch, colors, scenes and options will then appear.
+en: Lightswitch hasn't found a lighting device on this PC.\n\nConnect one, or install OpenRGB, which adds support for many motherboards, graphics cards and memory modules. The Lighting page detects new devices automatically.\n\nThe lighting switch, colors and options will then appear.
 de:
 
 en: &Stats page: needs a Lian Li Universal Screen on USB
@@ -3218,7 +3253,7 @@ de:
 en: &Lighting devices not connected…
 de:
 
-en: No lighting device is connected.\n\nIf you no longer use any, you can hide the lighting switch, scenes and options. They reappear when Lightswitch finds a lighting device, and you'll still have your colors and scenes.\n\nHide the lighting controls?
+en: No lighting device is connected.\n\nIf you no longer use any, you can hide the lighting switch, ready-made scenes and options. They reappear when Lightswitch finds a lighting device, and you'll still have your colors and scenes.\n\nHide the lighting controls?
 de:
 
 en: &Universal Screen not connected…
@@ -3258,7 +3293,68 @@ de:
 en: OK
 de:
 
+en: Scene name:
+de:
+
+en: Update “%1” with the current settings:
+de:
+
+en: Save scene
+de:
+
+en: Update scene
+de:
+
+# a box to tick: the scene sets the lights
+en: Change &lighting
+de:
+
+# a box to tick: the scene sets the lights
+en: Colors, effects and brightness of your lights
+de:
+
+en: Also &remember which devices are on
+de:
+
+# a box to tick: the scene sets the displays
+en: Change &display
+de:
+
+# a box to tick: the scene sets the displays
+en: No display here can be adjusted right now
+de:
+
+# a box to tick: the scene sets the sound
+en: Change &audio
+de:
+
+# a box to tick: the scene sets the sound
+en: There is no playback device right now
+de:
+
+# a button: the scene gets the new contents
+# a question; %1 is a time or an event in a list: "07:00", "When game.exe starts"
+en: &Replace
+de:
+
 en: Lightswitch - Scenes
+de:
+
+en: HDR on
+de: HDR ein
+
+en: HDR off
+de: HDR aus
+
+en: Brightness of %1 display|Brightness of %1 displays
+de:
+
+# %1 is a sound device
+en: %1, muted
+de:
+
+# %1 is a sound device, %2 a percentage
+en: %1, volume %2
 de:
 
 en: My scenes
@@ -3273,11 +3369,11 @@ de:
 en: U&ndo “%1” (restore the previous lighting)
 de:
 
-en: &Save the current lighting as a scene…
+en: &Save the current settings as a scene…
 de:
 
 # behind it is the list of scenes
-en: &Update with the current lighting
+en: &Update with the current settings
 de:
 
 # behind it is the list of scenes
@@ -3290,6 +3386,9 @@ de:
 # behind it is the list of scenes
 # a button: the scene is gone
 en: &Delete
+de:
+
+en: The scene is on, except for a display or sound device that isn't connected or can't be set right now.
 de:
 
 en: The scene's colors are set, but Lightswitch hasn't found a lighting device. See the Lighting page for what to do.
@@ -3308,25 +3407,8 @@ de:
 en: A scene named “%1” already exists. Replace it?
 de:
 
-# a button: the scene gets the new contents
-# a question; %1 is a time or an event in a list: "07:00", "When game.exe starts"
-en: &Replace
-de:
-
-en: Save scene
-de:
-
-en: Scene name (saves the current colors, effects and brightness):
-de:
-
-en: Also &remember which devices are on
-de:
-
-en: Replace the scene “%1” with the current lighting?
-de:
-
 # a button: the scene is gone
-en: Delete the scene “%1”?\n\nThe current lighting won’t change.
+en: Delete the scene “%1”?\n\nThe current settings won’t change.
 de:
 
 en: Rename scene
@@ -3475,12 +3557,6 @@ de:
 
 en: Lightswitch needs Windows 10 version 1803 or later.
 de: Lightswitch benötigt Windows 10, Version 1803 oder höher.
-
-en: HDR on
-de: HDR ein
-
-en: HDR off
-de: HDR aus
 
 en: No HDR display
 de: Kein HDR-Bildschirm
@@ -3657,7 +3733,7 @@ en: Mic:
 de:
 
 # Sound and Mic: the lists above
-en: Scenes need a lighting device. Sound and Mic work without one.
+en: To use a scene here, save one first with Scenes in the icon's menu.
 de:
 
 en: To save your own scenes, use Scenes… on the Lighting page.
@@ -4120,7 +4196,7 @@ de:
 en: The motherboard controls the fans right now
 de:
 
-en: Case and CP&U fans (asks for administrator rights)
+en: &Case and CPU fans (asks for administrator rights)
 de:
 
 # ---- UpdateWatch.cpp ----

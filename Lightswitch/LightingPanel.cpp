@@ -1694,7 +1694,7 @@ std::wstring LightingPanel::TipAt(float x, float y) const
         return e.scope == Scope::Master ? T(L"Turn all lighting on or off") : L"";
     case Kind::Link:
         if (e.action == Action::Presets)
-            return T(L"Save the current lighting as a scene, or load a saved one");
+            return T(L"Save the current settings as a scene, or load a saved one");
         if (e.action == Action::MatchAll)
             return T(L"Give every light the main color, effect and brightness");
         if (e.action == Action::UndoMatch)

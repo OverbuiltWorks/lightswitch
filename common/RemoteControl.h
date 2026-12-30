@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Lightswitch contributors
 //
-// What lsw asks the running Lightswitch to do with the lights: one WM_COPYDATA message with a
-// Request of a fixed size, answered with a number (Answer), and for the list of scenes with a
-// second WM_COPYDATA to lsw's own window while lsw waits.
+// What lsw asks the running Lightswitch to do with the lights, the displays and the sound: one
+// WM_COPYDATA message with a Request of a fixed size, answered with a number (Answer), and for lists
+// and states with a second WM_COPYDATA to lsw's own window while lsw waits.
 //
 // What can use it: programs of the same user, on the same desktop, at the same or a higher
 // integrity level. Windows keeps WM_COPYDATA from a program of a lower one (a browser's page
 // process, a sandboxed app) from the window, and Lightswitch never asks it not to. All that can be
 // asked for is what a click in the flyout does: a scene, the lights on or off, their brightness, the
-// monitors off (which asks on the screen, as the click does) or on.
+// displays' brightness, the playback device, its volume and mute, the monitors off (which asks on the
+// screen, as the click does) or on.
 // Nothing in a request is a path, a command or a number of a menu item.
 #pragma once
 
@@ -41,17 +42,38 @@ enum class Verb : uint32_t
     MonitorsOff,
     MonitorsToggle,
     MonitorsStatus,
-    Last = MonitorsStatus,
+    // (since 0.14.0; an earlier version doesn't take them, and answers NotUnderstood)
+    ScenesInDetail,    ///< text: each scene and what it changes
+    Overview,          ///< text: the lights, the displays, the sound and the scene that came on last
+    DisplayStatus,     ///< text: each display's number and brightness
+    DisplayBrightness, ///< `value`, 0-100; `name`: one display's number or name, empty: every one
+    AudioStatus,       ///< text: the playback devices, and the default one's volume
+    AudioVolume,       ///< `value`, 0-100
+    AudioMute,
+    AudioUnmute,
+    AudioMuteToggle,
+    AudioDevice, ///< `name`: the playback device to make the default, or a part of its name
+    Last = AudioDevice,
 };
 
 constexpr bool AboutMonitors(Verb verb) { return verb >= Verb::MonitorsOn && verb <= Verb::MonitorsStatus; }
+constexpr bool AboutDisplays(Verb verb) { return verb == Verb::DisplayStatus || verb == Verb::DisplayBrightness; }
+constexpr bool AboutAudio(Verb verb) { return verb >= Verb::AudioStatus && verb <= Verb::AudioDevice; }
+constexpr bool NeedsName(Verb verb) { return verb == Verb::ApplyScene || verb == Verb::AudioDevice; }
+constexpr bool TakesName(Verb verb) { return NeedsName(verb) || verb == Verb::DisplayBrightness; }
+constexpr bool TakesPercent(Verb verb) { return verb == Verb::Brightness || verb == Verb::DisplayBrightness || verb == Verb::AudioVolume; }
+/// Whether a text comes back with the answer
+constexpr bool GivesText(Verb verb)
+{
+    return verb == Verb::ListScenes || verb == Verb::ScenesInDetail || verb == Verb::Overview || verb == Verb::DisplayStatus || verb == Verb::AudioStatus;
+}
 
 struct Request
 {
     uint32_t version = kVersion;
     Verb verb = Verb::LightsStatus;
     int32_t value = 0;
-    wchar_t name[64] = {}; ///< a scene's name has 60 characters at most
+    wchar_t name[64] = {}; ///< a scene's (60 characters at most), a display's or a sound device's
 };
 static_assert(sizeof(Request) == 12 + 64 * sizeof(wchar_t));
 
@@ -69,10 +91,14 @@ enum class Answer : int
     MonitorsAreOff = 8,
     MonitorsSwitchedOff = 10, ///< the experimental option for it isn't switched on
     NoMonitor = 9, ///< off at their own buttons, or not connected: Windows sees none
+    ScenePartly = 11, ///< the scene is on, but for a display or sound device that isn't there or can't be set
+    NoSuchTarget = 12, ///< no display or playback device of that name, or none that can be set
+    SeveralTargets = 13, ///< the name fits more than one
+    TargetRefused = 14, ///< Windows didn't take the change
     Status = 0x1000 ///< plus 0x100 while the lights are on, plus their brightness
 };
 
-/// The most text a list of scenes may have, in characters
+/// The most text an answer may have, in characters
 inline constexpr size_t kMostText = 64 * 1024;
 
 /// A request as it came in, checked whole: anything that isn't exactly one is refused
@@ -92,9 +118,9 @@ inline std::optional<Request> Read(const COPYDATASTRUCT* data)
     for (size_t i = 0; i < length; i++)
         if (r.name[i] < 0x20 || r.name[i] == 0x7F)
             return std::nullopt;
-    if ((r.verb == Verb::ApplyScene) != (length > 0))
+    if (length ? !TakesName(r.verb) : NeedsName(r.verb))
         return std::nullopt;
-    if (r.verb == Verb::Brightness ? r.value < 0 || r.value > 100 : r.value != 0)
+    if (TakesPercent(r.verb) ? r.value < 0 || r.value > 100 : r.value != 0)
         return std::nullopt;
     return r;
 }
@@ -136,8 +162,8 @@ inline std::vector<BYTE> UserOf(HANDLE process)
 
 /// Whether the program a window belongs to runs as the same user as this one. It keeps the lsw of
 /// another user (runas, a shared desktop) from a mix-up. It isn't a lock: the asker names its own
-/// window. What keeps others out is Windows' own check of the integrity level, and that nothing but
-/// lights can be asked for.
+/// window. What keeps others out is Windows' own check of the integrity level, and that nothing can
+/// be asked for but what a click in the flyout does.
 inline bool OfThisUser(HWND window)
 {
     DWORD pid = 0;

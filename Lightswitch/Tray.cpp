@@ -480,7 +480,8 @@ void FillSettings(HMENU menu, bool helper_busy, bool with_mic_light)
 
 void FillFans(HMENU menu, const settings::FanControl& fans, bool sensors_on, bool helper_busy)
 {
-    HMENU target = HolderOf(menu, CMD_MEMORY_TEMPS);
+    // (below the item that turned it on)
+    HMENU target = HolderOf(menu, CMD_EXPERIMENTAL_FANS);
     if (!target)
         return;
     // Made afresh each time, so that it is gone when fan control was locked again
@@ -491,7 +492,7 @@ void FillFans(HMENU menu, const settings::FanControl& fans, bool sensors_on, boo
         return;
     int at = -1;
     for (int i = 0, n = GetMenuItemCount(target); i < n && at < 0; i++)
-        if (GetMenuItemID(target, i) == CMD_MEMORY_TEMPS)
+        if (GetMenuItemID(target, i) == CMD_EXPERIMENTAL_FANS)
             at = i + 1;
     HMENU sub = CreatePopupMenu();
     if (!sub)
@@ -510,7 +511,7 @@ void FillFans(HMENU menu, const settings::FanControl& fans, bool sensors_on, boo
         AppendMenuW(sub, MF_SEPARATOR, 0, nullptr);
         AppendMenuW(sub, MF_STRING | MF_GRAYED, CMD_FANS_STATE, why);
     }
-    if (!InsertMenuW(target, UINT(at), MF_BYPOSITION | MF_POPUP, reinterpret_cast<UINT_PTR>(sub), T(L"Case and CP&U fans (asks for administrator rights)"))) // lang: menu lighting options
+    if (!InsertMenuW(target, UINT(at), MF_BYPOSITION | MF_POPUP, reinterpret_cast<UINT_PTR>(sub), T(L"&Case and CPU fans (asks for administrator rights)"))) // lang: menu experimental
         DestroyMenu(sub);
 }
 

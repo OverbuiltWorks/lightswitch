@@ -4,8 +4,9 @@
  * service its guard is, and the helper's words for it. What it does and why it always gives the
  * fans back is in fan-process.h and fan-control.h.
  *
- * It is locked: without HKLM\SOFTWARE\Lightswitch\Fans, Unlocked = 1, which only "fans-unlock" from an
- * administrator's command prompt sets, nothing here writes to the chip and the tray doesn't mention it. */
+ * It is locked at first: without HKLM\SOFTWARE\Lightswitch\Fans, Unlocked = 1, which only "fans-unlock" with
+ * administrator rights sets (from a command prompt, or from "Fan control (Beta)" in the tray's menu, after its
+ * explanation and Windows' prompt), nothing here writes to the chip. Unlocking alone sets no fan either. */
 #pragma once
 
 #include "fan-process.h"

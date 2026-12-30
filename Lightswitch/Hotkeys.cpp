@@ -854,7 +854,7 @@ void Show(HWND window, unsigned seen, const std::vector<std::wstring>* saved)
     Window win;
     win.dpi = dpi;
     win.seen = seen;
-    if (saved && (seen & availability::Lights))
+    if (saved && ((seen & availability::Lights) || !saved->empty()))
         win.TakeScenes(*saved);
     // The frame of the other settings windows (no minimise or maximise box), as wide as the rows
     // and as tall as what it holds, which is measured once its font is made

@@ -17,9 +17,10 @@ for it. The helper writes only what it needs for these readings: the configurati
 logical-device select, register and bank numbers, and on some Nuvoton boards the bit that opens the
 chip's ports, which it then restores.
 
-**Fan control.** The helper also contains fan control, which is locked. Until an administrator types
-`lsw-sensors.exe fans-unlock` in a command prompt, the helper writes no value that sets a fan (see
-[Fan control](docs/HOW-IT-USES-RIGHTS.md#fan-control-locked)).
+**Fan control (Beta).** The helper also contains fan control, which is off and locked in HKLM. Until
+the user turns it on (one UAC prompt) and then chooses Quieter or Cooler (another), the helper writes
+no value that sets a fan (see
+[Fan control](docs/HOW-IT-USES-RIGHTS.md#fan-control-beta-off-by-default)).
 
 **USB port reset.** When the PC's Lian Li Universal Screen drops off USB, the helper resets the one
 USB port the screen is connected to (`IOCTL_USB_HUB_CYCLE_PORT`), at most 27 times in any 24 hours. It

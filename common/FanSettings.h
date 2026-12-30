@@ -9,7 +9,8 @@
 namespace fansettings {
 
 inline constexpr wchar_t key[] = L"SOFTWARE\\Lightswitch\\Fans";
-/// DWORD 1: fan control may be used at all. Set only by "lsw-sensors fans-unlock"
+/// DWORD 1: fan control may be used at all. Set only by "lsw-sensors fans-unlock", which the tray starts
+/// when the user turns on "Fan control (Beta)", behind Windows' question for administrator rights
 inline constexpr wchar_t unlocked[] = L"Unlocked";
 /// DWORD 0: the board decides, 1: quieter, 2: cooler
 inline constexpr wchar_t profile[] = L"Profile";
@@ -31,6 +32,8 @@ inline constexpr wchar_t history[] = L"History";
 inline constexpr wchar_t service[] = L"LightswitchFans";
 
 /// The helper's words
+inline constexpr wchar_t verb_unlock[] = L"fans-unlock";
+inline constexpr wchar_t verb_lock[] = L"fans-lock";
 inline constexpr wchar_t verb_board[] = L"fans-board";
 inline constexpr wchar_t verb_quieter[] = L"fans-quieter";
 inline constexpr wchar_t verb_cooler[] = L"fans-cooler";

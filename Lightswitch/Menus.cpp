@@ -122,6 +122,16 @@ void Fit(HMENU menu, const Shape& shape)
     if (shape.sensors_missing || (shape.lights == State::Never && shape.screen == State::Never && !shape.sensors_on && !shape.fans))
         drop(CMD_MEMORY_TEMPS);
 
+    // Fan control: off until somebody turns it on here, and only where the helper that does it is
+    if (shape.sensors_missing)
+        SetItem(menu, CMD_EXPERIMENTAL_FANS,
+                shape.sensors_untrusted ? T(L"&Fan control (Beta): program folder isn't protected") // lang: menu experimental; place fans
+                                        : T(L"&Fan control (Beta): requires the installed version"), // lang: menu experimental; place fans
+                MFS_DISABLED | (shape.fans ? MFS_CHECKED : MFS_UNCHECKED));
+    else
+        SetItem(menu, CMD_EXPERIMENTAL_FANS, T(L"&Fan control (Beta)…"),
+                (shape.fans ? MFS_CHECKED : MFS_UNCHECKED) | (shape.helper_busy ? MFS_DISABLED : MFS_ENABLED));
+
     tray_menu::FillSettings(menu, shape.helper_busy, shape.lights != State::Never);
 }
 
@@ -166,7 +176,7 @@ std::vector<Missing> NotAvailable(const Shape& shape)
         list.push_back({ CMD_MISSING_LIGHTS, T(L"&Lighting: no lighting device found (connect one, or install OpenRGB)"),
                          T(L"Lightswitch hasn't found a lighting device on this PC.\n\nConnect one, or install OpenRGB, which adds support "
                            L"for many motherboards, graphics cards and memory modules. The Lighting page detects new devices "
-                           L"automatically.\n\nThe lighting switch, colors, scenes and options will then appear.") });
+                           L"automatically.\n\nThe lighting switch, colors and options will then appear.") });
     if (shape.lighting && shape.screen == State::Never)
         // lang: menu not available
         list.push_back({ CMD_MISSING_SCREEN, T(L"&Stats page: needs a Lian Li Universal Screen on USB"),
@@ -199,7 +209,7 @@ std::vector<Missing> NotAvailable(const Shape& shape)
     if (shape.lighting && shape.lights == State::Away)
         // lang: menu not available
         list.push_back({ CMD_MISSING_LIGHTS, T(L"&Lighting devices not connected…"),
-                         T(L"No lighting device is connected.\n\nIf you no longer use any, you can hide the lighting switch, scenes and "
+                         T(L"No lighting device is connected.\n\nIf you no longer use any, you can hide the lighting switch, ready-made scenes and "
                            L"options. They reappear when Lightswitch finds a lighting device, and you'll still have your colors and "
                            L"scenes.\n\nHide the lighting controls?"),
                          availability::Lights });

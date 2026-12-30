@@ -5,6 +5,7 @@
  * to a message-only window of this process and gets the answer back the way lsw does. */
 
 #include "../lsw/Lights.h"
+#include "RemoteTargets.hpp"
 
 #include <cstdio>
 
@@ -65,6 +66,100 @@ HWND MessageWindow(const wchar_t* cls, WNDPROC proc)
     return CreateWindowExW(0, cls, L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, wc.hInstance, nullptr);
 }
 
+/// Displays and playback devices there aren't: which one a name means, and what is set
+int TargetTests()
+{
+    using namespace remote;
+    const int before = failed;
+    using brightness::Kind;
+    using brightness::Method;
+    brightness::DisplayState hdr, plain, none;
+    hdr.key = L"a", hdr.name = L"AW2725QF", hdr.hdr_state = hdrctl::State::On, hdr.sdr = { Method::SdrWhite, 30 }, hdr.backlight = { Method::DDC, 80, false };
+    plain.key = L"b", plain.name = L"DELL U2723QE", plain.backlight = { Method::DDC, 50 };
+    none.key = L"c", none.name = L"DELL virtual";
+    const std::vector displays { hdr, plain, none };
+    std::wstring set;
+    auto take = [&](const std::wstring& key, Kind kind, int percent) { set += key + (kind == Kind::SdrContent ? L"s" : L"b") + std::to_wstring(percent) + L" "; };
+    auto with = [&](const wchar_t* which) {
+        set.clear();
+        return SetDisplays(displays, which, 40, take);
+    };
+    Check(with(L"") == Answer::Done && set == L"as40 bb40 ", "every display, each by the control that applies");
+    Check(with(L"2") == Answer::Done && set == L"bb40 " && with(L"aw27") == Answer::Done && set == L"as40 " && with(L"dell u2723qe") == Answer::Done && set == L"bb40 ",
+          "one, by number, a part of its name or its name");
+    Check(with(L"dell") == Answer::SeveralTargets && set.empty() && with(L"0") == Answer::NoSuchTarget && with(L"4") == Answer::NoSuchTarget && with(L"LG") == Answer::NoSuchTarget
+              && with(L"3") == Answer::NoSuchTarget && set.empty() && SetDisplays({}, L"", 40, take) == Answer::NoSuchTarget,
+          "none that fits, several, or one that can't be set");
+    Check(DisplayLines(displays) == L"  1  AW2725QF: SDR content 30%, HDR on\n  2  DELL U2723QE: brightness 50%\n  3  DELL virtual: brightness can't be set\n"
+              && DisplayLines({}) == L"  none found\n",
+          "the displays in words");
+
+    struct Sound
+    {
+        audio::Snapshot now;
+        bool refuses = false;
+        std::wstring did;
+        const audio::Snapshot& Get() const { return now; }
+        const audio::Device* Find(const std::wstring& id) const
+        {
+            for (const auto& d : now.outputs)
+                if (d.id == id)
+                    return &d;
+            return nullptr;
+        }
+        const audio::Device* Default(audio::Flow) const
+        {
+            for (const auto& d : now.outputs)
+                if (d.default_audio)
+                    return &d;
+            return nullptr;
+        }
+        bool Did(const std::wstring& what) { return did += what + L" ", !refuses; }
+        bool SetDefault(const std::wstring& id, audio::Role) { return Did(L"default:" + id); }
+        bool SetVolume(const std::wstring& id, int v) { return Did(id + L"=" + std::to_wstring(v)); }
+        bool SetMute(const std::wstring& id, bool on) { return Did(id + (on ? L"-" : L"+")); }
+    } sound;
+    auto add = [&](const wchar_t* id, const wchar_t* name, const wchar_t* full, audio::State state, bool is_default) {
+        audio::Device d;
+        d.id = id, d.name = name, d.full_name = full, d.state = state, d.default_audio = is_default, d.has_volume = true, d.volume = 35, d.muted = is_default;
+        sound.now.outputs.push_back(d);
+    };
+    add(L"s", L"Speakers", L"Speakers (Realtek Audio)", audio::State::Active, true);
+    add(L"h", L"Headphones", L"Headphones (Arctis Nova)", audio::State::Active, false);
+    add(L"m", L"DELL", L"DELL (NVIDIA Audio)", audio::State::Active, false);
+    add(L"u", L"Headphones", L"Headphones (Unplugged)", audio::State::Unplugged, false);
+    auto audio = [&](Verb verb, const wchar_t* name = L"", int value = 0) {
+        remote::Request r;
+        r.verb = verb, r.value = value;
+        wcscpy_s(r.name, name);
+        sound.did.clear();
+        return DoAudio(r, sound);
+    };
+    Check(audio(Verb::AudioDevice, L"arctis") == Answer::Done && sound.did == L"default:h ", "by a part of its name");
+    Check(audio(Verb::AudioDevice, L"headphones") == Answer::Done && sound.did == L"default:h ", "one that isn't plugged in is none");
+    Check(audio(Verb::AudioDevice, L"Speakers") == Answer::Done && sound.did.empty(), "the default already: nothing to do");
+    Check(audio(Verb::AudioDevice, L"audio") == Answer::SeveralTargets && audio(Verb::AudioDevice, L"Unplugged") == Answer::NoSuchTarget && sound.did.empty(), "several, and none");
+    Check(audio(Verb::AudioVolume, L"", 20) == Answer::Done && sound.did == L"s=20 " && audio(Verb::AudioMute) == Answer::Done && sound.did == L"s- "
+              && audio(Verb::AudioMuteToggle) == Answer::Done && sound.did == L"s+ ",
+          "the default device's volume and mute");
+    Check(AudioLines(sound) == L"Audio: Speakers (Realtek Audio), volume 35%, muted\nPlayback devices (* the default)\n  * Speakers (Realtek Audio)\n    Headphones (Arctis Nova)\n    DELL (NVIDIA Audio)\n",
+          "the sound in words");
+    sound.refuses = true;
+    Check(audio(Verb::AudioVolume, L"", 20) == Answer::TargetRefused && audio(Verb::AudioDevice, L"arctis") == Answer::TargetRefused, "Windows refuses: said so");
+    sound.now.outputs.clear();
+    Check(audio(Verb::AudioVolume, L"", 20) == Answer::NoSuchTarget && AudioLines(sound) == L"Audio: no playback device\n", "no playback device at all");
+
+    lighting::SceneContents scene;
+    Check(PartsText(scene) == L"lighting", "a scene of the lighting");
+    scene.with_switches = false;
+    scene.parts.display.emplace().hdr = true;
+    scene.parts.audio = { L"h", L"Headphones", 40, false };
+    Check(PartsText(scene) == L"lighting (colors only), display (HDR on), audio (Headphones)", "and one of everything");
+    const int here = failed - before;
+    failed = before;
+    return here;
+}
+
 } // namespace
 
 int RemoteTests()
@@ -108,8 +203,34 @@ int RemoteTests()
           "monitors");
     Check(remote::AboutMonitors(Verb::MonitorsOff) && !remote::AboutMonitors(Verb::Brightness), "which are about the monitors");
 
+    // Scenes in detail, displays, sound, everything
+    Check(verb({ L"scenes" }) == Verb::ScenesInDetail && !lights::Parse({ L"scenes", L"Movie" }).request && verb({ L"scene", L"scenes" }) == Verb::ApplyScene, "scenes");
+    Check(verb({ L"Status", L"ALL" }) == Verb::Overview && !lights::Parse({ L"status", L"-m", L"long" }).ours && !lights::Parse({ L"status", L"all", L"x" }).ours,
+          "status all; every other status is HDR's");
+    Check(verb({ L"lighting", L"off" }) == Verb::LightsOff && !lights::Parse({ L"lighting" }).request, "lighting is another word for lights");
+    auto one = lights::Parse({ L"display", L"brightness", L"35", L"My", L"monitor" }), every = lights::Parse({ L"DISPLAY", L"Brightness", L"35%" });
+    Check(one.request && one.request->verb == Verb::DisplayBrightness && one.request->value == 35 && std::wstring(one.request->name) == L"My monitor"
+              && every.request && every.request->value == 35 && !every.request->name[0],
+          "one display, or every one");
+    Check(verb({ L"audio", L"volume", L"25%" }) == Verb::AudioVolume && verb({ L"audio", L"mute", L"ON" }) == Verb::AudioMute
+              && verb({ L"audio", L"mute", L"off" }) == Verb::AudioUnmute && verb({ L"audio", L"mute", L"toggle" }) == Verb::AudioMuteToggle
+              && std::wstring(lights::Parse({ L"audio", L"device", L"Arctis", L"Nova" }).request->name) == L"Arctis Nova",
+          "sound");
+    for (const Words& w : { Words { L"display" }, Words { L"display", L"brightness" }, Words { L"display", L"brightness", L"101" }, Words { L"display", L"brightness", L"DELL" },
+                            Words { L"display", L"status", L"x" }, Words { L"display", L"off" }, Words { L"display", L"brightness", L"5", L"" }, Words { L"display", L"brightness", L"5", std::wstring(64, L'a') },
+                            Words { L"audio" }, Words { L"audio", L"volume" }, Words { L"audio", L"volume", L"loud" }, Words { L"audio", L"volume", L"5", L"6" }, Words { L"audio", L"mute" },
+                            Words { L"audio", L"mute", L"maybe" }, Words { L"audio", L"device" }, Words { L"audio", L"device", L"" }, Words { L"audio", L"device", L"a\nb" },
+                            Words { L"audio", L"device", std::wstring(64, L'a') } }) {
+        const auto p = lights::Parse(w);
+        Check(p.ours && !p.request && !p.why.empty(), "a display or audio command that isn't one is refused with a reason");
+    }
+
     // What comes in
-    for (const Words& w : { Words { L"lights", L"on" }, Words { L"scene", L"list" }, Words { L"scene", L"Ocean" }, Words { L"brightness", L"70" }, Words { L"monitors", L"off" } })
+    for (const Words& w : { Words { L"lights", L"on" }, Words { L"scene", L"list" }, Words { L"scene", L"Ocean" }, Words { L"brightness", L"70" }, Words { L"monitors", L"off" },
+                            Words { L"scenes" }, Words { L"status", L"all" }, Words { L"display", L"status" }, Words { L"display", L"brightness", L"40" },
+                            Words { L"display", L"brightness", L"40%", L"DELL", L"U2723QE" }, Words { L"audio", L"status" }, Words { L"audio", L"volume", L"0" },
+                            Words { L"audio", L"mute", L"on" }, Words { L"audio", L"mute", L"off" }, Words { L"audio", L"mute", L"toggle" },
+                            Words { L"audio", L"device", L"Headphones" } })
         Check(Sent(*lights::Parse(w).request).has_value(), "what lsw sends is taken");
     Request r;
     Check(Sent(r).has_value() && !Sent(r, sizeof(r) - 1) && !Sent(r, 0) && !Sent(r, sizeof(r), 0) && !remote::Read(nullptr), "only a whole one with its mark");
@@ -143,6 +264,18 @@ int RemoteTests()
     r.name[0] = L'x';
     Check(!Sent(r), "a name where none belongs");
 
+    r = {};
+    r.verb = Verb::AudioDevice;
+    Check(!Sent(r), "a playback device without a name");
+    r.verb = Verb::DisplayBrightness;
+    r.value = 101;
+    Check(!Sent(r), "a display's brightness out of range");
+    r.verb = Verb::AudioMute;
+    r.value = 1;
+    Check(!Sent(r), "a number where none belongs");
+    Check(uint32_t(Verb::ApplyScene) == 1 && uint32_t(Verb::ListScenes) == 2 && uint32_t(Verb::Brightness) == 7 && uint32_t(Verb::MonitorsStatus) == 11,
+          "the numbers earlier versions send stay what they are");
+
     // The text that comes back
     std::vector<wchar_t> long_text(remote::kMostText + 1, L'a');
     COPYDATASTRUCT text { remote::kTextMark, 5, long_text.data() };
@@ -154,6 +287,8 @@ int RemoteTests()
     text.dwData = remote::kRequestMark;
     Check(!remote::ReadText(&text), "a request isn't text");
     Check(remote::StatusOf(true, 100) == 0x1164 && remote::StatusOf(false, 0) == 0x1000 && (remote::StatusOf(true, 500) & 0xFF) == 100, "the state in a number");
+
+    failed += TargetTests();
 
     // There and back, in this process
     HWND server = MessageWindow(L"LightswitchTestServer", Server), client = MessageWindow(L"LightswitchTestClient", Client);

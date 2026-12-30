@@ -383,7 +383,20 @@ bool Scheduler::Check(lighting::Engine& engine, audio::Service* audio)
 bool Scheduler::Apply(const Rule& rule, const std::wstring& name, lighting::Engine& engine, audio::Service* audio)
 {
     bool applied = false;
-    // The devices first (a device that isn't there now is left out: Windows can't use it)
+    // The scene first: it may have a playback device too, and the rule's own is the one chosen for this time
+    const std::wstring scene = lighting::ready_scenes::Resolve(engine.ListPresets(), rule.scene);
+    if (!scene.empty()) {
+        const lighting::SceneResult result = engine.ApplyPreset(scene);
+        applied = result != lighting::SceneResult::Failed;
+        hdrlog::Write(result == lighting::SceneResult::NothingOn ? "Scenes: the scene for %ls applied (no device is switched on)"
+                          : result == lighting::SceneResult::Partly ? "Scenes: the scene for %ls applied in part (a display or sound device of it isn't there)"
+                          : applied                                 ? "Scenes: the scene for %ls applied"
+                                                                    : "Scenes: the scene for %ls couldn't be applied",
+                      name.c_str());
+    } else if (!rule.scene.empty()) {
+        hdrlog::Write("Scenes: the scene for %ls doesn't exist any more", name.c_str());
+    }
+    // (a device that isn't there now is left out: Windows can't use it)
     if (audio) {
         for (const auto& [id, what] : { std::pair { rule.output, "output" }, std::pair { rule.input, "input" } }) {
             if (id.empty())
@@ -395,19 +408,7 @@ bool Scheduler::Apply(const Rule& rule, const std::wstring& name, lighting::Engi
             applied = set || applied;
         }
     }
-    std::wstring scene = lighting::ready_scenes::Resolve(engine.ListPresets(), rule.scene);
-    if (scene.empty()) {
-        if (!rule.scene.empty())
-            hdrlog::Write("Scenes: the scene for %ls doesn't exist any more", name.c_str());
-        return applied;
-    }
-    const lighting::SceneResult result = engine.ApplyPreset(scene);
-    const bool lit = result != lighting::SceneResult::Failed;
-    hdrlog::Write(result == lighting::SceneResult::NothingOn ? "Scenes: the scene for %ls applied (no device is switched on)"
-                      : lit                                  ? "Scenes: the scene for %ls applied"
-                                                             : "Scenes: the scene for %ls couldn't be applied",
-                  name.c_str());
-    return lit || applied;
+    return applied;
 }
 
 bool Scheduler::Happened(Trigger trigger, const std::wstring& what, lighting::Engine& engine, audio::Service* audio)
@@ -681,7 +682,7 @@ struct Window
         SendMessageW(input, CB_SETCURSEL, 0, 0);
         Child(WC_BUTTONW, T(L"Add"), (have_any ? BS_DEFPUSHBUTTON : BS_PUSHBUTTON) | WS_TABSTOP, ID_ADD);
         Child(L"STATIC",
-              !lights     ? T(L"Scenes need a lighting device. Sound and Mic work without one.") // lang: Sound and Mic: the lists above
+              !lights     ? T(L"To use a scene here, save one first with Scenes in the icon's menu.") // lang: Sound and Mic: the lists above
                   : saved ? L""
                           : T(L"To save your own scenes, use Scenes… on the Lighting page."),
               SS_NOPREFIX, ID_NOTE);

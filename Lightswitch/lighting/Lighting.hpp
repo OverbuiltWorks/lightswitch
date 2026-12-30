@@ -9,6 +9,7 @@
 #include "ClosePrograms.hpp"
 #include "KeyColors.hpp"
 #include "KeyLayout.hpp"
+#include "SceneParts.hpp"
 #include "ScreenPanel.hpp"
 
 #include <cstdint>
@@ -51,7 +52,26 @@ constexpr int GroupCount = static_cast<int>(Group::Count);
 /// In English, for the log and the report: T() where it is shown
 const wchar_t* GroupName(Group group);
 /// Stable name for the registry ("motherboard", "fans-strips", ...)
-const wchar_t* GroupId(Group group);
+inline const wchar_t* GroupId(Group group)
+{
+    switch (group) {
+    case Group::Motherboard: return L"motherboard";
+    case Group::Memory: return L"memory";
+    case Group::Graphics: return L"graphics";
+    case Group::Cooling: return L"cooling";
+    case Group::FansStrips: return L"fans-strips";
+    case Group::Case: return L"case";
+    case Group::Keyboard: return L"keyboard";
+    case Group::Mouse: return L"mouse";
+    case Group::Mousemat: return L"mousemat";
+    case Group::Headset: return L"headset";
+    case Group::Monitor: return L"monitor";
+    case Group::Screen: return L"screen";
+    case Group::Other: return L"other";
+    case Group::Smart: return L"smart";
+    default: return L"";
+    }
+}
 
 /// The one effect set, rendered by Lightswitch and sent as plain colors on every backend
 enum class Effect : int
@@ -134,6 +154,14 @@ enum class SceneResult
     Failed,    ///< there is no such scene, or it couldn't be read
     Applied,
     NothingOn, ///< the looks are set, but no device is switched on to show them
+    Partly,    ///< a display or sound device it names isn't there or can't be set; the rest is as it says
+};
+
+/// What a scene is saved with: the lighting as it is now, and these as they are given
+struct SceneContents
+{
+    scene_parts::Parts parts;
+    bool with_switches = true; ///< false: looks only, which leave every device and zone switched as it is when applied
 };
 
 enum class Backend
@@ -442,13 +470,17 @@ public:
     void SetScreen(const screen::Settings& settings);
 
     // ---- Presets: the lighting saved under a name (master switch, looks, every device and
-    // zone switch, built-in modes). Applying one switches off whatever it doesn't name.
+    // zone switch, built-in modes), and what else the scene changes. Applying one switches off
+    // whatever lighting it doesn't name; one that doesn't change the lighting leaves all of it.
     std::vector<std::wstring> ListPresets() const;
-    /// Overwrites a preset of the same name (names compare without case). `with_switches` false: a
-    /// preset of looks only, which leaves every device and zone switched as it is when applied.
-    bool SavePreset(const std::wstring& name, bool with_switches = true);
-    /// Whether a saved preset holds the device and zone switches too
-    bool PresetHasSwitches(const std::wstring& name) const;
+    /// Overwrites a preset of the same name (names compare without case)
+    bool SavePreset(const std::wstring& name, const SceneContents& contents);
+    /// What a saved preset changes; nothing when there is none of that name or it can't be read
+    std::optional<SceneContents> PresetContents(const std::wstring& name) const;
+    /// Carries out what a scene changes besides the lighting; false when something it names isn't
+    /// there. Called by ApplyPreset, on its thread and without the engine's lock. (The engine has
+    /// neither displays nor sound: they are the main window's.)
+    void SetSceneParts(std::function<bool(const scene_parts::Parts&)> apply);
     /* A saved preset by its name, or a ready scene by its reference (ReadyScenes.hpp). One that sets
      * looks only never touches a device's or zone's switch: it switches the lights on when some
      * device is switched on, and says so when none is. */

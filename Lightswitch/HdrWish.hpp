@@ -42,6 +42,9 @@ public:
 
     bool Waits() const { return wanted.has_value(); }
 
+    /// HDR is as somebody wants it now (a scene): an older wish that still waits is not to undo that
+    void Drop() { wanted.reset(); }
+
     /// The state to switch to now, if one is still to be done. Asked for as the user's own switch
     /// (Asked is called again by it).
     std::optional<bool> Look(hdrctl::State hdr, bool usable)

@@ -69,7 +69,7 @@ std::string Printable(const std::wstring& text)
 
 void PrintScenes(const std::wstring& text)
 {
-    const Scenes scenes = Split(text);
+    const Scenes scenes = Split(text); // (in detail or not: a line each)
     if (!scenes.saved.empty())
         std::printf("My scenes\n%s\n", Printable(scenes.saved).c_str());
     std::printf("Ready-made scenes (colors only)\n%s", Printable(scenes.ready).c_str());
@@ -90,7 +90,7 @@ int Run(const remote::Request& request)
     const HWND asked = FindLightswitch(other);
     if (!asked)
         return Say(kNotRunning, other ? "Lightswitch is running for another user, so lsw can't reach it"
-                                      : "Lightswitch isn't running. Start it first (scenes, lights, brightness and monitors need it)");
+                                      : "Lightswitch isn't running. Start it first (everything but HDR needs it)");
     HWND window = MakeWindow();
     if (!window)
         return Say(kNotRunning, "Windows wouldn't let lsw connect to Lightswitch");
@@ -116,13 +116,24 @@ int Run(const remote::Request& request)
     }
     switch (Answer(int(result))) {
     case Answer::Done:
-        if (request.verb == remote::Verb::ListScenes)
+        if (request.verb == remote::Verb::ListScenes || request.verb == remote::Verb::ScenesInDetail)
             PrintScenes(text);
+        else if (remote::GivesText(request.verb))
+            std::fputs(Printable(text).c_str(), stdout);
         return 0;
     case Answer::NothingOn:
         return Say(kNoDeviceOn, "done, but no lighting device is turned on. Turn one on in Lightswitch's Lighting tab");
     case Answer::NoSuchScene:
         return Say(kNoSuchScene, "no scene has that name. \"lsw scene list\" shows them all");
+    case Answer::ScenePartly:
+        return Say(kScenePartly, "the scene is on, except for a display or sound device that isn't connected or can't be set right now");
+    case Answer::NoSuchTarget:
+        return Say(kNoSuchTarget, remote::AboutDisplays(request.verb) ? "no such display, or its brightness can't be set. \"lsw display status\" shows them all"
+                                                                      : "no such playback device. \"lsw audio status\" shows them all");
+    case Answer::SeveralTargets:
+        return Say(kNoSuchTarget, "that name fits more than one. Use more of it");
+    case Answer::TargetRefused:
+        return Say(kRefusedByWindows, "Windows didn't accept the change");
     case Answer::NoVirtualDisplay:
         return Say(kNoVirtualDisplay, "you can only turn the monitors on or off while a virtual display is active, such as in a remote session");
     case Answer::MonitorsSwitchedOff:

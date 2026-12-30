@@ -174,7 +174,8 @@ gear. Hold the pointer over one to see a tooltip.
   single keys or LEDs (see [Key colors](#key-colors)).
 - **Smart lights.** WLED, Philips Hue, Nanoleaf and Govee lights on your home network (see
   [Smart lights](#smart-lights)).
-- **Scenes.** A scene is a saved lighting setup with a name. **Scenes…** on the Lighting page and
+- **Scenes.** A scene is a saved setup with a name: your lighting and, if you want, your displays
+  and sound. **Scenes…** on the Lighting page and
   **Scenes** in the icon's menu list yours first, then nine ready-made ones: Warm white, Focus (cool
   white), Evening, Night (dim red), Ocean, Forest, Sunset, Neon and Rainbow.
   - A ready-made scene changes colors, effect, speed and brightness for everything, and never
@@ -182,13 +183,23 @@ gear. Hold the pointer over one to see a tooltip.
     colors of single keys stay, and so does a built-in mode chosen for a device.
   - **Undo** in the same menu brings back the lighting from before a scene, yours or ready-made,
     until you quit. After several scenes in a row, it goes back to the lighting before the first.
-  - **Save the current lighting as a scene…** saves your own, including the colors of single keys.
-    **Also remember which devices are on** is checked by default. If you uncheck it, the scene holds
-    colors only and doesn't change the devices' switches and built-in modes.
-  - **Save a copy** makes your own copy of any scene. **Update with the current lighting**,
+  - **Save the current settings as a scene…** saves your own. Choose what the scene changes:
+    - **Change lighting** is checked at first. It saves colors, effects and brightness, including the
+      colors of single keys. **Also remember which devices are on** is checked too. If you uncheck
+      it, the scene holds colors only and doesn't change the devices' switches and built-in modes.
+    - **Change display** saves each display's brightness and whether HDR is on. If HDR is on for only
+      some of your displays, the scene leaves HDR as it is.
+    - **Change audio** saves the default playback device, its volume and whether it's muted.
+
+    A scene never changes what you left unchecked. Scenes from earlier versions change only the
+    lighting, as before. To add more to one, apply it, set the display and sound the way you want
+    them, and choose **Update with the current settings**.
+  - If a display or sound device in the scene isn't connected, the rest of the scene still applies
+    and Lightswitch tells you. **Undo** brings back lighting only.
+  - **Save a copy** makes your own copy of any scene. **Update with the current settings**,
     **Rename** and **Delete** are for your own scenes. Lightswitch asks before it updates or deletes
     one.
-  - A scene switches the lighting on if it's off. If no device is turned on, Lightswitch explains
+  - A scene that changes colors switches the lighting on if it's off. If no device is turned on, Lightswitch explains
     what to do.
   - Scenes can also come on with a hotkey, at a time of day, on an event, or with `lsw`.
 - **Lights out while you're away.** All lights that are turned on go dark, and come back when you
@@ -219,6 +230,23 @@ gear. Hold the pointer over one to see a tooltip.
 
   You don't need any of this with Windows' own Remote Desktop, which blanks the monitors itself.
   This feature hasn't been tried with real monitors yet.
+- **Experimental: Fan control (Beta).** This is off by default, and **it has only been tested on
+  simulated hardware, not on a real motherboard**. It sets the CPU fan and case fans based on the CPU
+  temperature. It comes only with the installer and works on some motherboards with an ITE sensor
+  chip.
+  1. In the settings menu, under **Experimental**, choose **Fan control (Beta)…**, read what it says
+     and choose **Turn on**. Windows asks for administrator rights. No fan changes yet. If
+     Lightswitch doesn't know your motherboard, it says so and fan control stays off.
+  2. Turn on **Memory temperatures and CPU fan** under **Lighting options**, if it's off.
+  3. Under **Experimental** > **Case and CPU fans**, choose **Quieter** or **Cooler**. **Motherboard
+     (BIOS)** gives the fans back.
+
+  Lightswitch never sets the pump, and never sets a fan below 30%. The motherboard gets its fans back
+  if the CPU reaches 90 °C, if its temperature can't be read for 6 seconds or doesn't change for
+  5 minutes, if a fan stops, if another program sets a fan, and before the PC sleeps. If Windows
+  itself freezes, the fans stay at their last speed until you restart the PC. Choose **Fan control
+  (Beta)…** again to turn it off, which also gives the fans back. [How it
+  works](HOW-IT-USES-RIGHTS.md#fan-control-beta-off-by-default) has the details.
 - **Hotkeys** for lighting on or off, HDR on or off, the next and the previous scene, single
   scenes, lighting brighter or dimmer, and microphone mute. They work in every program.
 - **Lian Li Universal Screen.** Show a picture, a GIF or a live stats page (clock, CPU, graphics
@@ -237,15 +265,24 @@ gear. Hold the pointer over one to see a tooltip.
     `lsw hdr status [-m short|long|exitcode]` (`hdr` may be left out). `on` and `off` exit with 1 if
     a display that supports HDR did not end up in the requested state. If a switch fails, one line
     on stderr gives the reason.
-  - **Lighting:** `lsw scene list`, `lsw scene "Warm white"`, `lsw lights on`, `off`, `toggle` or
-    `status`, `lsw brightness 0-100`, and for the monitors `lsw monitors off`, `on`, `toggle` or
-    `status`. These work only while Lightswitch is running, signed in as the same user. If a saved
-    scene and a ready-made one have the same name, the saved one is used. The English names of the
-    ready-made scenes work in any language. `lsw brightness` changes the main brightness. A group or
-    zone with its own color or brightness keeps its own level.
-  - **Exit codes for the lighting:** 0 done, 1 done but no lighting device is turned on, 3 the
-    command line was not understood, 4 Lightswitch isn't running or doesn't answer, 5 no scene of
-    that name.
+  - **Scenes:** `lsw scene "Warm white"` applies one, `lsw scene list` lists them, and `lsw scenes`
+    also shows what each one changes. If a saved scene and a ready-made one have the same name, the
+    saved one is used. The English names of the ready-made scenes work in any language.
+  - **Lighting:** `lsw lights on`, `off`, `toggle` or `status`, and `lsw brightness 0-100`, which
+    changes the main brightness. A group or zone with its own color or brightness keeps its own level.
+  - **Displays:** `lsw display status` lists them with their numbers. `lsw display brightness 60` sets
+    them all, and `lsw display brightness 60 2` or `lsw display brightness 60 DELL` sets one, by its
+    number or a part of its name. While HDR is on for a display, this is its SDR content brightness.
+    For the monitors there is also `lsw monitors off`, `on`, `toggle` or `status` (experimental).
+  - **Audio:** `lsw audio status`, `lsw audio volume 0-100`, `lsw audio mute on`, `off` or `toggle`,
+    and `lsw audio device Headphones` (a part of the name is enough).
+  - **Everything:** `lsw status all` prints the state of HDR, lighting, displays and sound.
+  - Everything except HDR works only while Lightswitch is running, signed in as the same user.
+  - **Exit codes** (for `lsw hdr`, see `lsw --help`): 0 done, 1 done but no lighting device is turned
+    on, 3 the command line was not understood, 4 Lightswitch isn't running or doesn't answer, 5 no
+    scene of that name, 9 the scene is on except for a display or sound device that isn't connected
+    or can't be set, 10 no display or playback device fits, or more than one does, 11 Windows didn't
+    accept the change.
 
 ## The Lighting page
 
@@ -644,7 +681,8 @@ The gear in the flyout's bottom bar opens the settings menu:
 - **Audio options**: Remember audio devices, Light up when microphone is muted, Audio in its own
   notification icon
 - **Export and import**: Export settings…, Import settings…
-- **Experimental**: Turn off monitors while using a virtual display
+- **Experimental**: Turn off monitors while using a virtual display, Fan control (Beta)…, and Case
+  and CPU fans once that is on
 - **Help and troubleshooting**: Quick guide…, Full guide (opens in browser), Check for updates… (it
   reads **New version** and its number once a newer one was found), Run the self-test, Open
   diagnostics log, About Lightswitch…
@@ -711,7 +749,8 @@ under [The stats page](#the-stats-page). To find an item in the menu, see [The m
   **Mic**). You can choose either or both, with or without a scene. You can also pick ready-made
   scenes, which are marked (ready-made). Each entry runs once when its time is reached, even if the
   PC was asleep or off at that moment. Changes you make by hand afterwards stay until the next time.
-  A device that isn't connected at that time is skipped. **When** can also be an event: a program
+  A device that isn't connected at that time is skipped. If the scene has a sound device of its own,
+  the entry's **Sound** is the one used. **When** can also be an event: a program
   starting or closing (pick a running one or type its file name, such as game.exe), the PC locking
   or unlocking, or an audio device connecting. Lightswitch checks for programs every two seconds,
   and only while a rule needs it.
@@ -756,8 +795,8 @@ under [The stats page](#the-stats-page). To find an item in the menu, see [The m
   [Administrator rights in detail](#administrator-rights-in-detail).
 - **Export settings…** writes everything Lightswitch stores for you to one text file: the switches,
   colors, scenes, hotkeys, the HDR for programs list, the scenes by time and the other options. The
-  file holds your devices' serial numbers, the names and addresses of your smart lights and the full
-  paths of the pictures you chose, so look through it before you post it anywhere. It doesn't
+  file holds your devices' serial numbers, the names of the displays and sound devices in your scenes,
+  the names and addresses of your smart lights and the full paths of the pictures you chose, so look through it before you post it anywhere. It doesn't
   include:
   - the keys of Hue and Nanoleaf lights, because anyone who has them could control the lights (on
     another PC, pair them again under Smart lights), and what each smart light showed before;
@@ -843,7 +882,8 @@ service) may then not work from Lightswitch. Starting at sign-in uses a normal p
     [PawnIO.Modules](https://github.com/namazso/PawnIO.Modules/releases) in the same folder as
     `lsw-sensors.exe`. The helper then reads the CPU's own sensor.
   - **The helper:** reading these sensors needs administrator rights, so a small separate program,
-    `lsw-sensors.exe`, does it. It never sets a fan's speed. Lightswitch itself only reads what the
+    `lsw-sensors.exe`, does it. It sets a fan's speed only if you turned on Fan control (Beta) and
+    chose Quieter or Cooler. Lightswitch itself only reads what the
     helper publishes and sends it nothing.
   - **Resetting the screen's USB port:** the helper also resets the Lian Li Universal Screen's USB
     port when the screen drops off USB (see [If the screen freezes or is not

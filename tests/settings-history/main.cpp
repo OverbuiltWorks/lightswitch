@@ -260,6 +260,22 @@ static void ListDevices()
         test_list(d);
 }
 
+/// `all`: with displays and sound in it too, where the version knows of them (the others skip those lines)
+static void SaveScene(Engine& e, const std::wstring& name, bool with_switches = true, bool all = false)
+{
+#ifdef HAS_SceneContents
+    SceneContents c;
+    c.with_switches = with_switches;
+    if (all) {
+        c.parts.display = scene_parts::DisplayPart { true, { { L"\\\\?\\DISPLAY#A\t1", L"Left = \u6E2C", 40, {} }, { L"b", L"Right", {}, 65 } } };
+        c.parts.audio = scene_parts::AudioPart { L"{0.0.0.00000000}.{a}", L"Speakers", 35, false };
+    }
+    e.SavePreset(name, c);
+#else
+    e.SavePreset(name, with_switches);
+#endif
+}
+
 static void FillLighting(int n)
 {
     Engine e(nullptr, 0, true);
@@ -315,15 +331,15 @@ static void FillLighting(int n)
     e.SetKeyColors(devices[3].zones[0].key, { 0xFF0000, keycolors::none, 0x00FF00u + unsigned(n), 0x000000 });
 #endif
     e.SetMaster(true);
-    e.SavePreset(L"Evening \u6E2C\u8A66");
+    SaveScene(e, L"Evening \u6E2C\u8A66");
     e.SetGroupLook(Group::Memory, std::nullopt);
     e.SetDeviceOn(devices[1].key, false);
-    e.SavePreset(L"A scene, with = and | and \\");
+    SaveScene(e, L"A scene, with = and | and \\", true, true);
     e.ApplyPreset(L"Evening \u6E2C\u8A66");
 #ifdef HAS_ReadyScenes
     // Scenes of colors, saved with the switches as "Evening" has them: they come after it in the
     // list, so an earlier version, which applies the switches too, ends up with the same ones
-    e.SavePreset(L"Only colors", false);
+    SaveScene(e, L"Only colors", false);
     e.CopyPreset(ready_scenes::Reference(ready_scenes::All()[4]), L"Ocean \u6E2C");
 #endif
 #ifdef HAS_SetKeyColors
@@ -429,6 +445,10 @@ static void Dump()
     Out("#has", std::string("scene"));
     // Each scene applied as this version understands it (the private hive is a copy: see run.sh)
     ListDevices();
+#ifdef HAS_SceneContents
+    // (a scene of an earlier version asks for nothing but its lighting)
+    e.SetSceneParts([](const scene_parts::Parts& p) { return p.display && p.audio && p.display->hdr == true && p.display->levels.size() == 2 && p.audio->volume == 35; });
+#endif
     for (const auto& name : e.ListPresets()) {
         Out("scene/" + U8(name), (long long)(e.ApplyPreset(name)));
         for (const auto& [k, v] : test_state().values)
@@ -534,8 +554,8 @@ int wmain(int argc, wchar_t** argv)
         Look look;
         look.color = 0x112233;
         e.SetLook(look);
-        e.SavePreset(L"\u00DCber Nacht", true);
-        e.SavePreset(L"Evening", true);
+        SaveScene(e, L"\u00DCber Nacht");
+        SaveScene(e, L"Evening");
         printf("%d ", e.RenamePreset(L"Evening", L"evening"));
         printf("%d ", e.RenamePreset(L"\u00DCber Nacht", L"\u00FCber Nacht"));
         printf("%s\n", list().c_str());

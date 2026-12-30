@@ -46,7 +46,7 @@ HMENU Resource()
     Add(settings, Popup({ CMD_AUTO_DARK, CMD_MONITOR_DARK, CMD_LIGHTING_TRAY, CMD_MEMORY_TEMPS }));
     Add(settings, Popup({ CMD_AUDIO_REMEMBER, CMD_AUDIO_TRAY }));
     Add(settings, Popup({ CMD_EXPORT_SETTINGS, CMD_IMPORT_SETTINGS }));
-    Add(settings, Popup({ CMD_EXPERIMENTAL_MONITORS }));
+    Add(settings, Popup({ CMD_EXPERIMENTAL_MONITORS, CMD_EXPERIMENTAL_FANS }));
     HMENU menu = Popup({ CMD_HDR, CMD_MONITORS, CMD_LIGHTING_PAGE, CMD_AUDIO_PAGE, 0 });
     Add(menu, settings);
     Add(menu, Popup({ CMD_GUIDE, CMD_SELFTEST }));
@@ -97,10 +97,11 @@ int MenusTests()
     for (State hdr : states)
         for (State lights : states)
             for (State screen : states)
-                for (int bits = 0; bits < 16; bits++) {
+                for (int bits = 0; bits < 64; bits++) {
                     menus::Shape s;
                     s.hdr = hdr, s.lights = lights, s.screen = screen;
                     s.audio_has_icon = bits & 1, s.lighting_has_icon = bits & 2, s.sensors_missing = bits & 4, s.sensors_on = bits & 8;
+                    s.fans = bits & 16, s.helper_busy = bits & 32;
                     HMENU button = menus::ForButton(source, s), icon = menus::ForIcon(source, s, lights == State::Never ? nullptr : Popup({ 0x6000 }));
                     Check(Tidy(button) && Tidy(icon), "no empty submenu or stray separator");
                     for (HMENU m : { button, icon }) {
@@ -112,6 +113,9 @@ int MenusTests()
                                   && Has(m, CMD_MISSING_SCREEN) == (screen != State::Here),
                               "the stats page: in its place, greyed while the screen is away, or listed");
                         Check(Has(m, CMD_AUTO_DARK) == (lights != State::Never) && Has(m, CMD_MONITOR_DARK) == (lights != State::Never) && Has(m, CMD_MISSING_LIGHTS) == (lights != State::Here), "lighting options");
+                        Check(Has(m, CMD_EXPERIMENTAL_FANS) && Greyed(m, CMD_EXPERIMENTAL_FANS) == (s.sensors_missing || s.helper_busy)
+                                  && bool(GetMenuState(m, CMD_EXPERIMENTAL_FANS, MF_BYCOMMAND) & MF_CHECKED) == s.fans,
+                              "Fan control (Beta): always there, ticked only while it is unlocked, greyed without the helper");
                         Check(!s.lighting_has_icon || Has(m, CMD_LIGHTING_TRAY), "the lighting icon's switch stays while there is that icon");
                         Check(s.sensors_missing || !s.sensors_on || Has(m, CMD_MEMORY_TEMPS), "a sensor helper that was installed can be removed");
                     }

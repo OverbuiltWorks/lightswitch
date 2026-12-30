@@ -32,6 +32,7 @@ build() {
   [ -f "$src/Lightswitch/lighting/ReadyScenes.hpp" ] && flags+=(-DHAS_ReadyScenes)
   [ -f "$src/Lightswitch/lighting/net/SmartStore.hpp" ] && flags+=(-DHAS_SmartStore)
   for f in SetHeatRange SetKeyColors; do grep -q "void $f(" "$src/Lightswitch/lighting/Lighting.hpp" && flags+=("-DHAS_$f"); done
+  grep -q "struct SceneContents" "$src/Lightswitch/lighting/Lighting.hpp" && flags+=(-DHAS_SceneContents)
   grep -q "void FinishImport()" "$src/Lightswitch/SettingsFile.hpp" && flags+=(-DHAS_FinishImport)
   grep -q "enum class Trigger" "$src/Lightswitch/SceneTimes.hpp" && flags+=(-DHAS_Trigger)
   for f in "$here/main.cpp" "$obj/Settings.cpp" "$obj/Lighting.cpp" "$obj/SettingsFile.cpp"; do

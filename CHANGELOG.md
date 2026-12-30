@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.14.0 (beta) - 2026-12-30
+
+### New
+
+- **Scenes for lighting, display and sound:** when you save or update a scene, you choose what it
+  changes. **Change lighting** is what scenes did so far. **Change display** saves each display's
+  brightness and whether HDR is on. **Change audio** saves the playback device, its volume and mute.
+  Your existing scenes still change only the lighting. If a display or sound device isn't connected,
+  the rest of the scene applies and Lightswitch tells you. Scenes now also work on a PC without RGB
+  lighting.
+- **Fan control (Beta):** under **Experimental** in the settings menu, off by default. It sets the CPU
+  and case fans by temperature on some motherboards with an ITE sensor chip, in the installed copy
+  only. It has only been tested on simulated hardware so far. Turning it on explains the risks, asks
+  for administrator rights and changes no fan until you choose **Quieter** or **Cooler**. If the CPU
+  temperature can't be read, the motherboard gets its fans back within seconds.
+- **`lsw`:** `lsw scenes` shows what each scene changes, `lsw display` and `lsw audio` read and set
+  displays and sound, and `lsw status all` prints everything. New exit codes are 9, 10 and 11. The
+  existing commands and codes are the same.
+
+### Changed
+
+- **Case and CPU fans** is now under **Experimental**, below **Fan control (Beta)**.
+- **Scenes by time and event:** an entry's **Sound** and **Mic** are set after its scene, so they count
+  if the scene has a sound device too.
+
 ## 0.13.2 (beta) - 2026-12-29
 
 ### Fixed

@@ -3,15 +3,18 @@
 #ifndef PRESETS_HPP_
 #define PRESETS_HPP_
 
+#include "SceneRun.hpp"
 #include "lighting/Lighting.hpp"
 
 #include <functional>
+#include <optional>
+#include <string>
 
 /**
  * The scenes menu, shown from the tray menu ("Scenes") and from the Lighting page ("Scenes…"): the
  * saved scenes (click to apply), the ready-made ones with a swatch of their colors, Undo after one
- * that only set colors, saving the current lighting, and Update / Rename / Save a copy / Delete
- * submenus. Commands come back through the main window's WM_COMMAND.
+ * that set lighting, saving what is set now, and Update / Rename / Save a copy / Delete submenus.
+ * Saving and updating ask what the scene is to change: lighting, displays, sound. Commands come back through the main window's WM_COMMAND.
  */
 namespace presets_ui {
 
@@ -38,14 +41,22 @@ constexpr MenuFit FitMenu(size_t saved, size_t ready, size_t rows)
 }
 
 /// A new popup menu with the current presets (the caller destroys it; the swatches belong to this
-/// module). `dpi`: of the display it opens on.
-HMENU BuildMenu(lighting::Engine& engine, UINT dpi);
+/// module). `dpi`: of the display it opens on. `lights` false: this PC has never had any, so the
+/// ready-made scenes, which are colors, are left out.
+HMENU BuildMenu(lighting::Engine& engine, UINT dpi, bool lights = true);
+using scene_run::Now;
+
+/// What the rows say they would save: "Brightness of 2 displays, HDR on"; empty: nothing to save
+std::wstring DisplayText(const std::optional<lighting::scene_parts::DisplayPart>& part);
+std::wstring AudioText(const std::optional<lighting::scene_parts::AudioPart>& part);
+
 /// Save, rename and delete ask something first (a name or a confirmation)
 bool OpensDialog(UINT id);
 /// Handles a command from that menu (asks for names and confirmations); false: not one of ours
 /// (`rules_changed`: the scenes by time and event were rewritten, for a scene renamed; `notice`:
-/// something to tell the user, for a scene that lit nothing)
-bool Handle(UINT id, HWND owner, lighting::Engine& engine, const std::function<void()>& rules_changed,
+/// something to tell the user, for a scene that lit nothing or lacks something; `now`: what is set,
+/// for a scene that is saved)
+bool Handle(UINT id, HWND owner, lighting::Engine& engine, const std::function<Now()>& now, const std::function<void()>& rules_changed,
             const std::function<void(const std::wstring&)>& notice);
 /// What to tell the user about a scene that was applied; empty: nothing, the lights show it
 std::wstring NoticeFor(lighting::SceneResult result, const lighting::Engine& engine);
