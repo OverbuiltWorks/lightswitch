@@ -46,6 +46,7 @@ add_executable(Lightswitch
                FlyoutPage.hpp
                Audio.hpp
                AudioChoices.hpp
+               AudioReads.hpp
                AudioInterfaces.hpp
                NovaLite.hpp
                NovaLite.cpp
@@ -65,6 +66,7 @@ add_executable(Lightswitch
                Menus.cpp
                Presets.hpp
                Presets.cpp
+               FanMenu.cpp
                FanOptIn.hpp
                RemoteTargets.hpp
                SceneRun.hpp
@@ -210,7 +212,7 @@ if(NOT MSVC)
                                 lighting/net/SmartStore.cpp lighting/net/Udp.cpp PROPERTIES COMPILE_OPTIONS -Os)
     # So does it for windows opened now and then, reports, the settings file and updates: what they wait for is a person,
     # the disk or the network. (Not what draws the flyout, runs the lights or listens to the sound.)
-    set_source_files_properties(About.cpp DarkWindow.cpp FirstRun.cpp HdrPrograms.cpp Hotkeys.cpp InfoWindow.cpp KeyColorsWindow.cpp Lang.cpp
+    set_source_files_properties(About.cpp DarkWindow.cpp FanMenu.cpp FirstRun.cpp HdrPrograms.cpp Hotkeys.cpp InfoWindow.cpp KeyColorsWindow.cpp Lang.cpp
                                 LightingSetup.cpp LimitedStart.cpp Main.cpp Menus.cpp Presets.cpp Remote.cpp SceneTimes.cpp
                                 ScreenBackground.cpp SelfTest.cpp SessionWatch.cpp Settings.cpp SettingsFile.cpp ShellRun.cpp Theme.cpp
                                 TrayTip.cpp Update.cpp UpdateCore.cpp UpdateFiles.cpp UpdateNet.cpp UpdateWatch.cpp UpdateWindow.cpp

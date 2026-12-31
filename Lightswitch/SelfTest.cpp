@@ -582,7 +582,7 @@ int RenderFlyoutPreviews(const std::wstring& dir)
             settings::FanControl fans;
             fans.unlocked = fans.other_program = true;
             fans.profile = 1;
-            tray_menu::FillFans(menu, fans, true, false);
+            tray_menu::FillFans(menu, fans, true, true, false);
             if (HMENU inside = GetSubMenu(menu, place_of(menu, CMD_HOTKEYS)); inside && place_of(inside, CMD_FANS_BOARD) >= 0) {
                 ok &= flyout.RenderMenuPreview((dir + L"\\tray-menu-fans.png").c_str(), 144, true, inside, place_of(inside, CMD_FANS_BOARD));
                 ok &= flyout.RenderMenuPreview((dir + L"\\tray-menu-fans-light.png").c_str(), 144, false, inside, place_of(inside, CMD_FANS_BOARD));

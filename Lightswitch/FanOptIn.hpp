@@ -3,7 +3,7 @@
 #ifndef FANOPTIN_HPP_
 #define FANOPTIN_HPP_
 
-#include <optional>
+#include <string>
 
 /**
  * "Fan control (Beta)" under Experimental: what a click on it does, and what became of it. The tray
@@ -48,7 +48,7 @@ enum class Outcome
     CantBeUsed,    ///< this PC has no chip or board it knows, or the chip didn't answer: it stays locked
     NotAllowed,    ///< no administrator rights
     Unfinished,    ///< the helper is still at it after a minute
-    Failed,        ///< anything else: FansDone says what
+    Failed,        ///< anything else: Text says what
 };
 /// `unlocked`: read again afterwards. What it says counts, not what was asked for.
 constexpr Outcome Judge(bool wanted, bool unlocked, bool sensors_on, bool started, unsigned long exit_code)
@@ -61,6 +61,14 @@ constexpr Outcome Judge(bool wanted, bool unlocked, bool sensors_on, bool starte
         return exit_code == kNoFans ? Outcome::CantBeUsed : Outcome::Failed;
     return !unlocked && exit_code == 0 ? Outcome::Off : Outcome::Failed;
 }
+
+/// It is as it was asked for; else what is said is a warning
+constexpr bool Went(Outcome outcome) { return outcome <= Outcome::Off; }
+
+/// What the user is told (FanMenu.cpp): of fan control turned on or off (`wanted`), and of a choice of who
+/// runs the fans that didn't go through
+std::wstring Text(Outcome outcome, bool wanted, unsigned long exit_code);
+std::wstring ProfileProblem(bool started, unsigned long exit_code);
 
 } // namespace fan_opt_in
 

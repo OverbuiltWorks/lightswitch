@@ -202,6 +202,13 @@ void KeyTests()
         }
     Check(n == 8 && keys.size() == n, "every button has a key of its own");
     Check(with[5] == L"&Save" && with[7] == L"12" && with[8] == L"设置", "a key that is there stays, and a text without letters is left alone");
+    for (const bool new_scene : { true, false }) {
+        const auto t = presets_ui::TextsFor(new_scene);
+        std::set<wchar_t> own;
+        for (const wchar_t* text : { t.lighting, t.switches, t.display, t.audio, t.save })
+            own.insert(KeyOf(text));
+        Check(own.size() == 5 && !own.count(0), "Save scene and Update scene: no two with the same access key");
+    }
     Check(with[1] == L"&Identify" && WithoutKey(with[0]) == L"Switch on", "the first letter where it is free; the words stay the same");
     Check(WithKeys({ L"A", L"a" })[1] == L"a", "no letter twice");
     Check(WithoutKey(L"Black && white") == L"Black & white" && KeyOf(L"Black && white") == 0, "an ampersand that is meant");

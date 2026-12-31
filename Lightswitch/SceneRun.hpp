@@ -179,12 +179,21 @@ public:
         }
     }
 
+    /// HDR is as the scene wants it on every display that has it. (Windows' state of the PC says "on" when it is
+    /// on for any of them.)
+    static bool HdrMatches(bool want, const Seen& now)
+    {
+        if ((now.hdr == hdrctl::State::On) != want)
+            return false;
+        return !want || std::none_of(now.displays.begin(), now.displays.end(), [](const auto& d) { return d.hdr_state == hdrctl::State::Off; });
+    }
+
     /// Whether something the scene names can't be had with the displays there are
     static bool Lacks(const DisplayPart& part, const Seen& now)
     {
         if (part.hdr == true && now.hdr == hdrctl::State::Unavailable && !now.switching)
             return true;
-        const bool settled = !now.switching && (!part.hdr || *part.hdr == (now.hdr == hdrctl::State::On));
+        const bool settled = !now.switching && (!part.hdr || HdrMatches(*part.hdr, now));
         return std::any_of(part.levels.begin(), part.levels.end(), [&](const DisplayLevel& want) {
             const auto* d = Find(now.displays, want.key);
             // (which control it has is known once HDR is as the scene wants it)
@@ -193,6 +202,9 @@ public:
     }
 
     bool Waiting() const { return hdr || !levels.empty(); }
+
+    /// HDR was switched some other way since the scene came on: that stands, whatever is still to come
+    void HdrByHand() { asked = true; }
 
     /// What can be done now: asked at the start, and whenever the displays or HDR have changed
     Due Take(const Seen& now)
@@ -204,14 +216,20 @@ public:
         }
         if (!Waiting() || now.switching)
             return due;
-        if (hdr && *hdr != (now.hdr == hdrctl::State::On)) {
+        if (hdr && !HdrMatches(*hdr, now)) {
             // (no display with HDR: it may be a monitor waking up)
             if (!asked && now.hdr != hdrctl::State::Unavailable) {
                 asked = true;
                 due.hdr = hdr;
+                return due;
             }
-            return due;
+            // (on for some: those get their brightness, and one that was refused doesn't hold them up)
+            if (*hdr != (now.hdr == hdrctl::State::On))
+                return due;
         }
+        // As the scene wants it: from here on it is the user's to change, even while a display is waited for
+        if (now.hdr != hdrctl::State::Unavailable)
+            asked = true;
         std::erase_if(levels, [&](const Level& l) {
             const auto* d = Find(now.displays, l.key);
             // (a list from before HDR was switched says what the display had then)
@@ -227,7 +245,7 @@ public:
 
 private:
     std::optional<bool> hdr; ///< the state the levels are for
-    bool asked = false;      ///< it has been switched once: refused, it isn't tried again and again
+    bool asked = false;      ///< it has been switched once, or was so already: never again for this scene
     uint64_t until = 0;
     std::vector<Level> levels;
 
@@ -237,6 +255,36 @@ private:
         return it != displays.end() ? &*it : nullptr;
     }
 };
+
+/// What Begin did
+struct Begun
+{
+    bool all = true;                ///< everything the scene names is there
+    std::optional<AudioPart> again; ///< the sound, to be set once more after the devices have been read anew
+};
+
+/**
+ * What of a scene is done at once: the sound is set, and what the displays need is noted in `displays`. A
+ * scene may come on in the middle of a message that lsw waits for, so nothing here switches HDR, draws, or
+ * talks to the taskbar: that follows from the message loop (Displays::Take, SetAudio with `again`).
+ * `known`: the displays have been detected, so one that isn't there is missing.
+ */
+template <typename Service>
+Begun Begin(const lighting::scene_parts::Parts& parts, Service* sound, Displays& displays, const Displays::Seen& now, bool known)
+{
+    Begun begun;
+    if (parts.audio) {
+        begun.all = sound && SetAudio(*parts.audio, *sound);
+        // (whose volume a headset takes is seen only when the devices are read)
+        if (sound && sound->ReadOwed())
+            begun.again = parts.audio;
+    }
+    if (parts.display) {
+        begun.all &= !known || !Displays::Lacks(*parts.display, now);
+        displays.Start(*parts.display, now.tick);
+    }
+    return begun;
+}
 
 } // namespace scene_run
 

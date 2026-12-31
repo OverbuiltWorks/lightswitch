@@ -54,6 +54,9 @@ add_executable(lightswitch-tests
                screen-port-tests.cpp
                scene-hotkeys-tests.cpp
                remote-tests.cpp
+               ../Lightswitch/Remote.cpp
+               ../Lightswitch/Remote.hpp
+               ../Lightswitch/FanMenu.cpp
                monitor-switch-tests.cpp
                display-tests.cpp
                ../Lightswitch/HdrWatch.hpp

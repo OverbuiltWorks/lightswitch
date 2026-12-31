@@ -342,6 +342,16 @@ static void FillLighting(int n)
     SaveScene(e, L"Only colors", false);
     e.CopyPreset(ready_scenes::Reference(ready_scenes::All()[4]), L"Ocean \u6E2C");
 #endif
+#ifdef HAS_SceneContents
+    // A scene without lighting: a version that knows only lighting must not take it for one and change the
+    // lights (compare.py: it can't read it there, and leaves every look and switch as it is)
+    {
+        SceneContents c;
+        c.parts.lighting = false;
+        c.parts.audio = scene_parts::AudioPart { L"{0.0.0.00000000}.{b}", L"Headphones", 20, true };
+        e.SavePreset(L"Only sound", c);
+    }
+#endif
 #ifdef HAS_SetKeyColors
     e.SetKeyColors(devices[1].zones[0].key, { keycolors::none, 0xABCDEF });
 #endif
@@ -447,7 +457,11 @@ static void Dump()
     ListDevices();
 #ifdef HAS_SceneContents
     // (a scene of an earlier version asks for nothing but its lighting)
-    e.SetSceneParts([](const scene_parts::Parts& p) { return p.display && p.audio && p.display->hdr == true && p.display->levels.size() == 2 && p.audio->volume == 35; });
+    e.SetSceneParts([](const scene_parts::Parts& p) {
+        if (!p.lighting)
+            return !p.display && p.audio && p.audio->volume == 20 && p.audio->muted == true;
+        return p.display && p.audio && p.display->hdr == true && p.display->levels.size() == 2 && p.audio->volume == 35;
+    });
 #endif
     for (const auto& name : e.ListPresets()) {
         Out("scene/" + U8(name), (long long)(e.ApplyPreset(name)));

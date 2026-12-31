@@ -117,6 +117,12 @@ inline std::wstring VolumeText(const audio::Device& d)
     return !d.has_volume ? std::wstring(L"volume not known") : L"volume " + std::to_wstring(d.volume) + L"%" + (d.muted ? L", muted" : L"");
 }
 
+/// A device a person can choose now: a headset that is switched off isn't, though Windows still lists it
+template <typename Service> bool CanPlay(const audio::Device& d, const Service& service)
+{
+    return d.state == audio::State::Active && !service.SwitchedOff(d.id);
+}
+
 /// The default playback device in a line
 template <typename Service> std::wstring AudioLine(const Service& service)
 {
@@ -130,7 +136,7 @@ template <typename Service> std::wstring AudioLines(const Service& service)
     std::wstring text = L"Audio: " + AudioLine(service) + L"\n";
     std::wstring devices;
     for (const auto& d : service.Get().outputs)
-        if (d.state == audio::State::Active)
+        if (CanPlay(d, service) || d.default_audio)
             devices += (d.default_audio ? L"  * " : L"    ") + NameOf(d) + L"\n";
     return devices.empty() ? text : text + L"Playback devices (* the default)\n" + devices;
 }
@@ -141,16 +147,16 @@ template <typename Service> Answer DoAudio(const Request& request, Service& serv
     if (request.verb == Verb::AudioDevice) {
         std::vector<std::wstring> ids, full, brief;
         for (const auto& d : service.Get().outputs)
-            if (d.state == audio::State::Active) {
+            if (CanPlay(d, service)) {
                 ids.push_back(d.id);
                 full.push_back(NameOf(d));
-                brief.push_back(d.name);
+                brief.push_back(InLowerCase(d.name));
             }
         bool several = false;
         auto i = Meant(full, request.name, several);
         if (!i) // ("Speakers" alone, where only one is called that)
             for (size_t n = 0; n < brief.size(); n++)
-                if (InLowerCase(brief[n]) == InLowerCase(request.name) && std::count(brief.begin(), brief.end(), brief[n]) == 1)
+                if (brief[n] == InLowerCase(request.name) && std::count(brief.begin(), brief.end(), brief[n]) == 1)
                     i = n;
         if (!i)
             return several ? Answer::SeveralTargets : Answer::NoSuchTarget;

@@ -630,7 +630,8 @@ void OptInTests()
 /// fan back in time, and nothing is written while it stays out
 void DropoutTests()
 {
-    bool all_back = true, in_time = true, quiet = true, again = true, right = true;
+    bool all_back = true, in_time = true, quiet = true, again = true, right = true, blind_quiet = true;
+    int tested = 0;
     for (Profile profile : { Profile::Quieter, Profile::Cooler })
         for (int after = 5; after < 65; after += 4)
             for (bool whole_reading : { false, true }) { // the temperature alone, or the chip's readings altogether
@@ -640,6 +641,7 @@ void DropoutTests()
                 p.Rounds(after, now);
                 if (p.driver->state != Driver::State::Driving)
                     continue;
+                tested++;
                 const uint64_t out_since = now;
                 auto out = [&](bool gone) {
                     if (whole_reading)
@@ -648,26 +650,34 @@ void DropoutTests()
                         w.chip.no_temperature = gone;
                 };
                 out(true);
-                while (p.driver->state == Driver::State::Driving && now - out_since < 60000)
+                while (p.driver->state == Driver::State::Driving && now - out_since < 60000) {
+                    const uint32_t before = w.chip.written;
                     p.Rounds(1, now);
+                    // (the round that gives the fans back writes, and none before it)
+                    blind_quiet = blind_quiet && (p.driver->state != Driver::State::Driving || w.chip.written == before);
+                }
                 in_time = in_time && now - out_since <= p.timing.blind + p.timing.round;
                 bool back = p.driver->reason == Reason::NoTemperature && w.Settled();
                 for (int i = 0; i < 5; i++)
                     back = back && sim::Automatic(w.chip, i);
                 all_back = all_back && back;
+                const uint32_t given_back = w.chip.written;
                 for (int i = 0; i < 25; i++) { // (a try to take them again may come by: it finds no temperature)
                     p.Rounds(1, now);
                     for (int fan = 0; fan < 5; fan++)
                         quiet = quiet && sim::Automatic(w.chip, fan);
                 }
+                quiet = quiet && w.chip.written == given_back;
                 out(false);
                 p.Rounds(80, now);
                 again = again && p.driver->state == Driver::State::Driving;
                 right = right && p.driver->End(Reason::Stopped) && !w.chip.wrong;
             }
+    Check(tested >= 40, "a sensor that drops out: nearly every one of the 60 cases was driving the fans before it");
+    Check(blind_quiet, "no fan is set by a temperature that isn't there");
     Check(in_time, "a sensor that drops out: given back within seconds");
     Check(all_back, "every fan is the board's then");
-    Check(quiet, "and stays so while there is no temperature");
+    Check(quiet, "and stays so while there is no temperature, without one write to the chip");
     Check(again, "once it is back the fans are run again");
     Check(right, "no other register written");
 }

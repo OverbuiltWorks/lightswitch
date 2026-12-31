@@ -305,6 +305,7 @@ bool AskScene(HWND owner, SceneForm& form, const std::wstring& displays, const s
         std::wstring shown = form.name;
         label = lang::Fill(T(L"Update “%1” with the current settings:"), { shown });
     }
+    const SceneFormTexts texts = TextsFor(form.new_scene);
     const short top = form.new_scene ? 42 : 32; // under the name
     t.Dword(DS_SETFONT | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU);
     t.Dword(0);
@@ -323,11 +324,11 @@ bool AskScene(HWND owner, SceneForm& form, const std::wstring& displays, const s
         t.Item(BS_AUTOCHECKBOX | WS_TABSTOP, 8, y, 244, 12, WORD(id), 0x0080, text);
         t.Item(SS_LEFT | SS_NOPREFIX | SS_ENDELLIPSIS, 20, short(y + 12), 232, 10, WORD(note_id), 0x0082, note.c_str());
     };
-    row(top, id_lighting, T(L"Change &lighting"), id_lighting_note, T(L"Colors, effects and brightness of your lights")); // lang: a box to tick: the scene sets the lights
-    t.Item(BS_AUTOCHECKBOX | WS_TABSTOP, 20, short(top + 23), 232, 12, id_switches, 0x0080, T(L"Also &remember which devices are on"));
-    row(short(top + 39), id_display, T(L"Change &display"), id_display_note, displays.empty() ? std::wstring(T(L"No display here can be adjusted right now")) : displays); // lang: a box to tick: the scene sets the displays
-    row(short(top + 65), id_audio, T(L"Change &audio"), id_audio_note, sound.empty() ? std::wstring(T(L"There is no playback device right now")) : sound); // lang: a box to tick: the scene sets the sound
-    t.Item(BS_DEFPUSHBUTTON | WS_TABSTOP, 148, short(top + 93), 50, 14, IDOK, 0x0080, form.new_scene ? T(L"&Save") : T(L"&Replace"));
+    row(top, id_lighting, texts.lighting, id_lighting_note, T(L"Colors, effects and brightness of your lights"));
+    t.Item(BS_AUTOCHECKBOX | WS_TABSTOP, 20, short(top + 23), 232, 12, id_switches, 0x0080, texts.switches);
+    row(short(top + 39), id_display, texts.display, id_display_note, displays.empty() ? std::wstring(T(L"No display here can be adjusted right now")) : displays);
+    row(short(top + 65), id_audio, texts.audio, id_audio_note, sound.empty() ? std::wstring(T(L"There is no playback device right now")) : sound);
+    t.Item(BS_DEFPUSHBUTTON | WS_TABSTOP, 148, short(top + 93), 50, 14, IDOK, 0x0080, texts.save);
     t.Item(BS_PUSHBUTTON | WS_TABSTOP, 202, short(top + 93), 50, 14, IDCANCEL, 0x0080, T(L"Cancel"));
     t.Align();
     modal::Scope scope;

@@ -353,8 +353,8 @@ them back.
 **Who gives them back.**
 
 1. The worker, the process that sets the fans, gives them back when it is told to stop, before the
-   PC sleeps or shuts down, at 90 °C, when the temperature can't be read for 6 seconds or hasn't
-   changed for 5 minutes, when a fan stops, when any register isn't as it left it (another program,
+   PC sleeps or shuts down, at 90 °C, when the temperature can't be read for 6 seconds (no fan
+   is set meanwhile) or hasn't changed for 5 minutes, when a fan stops, when any register isn't as it left it (another program,
    or the board), and when its guard has gone or shows no sign of life for 8 seconds.
 2. The guard, the service's process, does it as soon as the worker has ended for any reason, or when
    the worker shows no sign of life for 8 seconds. In that case the guard ends it.

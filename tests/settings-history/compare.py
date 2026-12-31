@@ -77,6 +77,10 @@ def expected(name, value, reader):
     return [value]
 
 
+no_lighting = 'scene/Only sound'
+no_lighting_seen = set()  # who read one
+
+
 def same(step, writer, reader, wrote, read):
     """What `writer` had is what `reader` reads, for the kinds both know"""
     global checks
@@ -91,6 +95,14 @@ def same(step, writer, reader, wrote, read):
             continue
         checks += 1
         a, b = wrote[1].get(name), read[1].get(name)
+        if name == no_lighting:
+            # (applied by the version that knows it; a version before it reads no scene there. What it left
+            # of the looks and switches is compared below, as for every scene)
+            for version, said in ((writer, a), (reader, b)):
+                if said != ('1' if version == new else '0'):
+                    problems.append(f'{step}: a scene without lighting: {version} says {said!r}')
+            no_lighting_seen.add(reader)
+            continue
         if a == b:
             continue
         if b in expected(name, a, reader):
@@ -216,6 +228,12 @@ for old in tags:
     gone = sorted(set(r) - set(after))
     if gone:
         known.setdefault(f'{old} deleted when its user changed the same thing', set()).update(gone)
+
+# (a scene without lighting came by every version, or nothing was said of it)
+for version in (new, *tags):
+    checks += 1
+    if version not in no_lighting_seen:
+        problems.append(f'{version} was never given a scene without lighting')
 
 # Scenes whose names differ in the case of an accented or Cyrillic letter only
 checks += 1

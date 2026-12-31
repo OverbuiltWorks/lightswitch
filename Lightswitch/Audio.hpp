@@ -250,6 +250,12 @@ public:
     /// The device UnsetDefault would give the role to (for the page to say where it goes);
     /// nullptr when there is none
     const Device* UnsetTarget(const std::wstring& id, Role role) const;
+    /**
+     * The devices are still to be read anew after a SetDefault: made while another program waits for
+     * the answer to its message, it only notes what the default is now, and Update reads the rest
+     * after `message`. (A read takes a while, and replaces every device.)
+     */
+    bool ReadOwed() const;
     /// Whether UnsetDefault has another device to give the role to
     bool CanUnset(const std::wstring& id, Role role) const;
     /// Disables or enables the device in Windows (as Sound settings' Disable / Allow does)

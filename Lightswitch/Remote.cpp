@@ -114,6 +114,23 @@ Answer Do(HWND from, const Request& request, lighting::Engine& engine, bool& mov
 
 } // namespace
 
+Reach Following(const Follow& follow)
+{
+    Reach reach;
+    reach.lighting_changed = [follow] { PostMessageW(follow.window, follow.lighting, 0, 0); };
+    reach.displays_changed = [follow] {
+        if (follow.wheel)
+            follow.wheel->brightness_until = 0;
+        PostMessageW(follow.window, follow.displays, 0, 0);
+    };
+    reach.audio_changed = [follow] {
+        if (follow.wheel)
+            follow.wheel->volume_until = 0;
+        PostMessageW(follow.window, follow.audio, 0, 0);
+    };
+    return reach;
+}
+
 LRESULT Carry(HWND from, const COPYDATASTRUCT* data, const Reach& reach)
 {
     const std::optional<Request> request = Read(data);

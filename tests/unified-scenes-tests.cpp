@@ -4,6 +4,7 @@
  * SceneParts.hpp, SceneRun.hpp): that scenes from 0.13 and earlier are what they were, that nothing
  * is changed that wasn't ticked, and what is set, in which order, on displays and devices there aren't. */
 
+#include "AudioReads.hpp"
 #include "HdrWish.hpp"
 #include "SceneRun.hpp"
 #include "lighting/SceneText.hpp"
@@ -198,6 +199,36 @@ void DisplaysOnTheirWay()
     Check(Displays::Lacks({ true, {} }, { sdr_now, State::Unavailable, false, 0 }) && !Displays::Lacks({ false, {} }, { sdr_now, State::Unavailable, false, 0 }),
           "HDR where there is none; to have it off is no trouble");
 
+    // HDR on already, and a display that isn't connected keeps the scene waiting: HDR switched by hand meanwhile
+    // stays as the user has it
+    for (const bool want : { true, false }) {
+        const State as_wanted = want ? State::On : State::Off, other = want ? State::Off : State::On;
+        const std::vector as_it_is { Display(L"a", as_wanted, 80, 30) }, by_hand { Display(L"a", other, 80, 30) };
+        const DisplayPart part { want, { { L"a", L"a", {}, {} }, { L"gone", L"gone", 50, {} } } };
+        d.Start(part, 0);
+        Check(!d.Take({ as_it_is, as_wanted, false, 0 }).hdr && d.Waiting(), "HDR as the scene wants it, and a display to wait for");
+        bool again = false;
+        for (uint64_t tick = 1000; tick < 40000; tick += 1000)
+            again |= d.Take({ by_hand, other, false, tick }).hdr.has_value();
+        Check(!again, "HDR switched by hand after it: not switched back");
+    }
+
+    // Two monitors, HDR on for one of them: Windows says of the PC that it is on
+    const std::vector one_of_two { Display(L"a", State::On, 80, 30), Display(L"b", State::Off, 55, 20) }, both { Display(L"a", State::On, 80, 30), Display(L"b", State::On, 55, 20) };
+    const DisplayPart on_both { true, { { L"a", L"a", {}, 60 }, { L"b", L"b", {}, 70 } } };
+    Check(!Displays::Lacks(on_both, { one_of_two, State::On, false, 0 }), "nothing is missing: the other one can have it too");
+    d.Start(on_both, 0);
+    due = d.Take({ one_of_two, State::On, false, 0 });
+    Check(due.hdr == true && due.levels.empty(), "so it is switched on for the other");
+    due = d.Take({ both, State::On, false, 4000 });
+    Check(!due.hdr && due.levels.size() == 2 && !d.Waiting(), "and both get their brightness");
+    d.Start(on_both, 0);
+    d.Take({ one_of_two, State::On, false, 0 });
+    due = d.Take({ one_of_two, State::On, false, 4000 });
+    Check(!due.hdr && due.levels == Levels { { L"a", Kind::SdrContent, 60 } }, "Windows refused it for that one: asked once, and the first has its brightness all the same");
+    d.Start({ false, {} }, 0);
+    Check(d.Take({ one_of_two, State::On, false, 0 }).hdr == false, "a scene with HDR off takes it from the one that has it");
+
     // A switch refused on the lock screen waits for the desktop: not after a scene wanted it as it is
     hdr_wish::Wish wish;
     wish.Asked(false);
@@ -295,10 +326,72 @@ void SoundSet()
     }
 }
 
+/// HDR switched by hand while the scene still waits for a monitor with HDR to wake up
+void ByHand()
+{
+    Displays d;
+    const std::vector off { Display(L"a", State::Off, 80, 30) };
+    d.Start({ true, {} }, 0);
+    Check(!d.Take({ {}, State::Unavailable, false, 0 }).hdr && d.Waiting(), "a monitor to wait for");
+    d.HdrByHand();
+    Check(!d.Take({ off, State::Off, false, 3000 }).hdr, "switched by hand meanwhile: that stands");
+}
+
+/// The part of a scene that is done at once, also in the middle of a message lsw waits for
+void AtOnce()
+{
+    struct Late : Sound
+    {
+        bool owed = false;
+        bool ReadOwed() const { return owed; }
+    } s;
+    scene_parts::Parts parts;
+    parts.display = DisplayPart { true, { { L"a", L"a", {}, 60 } } };
+    parts.audio = AudioPart { L"h", L"Headphones", 20, false };
+    const std::vector displays { Display(L"a", State::Off, 80, 30) };
+    Displays d;
+    const Displays::Seen now { displays, State::Off, false, 1000 };
+    Begun b = Begin(parts, &s, d, now, true);
+    Check(b.all && !b.again && s.At(L"h")->default_audio && s.At(L"h")->volume == 20, "the sound is set");
+    Check(d.Waiting() && d.Take(now).hdr == true, "HDR isn't: it is still to be switched, from the message loop");
+    Late in_message;
+    in_message.owed = true;
+    b = Begin(parts, &in_message, d, now, true);
+    Check(b.all && b.again == parts.audio, "devices still to be read: the sound is set once more after it");
+    parts.audio->id = L"gone";
+    Check(!Begin(parts, &s, d, now, true).all && d.Waiting(), "a device that isn't there is told, and the displays go on");
+    parts.audio.reset();
+    parts.display->levels.push_back({ L"gone", L"", 5, {} });
+    Check(!Begin(parts, &s, d, now, true).all && Begin(parts, &s, d, now, false).all, "a display that isn't there counts only once they have been detected");
+    parts.display.reset();
+    parts.audio = AudioPart { L"h", L"", {}, {} };
+    Check(!Begin(parts, static_cast<Late*>(nullptr), d, now, true).all, "no sound at all");
+}
+
+/// When everything about the sound devices is read anew
+void WhenRead()
+{
+    audio::Reads reads;
+    Check(reads.May(false) && !reads.Owed(), "any time");
+    {
+        const audio::Reads::Scope outer(reads);
+        Check(!reads.May(false) && reads.Owed(), "not while something goes through them");
+        {
+            const audio::Reads::Scope inner(reads);
+        }
+        Check(!reads.May(false), "nor when only the inner one of two has ended");
+    }
+    Check(reads.Owed() && reads.May(false) && !reads.Owed(), "after it, what was owed");
+    Check(!reads.May(true) && reads.Owed(), "nor while another program waits for an answer");
+}
+
 } // namespace
 
 int UnifiedScenesTests()
 {
+    ByHand();
+    AtOnce();
+    WhenRead();
     EarlierScenes();
     StoredAndRead();
     TakenFromNow();

@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lightswitch contributors
 
 #include "Audio.hpp"
+#include "AudioReads.hpp"
 
 #include "AudioChoices.hpp"
 #include "AudioInterfaces.hpp"
@@ -900,6 +901,7 @@ struct Service::Impl
     /// A fresh read was asked for inside the gap and not yet made: Poll and Check ask again once
     /// the gap is over, so a read that ran while the service was still down is tried again
     bool reread_wanted = false;
+    Reads reads; ///< whether everything may be read anew just now
 
     std::map<std::wstring, DeviceLink> links;                   ///< by device id (active devices)
     /// The inputs that pages asked to Listen to (how many each), and those recorded from meanwhile
@@ -1045,6 +1047,11 @@ struct Service::Impl
 
     void Refresh()
     {
+        if (!reads.May(false)) {
+            signal->Raise(kDevices); // (once whatever goes through the devices now is done with them)
+            return;
+        }
+        const Reads::Scope reading(reads);
         // This is the read asked for; a failure from here on asks again
         reread_wanted = false;
         // (what couldn't be made at the last read may be there now)
@@ -1960,6 +1967,7 @@ struct Service::Impl
     /// Volume and mute of every active device again (Windows reported a change)
     void ReadLevels()
     {
+        const Reads::Scope reading(reads);
         for (auto* list : { &snapshot.outputs, &snapshot.inputs })
             for (auto& device : *list) {
                 if (device.state != State::Active)
@@ -2135,7 +2143,19 @@ struct Service::Impl
                 manual_override[f][role_set] = id;
                 restoring[f][role_set].clear();
             }
-        Refresh();
+        if (reads.May(InSendMessageEx(nullptr) != ISMEX_NOSEND)) {
+            Refresh();
+            return ok;
+        }
+        // Another program waits (lsw), or this came in the middle of a read: only what is known already
+        if (ok)
+            for (auto& d : f == 0 ? snapshot.outputs : snapshot.inputs) {
+                if (role == Role::Audio)
+                    d.default_audio = d.id == id;
+                if (role == Role::Communications || calls_ok)
+                    d.default_comms = d.id == id;
+            }
+        signal->Raise(kDevices);
         return ok;
     }
 
@@ -2629,6 +2649,7 @@ bool Service::Listening(const std::wstring& id) const
 
 bool Service::Poll(bool with_apps, bool& relayout)
 {
+    const Reads::Scope reading(impl->reads);
     relayout = false;
     // A read asked for inside the gap, now due (it runs on the next Update)
     impl->RetryReread();
@@ -2669,6 +2690,11 @@ bool Service::NotSeenOn(const std::wstring& id) const
 bool Service::SetDefault(const std::wstring& id, Role role)
 {
     return impl->SetDefault(id, role);
+}
+
+bool Service::ReadOwed() const
+{
+    return impl->reads.Owed();
 }
 
 bool Service::UnsetDefault(const std::wstring& id, Role role)
@@ -2715,6 +2741,7 @@ void Service::SetNovaSidetone(int level)
 
 bool Service::SetVolume(const std::wstring& id, int percent)
 {
+    const Reads::Scope reading(impl->reads);
     percent = std::clamp(percent, 0, 100);
     Device* device = impl->Find(id);
     auto link = impl->links.find(id);
@@ -2745,6 +2772,7 @@ bool Service::SetVolume(const std::wstring& id, int percent)
 
 bool Service::SetMute(const std::wstring& id, bool mute)
 {
+    const Reads::Scope reading(impl->reads);
     Device* device = impl->Find(id);
     auto link = impl->links.find(id);
     if (!device || link == impl->links.end())
@@ -2762,6 +2790,7 @@ bool Service::SetMute(const std::wstring& id, bool mute)
 
 bool Service::SetAppVolume(const std::wstring& key, int percent)
 {
+    const Reads::Scope reading(impl->reads);
     percent = std::clamp(percent, 0, 100);
     App* app = impl->FindApp(key);
     auto link = impl->app_links.find(key);
@@ -2779,6 +2808,7 @@ bool Service::SetAppVolume(const std::wstring& key, int percent)
 
 bool Service::SetAppMute(const std::wstring& key, bool mute)
 {
+    const Reads::Scope reading(impl->reads);
     App* app = impl->FindApp(key);
     auto link = impl->app_links.find(key);
     if (!app || link == impl->app_links.end())

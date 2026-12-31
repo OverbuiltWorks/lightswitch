@@ -376,23 +376,6 @@ UINT Tray::Track(HMENU popup, HWND owner, POINT at, Anchor anchor)
 
 namespace tray_menu {
 
-namespace {
-
-/// The menu that has this command among its own items: `menu` itself or one under it; or none
-HMENU HolderOf(HMENU menu, UINT command)
-{
-    for (int i = 0, n = GetMenuItemCount(menu); i < n; i++) {
-        if (GetMenuItemID(menu, i) == command)
-            return menu;
-        if (HMENU sub = GetSubMenu(menu, i))
-            if (HMENU holder = HolderOf(sub, command))
-                return holder;
-    }
-    return nullptr;
-}
-
-} // namespace
-
 void FillSettings(HMENU menu, bool helper_busy, bool with_mic_light)
 {
     auto tick = [menu](UINT id, bool on) { CheckMenuItem(menu, id, MF_BYCOMMAND | (on ? MF_CHECKED : MF_UNCHECKED)); };
@@ -461,7 +444,8 @@ void FillSettings(HMENU menu, bool helper_busy, bool with_mic_light)
 
     // Memory temperatures and the CPU fan come from the helper installed beside this program;
     // where there is none, or it can't be trusted, the item is greyed and says why
-    switch (settings::SensorHelperAvailability()) {
+    const settings::SensorHelper helper = settings::SensorHelperAvailability();
+    switch (helper) {
     case settings::SensorHelper::Available:
         // lang: menu lighting options; place temperatures
         set_item(CMD_MEMORY_TEMPS, T(L"Memory &temperatures and CPU fan (asks for administrator rights)"),
@@ -475,44 +459,7 @@ void FillSettings(HMENU menu, bool helper_busy, bool with_mic_light)
                  MFS_DISABLED);
         break;
     }
-    FillFans(menu, settings::GetFanControl(), settings::MemorySensorsInstalled(), helper_busy);
-}
-
-void FillFans(HMENU menu, const settings::FanControl& fans, bool sensors_on, bool helper_busy)
-{
-    // (below the item that turned it on)
-    HMENU target = HolderOf(menu, CMD_EXPERIMENTAL_FANS);
-    if (!target)
-        return;
-    // Made afresh each time, so that it is gone when fan control was locked again
-    for (int i = GetMenuItemCount(target) - 1; i >= 0; i--)
-        if (HMENU sub = GetSubMenu(target, i); sub && GetMenuState(sub, CMD_FANS_BOARD, MF_BYCOMMAND) != UINT(-1))
-            DeleteMenu(target, UINT(i), MF_BYPOSITION);
-    if (!fans.unlocked)
-        return;
-    int at = -1;
-    for (int i = 0, n = GetMenuItemCount(target); i < n && at < 0; i++)
-        if (GetMenuItemID(target, i) == CMD_EXPERIMENTAL_FANS)
-            at = i + 1;
-    HMENU sub = CreatePopupMenu();
-    if (!sub)
-        return;
-    const UINT state = helper_busy ? MF_GRAYED : MF_ENABLED, ours = sensors_on ? state : MF_GRAYED;
-    AppendMenuW(sub, MF_STRING | state, CMD_FANS_BOARD, T(L"&Motherboard (BIOS)")); // lang: the motherboard sets the fans' speed; menu fans
-    AppendMenuW(sub, MF_STRING | ours, CMD_FANS_QUIETER, T(L"&Quieter")); // lang: the fans; menu fans
-    AppendMenuW(sub, MF_STRING | ours, CMD_FANS_COOLER, T(L"&Cooler"));   // lang: the fans run faster; menu fans
-    CheckMenuRadioItem(sub, CMD_FANS_BOARD, CMD_FANS_COOLER, CMD_FANS_BOARD + UINT(sensors_on ? fans.profile : 0), MF_BYCOMMAND);
-    // Why the board runs them although something else is chosen
-    const wchar_t* why = !sensors_on                  ? T(L"Requires Memory temperatures and CPU fan")
-        : !fans.profile || fans.driving || helper_busy ? nullptr
-        : fans.other_program                          ? T(L"Paused: another program controls the fans. Close it, then try again.")
-                                                      : T(L"The motherboard controls the fans right now");
-    if (why) {
-        AppendMenuW(sub, MF_SEPARATOR, 0, nullptr);
-        AppendMenuW(sub, MF_STRING | MF_GRAYED, CMD_FANS_STATE, why);
-    }
-    if (!InsertMenuW(target, UINT(at), MF_BYPOSITION | MF_POPUP, reinterpret_cast<UINT_PTR>(sub), T(L"&Case and CPU fans (asks for administrator rights)"))) // lang: menu experimental
-        DestroyMenu(sub);
+    FillFans(menu, settings::GetFanControl(), helper == settings::SensorHelper::Available, settings::MemorySensorsInstalled(), helper_busy);
 }
 
 } // namespace tray_menu

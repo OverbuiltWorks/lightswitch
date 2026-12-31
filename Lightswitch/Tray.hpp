@@ -139,9 +139,11 @@ namespace tray_menu {
 /// MENU_TRAY resource (see Menus.hpp). `helper_busy`: the sensor helper is being installed or
 /// removed. `with_mic_light`: there is lighting that can show a muted microphone.
 void FillSettings(HMENU menu, bool helper_busy, bool with_mic_light);
-/// The fans' submenu, below the sensor helper's item, while fan control is unlocked (FillSettings
-/// does it); none where that item isn't
-void FillFans(HMENU menu, const settings::FanControl& fans, bool sensors_on, bool helper_busy);
+/// The menu that has this command among its own items: `menu` itself or one under it; or none
+HMENU HolderOf(HMENU menu, UINT command);
+/// The fans' submenu, below "Fan control (Beta)", while that is on and this copy has the helper that
+/// carries the choice out (FillSettings does it); none otherwise
+void FillFans(HMENU menu, const settings::FanControl& fans, bool helper_available, bool sensors_on, bool helper_busy);
 } // namespace tray_menu
 
 /* Notification icon glyphs drawn from Windows' own icon font, so that an icon made at run time

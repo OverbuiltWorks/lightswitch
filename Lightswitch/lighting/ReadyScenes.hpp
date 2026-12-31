@@ -168,6 +168,18 @@ inline std::wstring Shown(const std::wstring& scene)
     return scene;
 }
 
+/// The scenes a list offers to choose from, the saved ones first. The ready ones are colors: a PC that has
+/// never had lights isn't offered them, but for those `in_use` already (stored on another PC, say)
+inline std::vector<std::wstring> ToChoose(const std::vector<std::wstring>& saved, bool lights, const std::vector<std::wstring>& in_use = {})
+{
+    std::vector<std::wstring> list = saved;
+    for (const Scene& s : All())
+        if (const std::wstring ref = Reference(s);
+            lights || std::any_of(in_use.begin(), in_use.end(), [&](const std::wstring& used) { return Resolve(saved, used) == ref; }))
+            list.push_back(ref);
+    return list;
+}
+
 /// The scenes the next/previous scene hotkeys go through: the saved ones, or the ready ones while
 /// nothing is saved
 inline std::vector<std::wstring> ForStepping(const std::vector<std::wstring>& saved)

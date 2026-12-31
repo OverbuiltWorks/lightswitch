@@ -35,6 +35,7 @@ struct Chip
     // Seen from the outside
     uint32_t wrong;             ///< writes that must never happen, counted
     uint32_t wrong_reg;
+    uint32_t written;           ///< every write to a register of the monitoring part
     uint32_t gone;              ///< the driver to it has vanished: every call fails
     uint32_t stuck_temperature, no_temperature, standing;
     uint32_t takes_always;      ///< a duty written while the board runs the fan is kept, which spoils its curve: the worst a chip could do
@@ -239,6 +240,7 @@ private:
     }
     void Write(unsigned reg, uint8_t value)
     {
+        chip.written++;
         for (int i = 0; i < 6; i++) {
             if (reg == control[i]) {
                 if (i >= 4)

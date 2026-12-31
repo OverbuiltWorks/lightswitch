@@ -29,6 +29,13 @@ inline bool Over(uint64_t place, POINT at)
     return at.x >= part(0) && at.y >= part(1) && at.x < part(2) && at.y < part(3);
 }
 
+/// The volume and the brightness the wheel set last count for a moment, as Windows and the displays report
+/// them late. Until then (GetTickCount64); dropped when something else sets them, so the wheel goes on from that
+struct Hold
+{
+    ULONGLONG volume_until = 0, brightness_until = 0;
+};
+
 } // namespace icon_wheel
 
 #endif // ICONWHEEL_HPP_

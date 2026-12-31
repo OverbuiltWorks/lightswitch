@@ -5,6 +5,7 @@
 
 #include "Audio.hpp"
 #include "Brightness.hpp"
+#include "IconWheel.hpp"
 #include "lighting/Lighting.hpp"
 
 #include "RemoteControl.h"
@@ -28,6 +29,17 @@ struct Reach
     std::function<void()> lighting_changed, displays_changed, audio_changed;
     std::function<Answer(Verb)> monitors; ///< carries out what is about them
 };
+
+/// Where a change is told: the main window, by these messages, and what the wheel over an icon remembers
+struct Follow
+{
+    HWND window = nullptr;
+    UINT lighting = 0, displays = 0, audio = 0;
+    icon_wheel::Hold* wheel = nullptr;
+};
+/// A Reach whose changes are posted and never carried out at once: the asker waits for the answer meanwhile.
+/// The wheel goes on from a brightness or volume that lsw set
+Reach Following(const Follow& follow);
 
 /// The main window's WM_COPYDATA. The result is the message's (an Answer; 0 for anything that isn't
 /// a request).

@@ -110,6 +110,12 @@ int ReadyScenesTests()
     Check(ForStepping({ L"Day" }).size() == 1 && ForStepping({}).size() == all.size() && IsReference(ForStepping({})[0]),
           "next and previous: the user's own, or the ready ones when there are none");
 
+    // What a list offers: colors only to a PC that has, or has had, lights
+    const std::vector<std::wstring> two { L"Day", L"Night" };
+    Check(ToChoose(two, true).size() == 2 + all.size() && ToChoose(two, true)[0] == L"Day" && ToChoose({}, true).size() == all.size(), "with lights: the saved ones, then the ready ones");
+    Check(ToChoose(two, false) == two && ToChoose({}, false).empty(), "without: the saved ones alone");
+    Check(ToChoose(two, false, { L"Night", ocean_ref, L"", L"gone" }) == std::vector<std::wstring> { L"Day", L"Night", ocean_ref }, "and one that is in use already, so it doesn't vanish from its row");
+
     // Renaming a saved scene leaves the rules with a ready one of that name alone
     std::vector<scene_times::Rule> rules(1);
     rules[0].scene = kMark + std::wstring(L"ready:ocean");

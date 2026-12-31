@@ -637,6 +637,9 @@ void Driver::Drive(uint64_t now)
                         amiss = Reason::FanStands;
                         break;
                     }
+                    // (the last temperature says nothing any more: no fan is slowed by it meanwhile)
+                    if (t == memsensors::no_temp)
+                        continue;
                     const int want = glide[i].Next(profile, degrees);
                     if (want == percent[i])
                         continue;

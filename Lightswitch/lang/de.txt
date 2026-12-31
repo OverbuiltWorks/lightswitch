@@ -298,59 +298,11 @@ en: Cancel
 de:
 
 # max 250
-en: Fan control (Beta) is on. The motherboard still controls your fans until you choose Quieter or Cooler under Case and CPU fans.
-de:
-
-# max 250
-en: Fan control (Beta) is on, but no fan is set yet. Turn on Memory temperatures and CPU fan under Lighting options, then choose Quieter or Cooler under Case and CPU fans.
-de:
-
-# max 250
-en: Fan control (Beta) is on, but no fan can be set right now. Close other fan control programs, then choose Quieter or Cooler under Case and CPU fans.
-de:
-
-# max 250
-en: Fan control (Beta) is off. The motherboard controls the fans.
-de:
-
-# max 250
-en: Fan control stays off. It needs a motherboard Lightswitch knows with an ITE sensor chip, PawnIO and OpenRGB's sensor module, or the chip didn't respond. No fan was changed.
-de:
-
-# max 250
 en: The motherboard controls the fans again.
 de:
 
 # max 250
 en: Lightswitch now controls the fans based on CPU temperature. The motherboard still controls the pump.
-de:
-
-# max 250
-en: The fans may still be running at the speed Lightswitch set. Restart the PC to return control to the motherboard.
-de:
-
-# max 250
-en: Turn on Memory temperatures and CPU fan first, then try again.
-de:
-
-# max 250
-en: No fans can be controlled right now, so the motherboard still controls them. Close other fan control programs, then try again.
-de:
-
-# max 250
-en: Couldn't change the fan control service. Try again.
-de:
-
-# max 250
-en: The sensor helper didn't finish within a minute. Check Case and CPU fans in the menu, then try again.
-de:
-
-# max 250
-en: Nothing was changed because administrator rights weren't granted.
-de:
-
-# max 250
-en: Couldn't change the fans. Check the diagnostics log for details.
 de:
 
 # max 250
@@ -1095,6 +1047,92 @@ de:
 # ---- Environment.cpp ----
 
 en: RGB memory
+de:
+
+# ---- FanMenu.cpp ----
+
+# the motherboard sets the fans' speed
+en: &Motherboard (BIOS)
+de:
+
+# the fans
+en: &Quieter
+de:
+
+# the fans run faster
+en: &Cooler
+de:
+
+en: Requires Memory temperatures and CPU fan
+de:
+
+en: Paused: another program controls the fans. Close it, then try again.
+de:
+
+en: The motherboard controls the fans right now
+de:
+
+en: &Case and CPU fans (asks for administrator rights)
+de:
+
+# max 250
+en: The fans may still be running at the speed Lightswitch set. Restart the PC to return control to the motherboard.
+de:
+
+# max 250
+en: Couldn't change the fan control service. Try again.
+de:
+
+# max 250
+en: Nothing was changed because administrator rights weren't granted.
+de:
+
+# max 250
+en: Fan control (Beta) is on. The motherboard still controls your fans until you choose Quieter or Cooler under Case and CPU fans.
+de:
+
+# max 250
+en: Fan control (Beta) is on, but no fan is set yet. Turn on Memory temperatures and CPU fan under Lighting options, then choose Quieter or Cooler under Case and CPU fans.
+de:
+
+# max 250
+en: Fan control (Beta) is on, but no fan can be set right now. Close other fan control programs, then choose Quieter or Cooler under Case and CPU fans.
+de:
+
+# max 250
+en: Fan control (Beta) is off. The motherboard controls the fans.
+de:
+
+# max 250
+en: Fan control stays off. It needs a motherboard Lightswitch knows with an ITE sensor chip, PawnIO and OpenRGB's sensor module, or the chip didn't respond. No fan was changed.
+de:
+
+# max 250
+en: The sensor helper didn't finish within a minute. Check whether Fan control (Beta) is checked in the menu, then try again.
+de:
+
+# max 250
+en: Couldn't turn on Fan control (Beta). No fan was changed. Check the diagnostics log for details.
+de:
+
+# max 250
+en: Couldn't turn off Fan control (Beta). Check the diagnostics log for details.
+de:
+
+# max 250
+en: Turn on Memory temperatures and CPU fan first, then try again.
+de:
+
+# max 250
+en: No fans can be controlled right now, so the motherboard still controls them. Close other fan control programs, then try again.
+de:
+
+# max 250
+en: The sensor helper didn't finish within a minute. Check Case and CPU fans in the menu, then try again.
+de:
+
+# max 250
+en: Couldn't change the fans. Check the diagnostics log for details.
 de:
 
 # ---- FirstRun.cpp ----
@@ -3305,36 +3343,13 @@ de:
 en: Update scene
 de:
 
-# a box to tick: the scene sets the lights
-en: Change &lighting
-de:
-
-# a box to tick: the scene sets the lights
 en: Colors, effects and brightness of your lights
 de:
 
-en: Also &remember which devices are on
-de:
-
-# a box to tick: the scene sets the displays
-en: Change &display
-de:
-
-# a box to tick: the scene sets the displays
 en: No display here can be adjusted right now
 de:
 
-# a box to tick: the scene sets the sound
-en: Change &audio
-de:
-
-# a box to tick: the scene sets the sound
 en: There is no playback device right now
-de:
-
-# a button: the scene gets the new contents
-# a question; %1 is a time or an event in a list: "07:00", "When game.exe starts"
-en: &Replace
 de:
 
 en: Lightswitch - Scenes
@@ -3407,6 +3422,11 @@ de:
 en: A scene named “%1” already exists. Replace it?
 de:
 
+# a button: the scene gets the new contents
+# a question; %1 is a time or an event in a list: "07:00", "When game.exe starts"
+en: &Replace
+de:
+
 # a button: the scene is gone
 en: Delete the scene “%1”?\n\nThe current settings won’t change.
 de:
@@ -3415,6 +3435,23 @@ en: Rename scene
 de:
 
 en: New name for “%1”:
+de:
+
+# ---- Presets.hpp ----
+
+# a box to tick: the scene sets the lights
+en: Change &lighting
+de:
+
+en: Also remember &which devices are on
+de:
+
+# a box to tick: the scene sets the displays
+en: Change &display
+de:
+
+# a box to tick: the scene sets the sound
+en: Change &audio
 de:
 
 # ---- RazerChroma.cpp ----
@@ -3732,11 +3769,10 @@ de:
 en: Mic:
 de:
 
-# Sound and Mic: the lists above
-en: To use a scene here, save one first with Scenes in the icon's menu.
+en: To save your own scenes, use Scenes… on the Lighting page.
 de:
 
-en: To save your own scenes, use Scenes… on the Lighting page.
+en: To use a scene here, save one first with Scenes in the icon's menu.
 de:
 
 # for a screen reader: the name of a list
@@ -4173,30 +4209,6 @@ en: Memory temperatures and CPU fan: requires the installed version
 de:
 
 en: Memory temperatures and CPU fan: program folder isn't protected
-de:
-
-# the motherboard sets the fans' speed
-en: &Motherboard (BIOS)
-de:
-
-# the fans
-en: &Quieter
-de:
-
-# the fans run faster
-en: &Cooler
-de:
-
-en: Requires Memory temperatures and CPU fan
-de:
-
-en: Paused: another program controls the fans. Close it, then try again.
-de:
-
-en: The motherboard controls the fans right now
-de:
-
-en: &Case and CPU fans (asks for administrator rights)
 de:
 
 # ---- UpdateWatch.cpp ----

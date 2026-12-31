@@ -297,11 +297,13 @@ struct Window
     /// gone (deleted by an earlier version, say) is free
     void TakeScenes(const std::vector<std::wstring>& saved)
     {
-        scenes = saved;
-        for (const auto& ready : lighting::ready_scenes::All())
-            scenes.push_back(lighting::ready_scenes::Reference(ready));
+        const auto stored = LoadScenes();
+        std::vector<std::wstring> in_use;
+        for (const auto& e : stored)
+            in_use.push_back(e.scene);
+        scenes = lighting::ready_scenes::ToChoose(saved, (seen & availability::Lights) != 0, in_use);
         int row = 0;
-        for (const auto& e : LoadScenes())
+        for (const auto& e : stored)
             if (std::wstring now = lighting::ready_scenes::Resolve(saved, e.scene); !now.empty()) {
                 scene[row] = std::move(now);
                 keys[kCount + row++] = e.key;
@@ -854,7 +856,7 @@ void Show(HWND window, unsigned seen, const std::vector<std::wstring>* saved)
     Window win;
     win.dpi = dpi;
     win.seen = seen;
-    if (saved && ((seen & availability::Lights) || !saved->empty()))
+    if (saved) // (no scene to choose: no rows for them)
         win.TakeScenes(*saved);
     // The frame of the other settings windows (no minimise or maximise box), as wide as the rows
     // and as tall as what it holds, which is measured once its font is made

@@ -4,14 +4,23 @@
  * resource's: what an ordinary PC sees, what stays greyed, and that no menu is left behind. Menus
  * are only built, never shown. */
 
+#include "FanOptIn.hpp"
 #include "Menus.hpp"
 #include "ResourceIds.h"
 #include "Tray.hpp"
 
 #include <cstdio>
 
-/// The ticks come from the stored settings (Tray.cpp), which a test doesn't read
-void tray_menu::FillSettings(HMENU, bool, bool) {}
+namespace {
+
+/// Fan control as HKLM has it, and this copy's helper
+settings::FanControl fans_now;
+bool helper_now = true, sensors_now = true;
+
+} // namespace
+
+/// The ticks come from the stored settings (Tray.cpp), which a test doesn't read. The fans' submenu is the real one
+void tray_menu::FillSettings(HMENU menu, bool helper_busy, bool) { FillFans(menu, fans_now, helper_now, sensors_now, helper_busy); }
 
 namespace {
 
@@ -85,12 +94,67 @@ bool Tidy(HMENU menu)
     return n > 0;
 }
 
+/// "Case and CPU fans", below "Fan control (Beta)": there only for a copy that can carry the choice out
+void FansTests(HMENU source)
+{
+    using tray_menu::HolderOf;
+    for (int bits = 0; bits < 32; bits++) {
+        const bool unlocked = bits & 1, busy = bits & 8;
+        helper_now = bits & 2, sensors_now = bits & 4;
+        fans_now = {};
+        fans_now.unlocked = unlocked;
+        fans_now.profile = bits & 16 ? 2 : 0;
+        menus::Shape s;
+        s.fans = unlocked, s.sensors_missing = !helper_now, s.sensors_on = sensors_now, s.helper_busy = busy;
+        for (HMENU menu : { menus::ForButton(source, s), menus::ForIcon(source, s, nullptr) }) {
+            const bool there = Has(menu, CMD_FANS_BOARD);
+            Check(there == (unlocked && helper_now), "the fans can be chosen only once it is on, and never in a copy without the helper");
+            Check(!Greyed(menu, CMD_EXPERIMENTAL_FANS) || !there || busy, "nothing to click below an item that says it can't be used");
+            if (there) {
+                HMENU holder = HolderOf(menu, CMD_EXPERIMENTAL_FANS), fans = HolderOf(menu, CMD_FANS_BOARD);
+                int at = -1;
+                for (int i = 0; i < GetMenuItemCount(holder); i++)
+                    if (GetMenuItemID(holder, i) == CMD_EXPERIMENTAL_FANS)
+                        at = i;
+                Check(GetSubMenu(holder, at + 1) == fans, "right below Fan control (Beta)");
+                Check(Greyed(menu, CMD_FANS_BOARD) == busy && Greyed(menu, CMD_FANS_QUIETER) == (busy || !sensors_now) && Greyed(menu, CMD_FANS_COOLER) == (busy || !sensors_now),
+                      "the board any time, the others with the sensors on");
+                const UINT chosen = CMD_FANS_BOARD + UINT(sensors_now ? fans_now.profile : 0);
+                for (UINT c : { CMD_FANS_BOARD, CMD_FANS_QUIETER, CMD_FANS_COOLER })
+                    Check(bool(GetMenuState(menu, c, MF_BYCOMMAND) & MF_CHECKED) == (c == chosen), "what is chosen is marked");
+                // Locked again while the menu is kept: it goes
+                tray_menu::FillFans(menu, {}, true, true, false);
+                Check(!Has(menu, CMD_FANS_BOARD) && Has(menu, CMD_EXPERIMENTAL_FANS), "gone once it is off again");
+            }
+            Check(Tidy(menu), "tidy");
+            DestroyMenu(menu);
+        }
+    }
+    fans_now = {};
+    helper_now = sensors_now = true;
+
+    // What is said of turning it on or off: nothing that isn't there yet, and nothing of another command
+    using namespace fan_opt_in;
+    const auto text = [](bool wanted, bool unlocked, bool started, unsigned long code) { return Text(Judge(wanted, unlocked, true, started, code), wanted, code); };
+    const auto has = [](const std::wstring& t, const wchar_t* part) { return t.find(part) != std::wstring::npos; };
+    Check(has(text(true, false, true, kNoAnswerYet), L"within a minute") && !has(text(true, false, true, kNoAnswerYet), L"Case and CPU fans"),
+          "a helper that takes long: not sent to a submenu that isn't there");
+    Check(has(text(true, false, false, kNoAnswerYet), L"administrator rights") && has(text(false, true, false, kNoAnswerYet), L"administrator rights"), "no at Windows' prompt");
+    Check(has(text(true, false, true, 8), L"turn on Fan control") && has(text(false, true, true, 8), L"turn off Fan control") && has(text(false, true, true, 0), L"turn off"), "what failed is named");
+    Check(has(text(false, false, true, 14), L"Restart the PC") && has(text(false, false, true, 12), L"service"), "fans that weren't given back, and the service");
+    Check(has(text(true, true, true, 0), L"is on") && has(text(false, false, true, 0), L"is off") && has(text(true, false, true, kNoFans), L"stays off"), "what went well, and a PC that can't");
+    for (Outcome o : { Outcome::On, Outcome::OnNoSensors, Outcome::OnNoFansNow, Outcome::Off, Outcome::CantBeUsed, Outcome::NotAllowed, Outcome::Unfinished, Outcome::Failed })
+        Check(Went(o) == (o == Outcome::On || o == Outcome::OnNoSensors || o == Outcome::OnNoFansNow || o == Outcome::Off), "the rest are warnings");
+    Check(has(ProfileProblem(true, kNoAnswerYet), L"Case and CPU fans") && has(ProfileProblem(true, 13), L"Memory temperatures"), "a choice of who runs the fans has its own");
+}
+
 } // namespace
 
 int MenusTests()
 {
     using availability::State;
     HMENU source = Resource();
+    FansTests(source);
     const State states[] = { State::Never, State::Away, State::Here };
 
     // Every PC there can be: tidy, with the way out and the settings anyone uses, and nothing said twice

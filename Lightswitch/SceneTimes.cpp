@@ -682,9 +682,9 @@ struct Window
         SendMessageW(input, CB_SETCURSEL, 0, 0);
         Child(WC_BUTTONW, T(L"Add"), (have_any ? BS_DEFPUSHBUTTON : BS_PUSHBUTTON) | WS_TABSTOP, ID_ADD);
         Child(L"STATIC",
-              !lights     ? T(L"To use a scene here, save one first with Scenes in the icon's menu.") // lang: Sound and Mic: the lists above
-                  : saved ? L""
-                          : T(L"To save your own scenes, use Scenes… on the Lighting page."),
+              saved        ? L""
+                  : lights ? T(L"To save your own scenes, use Scenes… on the Lighting page.")
+                           : T(L"To use a scene here, save one first with Scenes in the icon's menu."),
               SS_NOPREFIX, ID_NOTE);
         Child(WC_BUTTONW, T(L"Close"), (have_any ? BS_PUSHBUTTON : BS_DEFPUSHBUTTON) | WS_TABSTOP, ID_CLOSE);
         // Enter adds what was just picked; with nothing to pick it closes
@@ -928,8 +928,8 @@ struct Window
         rule.input = input == SIZE_MAX ? L"" : devices.inputs[input].first;
         // Nothing picked: nothing to add
         if (rule.scene.empty() && rule.output.empty() && rule.input.empty()) {
-            Missing(lights ? T(L"Choose a scene, a sound device or a microphone to switch to.") : T(L"Choose a sound device or a microphone to switch to."),
-                    lights ? ID_SCENE : ID_OUTPUT);
+            Missing(!scenes.empty() ? T(L"Choose a scene, a sound device or a microphone to switch to.") : T(L"Choose a sound device or a microphone to switch to."),
+                    !scenes.empty() ? ID_SCENE : ID_OUTPUT);
             return;
         }
         // One scene a time, and one an event: a time or event listed already gets the new one.
@@ -1094,8 +1094,10 @@ void Show(HWND owner, const lighting::Engine& engine, const AudioDevices& device
     window.lights = lights;
     window.scenes = engine.ListPresets();
     window.saved = window.scenes.size();
-    for (const auto& ready : lighting::ready_scenes::All())
-        window.scenes.push_back(lighting::ready_scenes::Reference(ready));
+    std::vector<std::wstring> in_use;
+    for (const Rule& rule : Load())
+        in_use.push_back(rule.scene);
+    window.scenes = lighting::ready_scenes::ToChoose(window.scenes, lights, in_use);
     window.devices = devices;
     window.changed = &changed;
     RunDialog(owner, T(L"Lightswitch - Scenes by time and event"), WindowProc, &window);

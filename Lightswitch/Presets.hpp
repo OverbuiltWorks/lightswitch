@@ -3,6 +3,7 @@
 #ifndef PRESETS_HPP_
 #define PRESETS_HPP_
 
+#include "Lang.hpp"
 #include "SceneRun.hpp"
 #include "lighting/Lighting.hpp"
 
@@ -46,6 +47,19 @@ constexpr MenuFit FitMenu(size_t saved, size_t ready, size_t rows)
 HMENU BuildMenu(lighting::Engine& engine, UINT dpi, bool lights = true);
 using scene_run::Now;
 
+/// What stands on the boxes and the button of the window that saves a scene: each has an access key of its own
+struct SceneFormTexts
+{
+    const wchar_t *lighting, *switches, *display, *audio, *save;
+};
+inline SceneFormTexts TextsFor(bool new_scene)
+{
+    return { T(L"Change &lighting"),                         // lang: a box to tick: the scene sets the lights; menu scene window
+             T(L"Also remember &which devices are on"),      // lang: menu scene window
+             T(L"Change &display"),                          // lang: a box to tick: the scene sets the displays; menu scene window
+             T(L"Change &audio"),                            // lang: a box to tick: the scene sets the sound; menu scene window
+             new_scene ? T(L"&Save") : T(L"&Replace") };
+}
 /// What the rows say they would save: "Brightness of 2 displays, HDR on"; empty: nothing to save
 std::wstring DisplayText(const std::optional<lighting::scene_parts::DisplayPart>& part);
 std::wstring AudioText(const std::optional<lighting::scene_parts::AudioPart>& part);

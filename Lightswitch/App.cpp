@@ -89,6 +89,7 @@ enum : UINT
     kMsgFans,                  ///< the sensor helper's word for the fans returned
     kMsgFanLock,               ///< ... and its word for fan control itself, turned on or off
     kMsgNewVersion,            ///< the weekly look for a new version has an answer
+    kMsgSceneSet,              ///< a scene that changes displays or sound came on: what it still has to set, and what shows it
     kMsgAudioSet,              ///< lsw set the sound: what shows it follows
     kMsgMonitorsSwitched,      ///< the monitors were switched off or on, or could not be (see monitor_switch::Switch)
 };
@@ -237,11 +238,10 @@ private:
     static inline std::atomic<uint64_t> wheel_area { 0 }; ///< wheel_bounds, for the hook (icon_wheel::Pack); 0: no icon
     int wheel_rest = 0;             ///< a part of a notch left over (fine-grained wheels)
     int wheel_volume = -1;          ///< the volume the wheel set last, until Windows reports it back
-    ULONGLONG wheel_volume_until = 0;
+    icon_wheel::Hold wheel_hold; ///< until when these two count
     /* The brightness the wheel set last (SDR content, backlight), held a while: the displays
      * report back late, and a notch counted from an older report would go back */
     int wheel_brightness[2] = { -1, -1 };
-    ULONGLONG wheel_brightness_until = 0;
 
     bool sensor_helper_busy = false;
     bool selftest_running = false;
@@ -279,6 +279,7 @@ private:
     bool DesktopShows() const;
     void HdrWishDue();
     hdr_wish::Wish hdr_wish; ///< a switch to be done once the desktop is back
+    std::optional<scene_run::AudioPart> scene_sound; ///< to be set once more, see scene_run::Begun
     scene_run::Displays scene_displays; ///< what the scene that came on last still has to set of them
     void HdrSwitchDone(WPARAM wparam, LPARAM lparam);
 
@@ -379,6 +380,7 @@ private:
     void SceneDevicesChanged();
     /// What a scene changes besides the lighting; false when something of it isn't there
     bool SetSceneParts(const lighting::scene_parts::Parts& parts);
+    void SceneSet();
     void SceneDisplaysDue();
     presets_ui::Now SceneNow();
 
@@ -789,6 +791,7 @@ bool Controller::ToggleHdr(const char* origin, bool by_user, std::optional<bool>
     }
     // A switch by hand while a listed program runs is the user's choice, not one to undo later
     if (by_user) {
+        scene_displays.HdrByHand(); // (the scene's own switch has been counted already)
         hdr_for_programs.UserSwitched();
         hdr_wish.Asked(DesktopShows());
     } else {
@@ -924,7 +927,7 @@ int Controller::DisplayLevel() const
     auto state = brightness->GetState();
     const brightness::DisplayState* base = nullptr;
     int level = -1;
-    bool held = GetTickCount64() < wheel_brightness_until;
+    bool held = GetTickCount64() < wheel_hold.brightness_until;
     for (const auto& d : state)
         for (auto kind : { brightness::Kind::SdrContent, brightness::Kind::Backlight }) {
             const auto& c = d.Of(kind);
@@ -1216,10 +1219,10 @@ void Controller::IconWheel(Icon which, int notches)
             return;
         // Several notches come faster than Windows reports each one back: from the last one set
         ULONGLONG now = GetTickCount64();
-        int from = wheel_volume >= 0 && now < wheel_volume_until ? wheel_volume : output->volume;
+        int from = wheel_volume >= 0 && now < wheel_hold.volume_until ? wheel_volume : output->volume;
         int to = std::clamp(from + notches * kWheelVolumeStep, 0, 100);
         wheel_volume = to;
-        wheel_volume_until = now + 700;
+        wheel_hold.volume_until = now + 700;
         std::wstring id = output->id;
         bool muted = output->muted;
         bool changed = false;
@@ -1241,7 +1244,7 @@ void Controller::IconWheel(Icon which, int notches)
         auto state = brightness->GetState();
         bool changed = false;
         ULONGLONG now = GetTickCount64();
-        bool held = now < wheel_brightness_until;
+        bool held = now < wheel_hold.brightness_until;
         for (auto kind : { brightness::Kind::SdrContent, brightness::Kind::Backlight }) {
             int& wheel = wheel_brightness[kind == brightness::Kind::SdrContent ? 0 : 1];
             const brightness::DisplayState* base = nullptr;
@@ -1266,7 +1269,7 @@ void Controller::IconWheel(Icon which, int notches)
                 changed = true;
             }
         }
-        wheel_brightness_until = now + 1500;
+        wheel_hold.brightness_until = now + 1500;
         if (changed) {
             if (flyout)
                 flyout->OnBrightnessChanged();
@@ -2259,7 +2262,7 @@ void Controller::Command(UINT id)
                     devices.inputs.emplace_back(d.id, DeviceRowName(d, audio->Get().inputs));
             }
             scene_times::Show(window, *lighting, devices, [this] { scenes_by_time.RulesChanged(); },
-                              pc.Of(availability::Lights) != availability::State::Never || !lighting->ListPresets().empty());
+                              pc.Of(availability::Lights) != availability::State::Never);
         }
         break;
     case CMD_LIGHTING_SETUP:
@@ -2536,33 +2539,39 @@ void Controller::SceneApplied()
     key_colors_window::Refresh();
 }
 
+/* A scene may come on in the middle of a message lsw waits for (WM_COPYDATA). So only the sound is set here;
+ * HDR, the brightness, the flyout and the icons follow with kMsgSceneSet, from the message loop. */
 bool Controller::SetSceneParts(const lighting::scene_parts::Parts& parts)
 {
     if (stopped || !Drives())
         return false;
-    bool all = true;
-    if (parts.audio) {
-        const bool set = audio && scene_run::SetAudio(*parts.audio, *audio);
-        hdrlog::Write(set ? "Scenes: the scene's sound device is set" : "Scenes: the scene's sound device isn't there, or Windows refused it");
-        all &= set;
-        wheel_volume_until = 0; // (the wheel goes on from the scene's volume)
-        AudioRetryFollows();
-        AudioShown();
+    const auto displays = brightness ? brightness->GetState() : std::vector<brightness::DisplayState>();
+    const scene_run::Displays::Seen now { displays, hdr.Current(), hdr.Switching(), GetTickCount64() };
+    // (before the first detection nobody knows what is there: it is set once that is over)
+    const auto begun = scene_run::Begin(parts, audio.get(), scene_displays, now, brightness && brightness->IsReady());
+    hdrlog::Write("Scenes: the scene's %s%s%s set%s", parts.audio ? "sound" : "", parts.audio && parts.display ? " and " : "", parts.display ? "displays" : "",
+                  begun.all ? "" : "; some of it isn't there or can't be set now");
+    scene_sound = begun.again;
+    if (parts.audio)
+        wheel_hold.volume_until = 0; // (the wheel goes on from the scene's volume)
+    if (parts.display && parts.display->hdr)
+        hdr_wish.Drop();
+    PostMessageW(window, kMsgSceneSet, 0, 0);
+    return begun.all;
+}
+
+/// What a scene set or has still to set, from the message loop
+void Controller::SceneSet()
+{
+    if (const auto sound = std::exchange(scene_sound, std::nullopt); sound && audio && Drives()) {
+        if (audio->ReadOwed())
+            audio->Refresh();
+        if (!scene_run::SetAudio(*sound, *audio))
+            hdrlog::Write("Scenes: the scene's sound device couldn't be set after the devices were read");
     }
-    if (parts.display && brightness) {
-        const auto displays = brightness->GetState();
-        const scene_run::Displays::Seen now { displays, hdr.Current(), hdr.Switching(), GetTickCount64() };
-        // (before the first detection nobody knows what is there: it is set once that is over)
-        const bool lacks = brightness->IsReady() && scene_run::Displays::Lacks(*parts.display, now);
-        hdrlog::Write("Scenes: the scene's displays: %zu, HDR %s%s", parts.display->levels.size(),
-                      !parts.display->hdr ? "as it is" : *parts.display->hdr ? "on" : "off", lacks ? "; some of it can't be set now" : "");
-        all &= !lacks;
-        if (parts.display->hdr)
-            hdr_wish.Drop();
-        scene_displays.Start(*parts.display, now.tick);
-        SceneDisplaysDue();
-    }
-    return all;
+    AudioRetryFollows();
+    AudioShown();
+    SceneDisplaysDue();
 }
 
 /// What of the scene's displays can be set now: at its start, and as HDR and the displays follow
@@ -2578,7 +2587,7 @@ void Controller::SceneDisplaysDue()
         brightness->SetBrightness(level.key, level.kind, level.percent);
     if (due.levels.empty())
         return;
-    wheel_brightness_until = 0;
+    wheel_hold.brightness_until = 0;
     if (flyout)
         flyout->OnBrightnessChanged();
     RefreshTooltip();
@@ -2701,27 +2710,8 @@ void Controller::FanControlDone(bool wanted, bool started, unsigned long exit_co
     sensor_helper_busy = false;
     const bool unlocked = settings::GetFanControl().unlocked;
     hdrlog::Write("Fans: the helper's %s ended with %lu; fan control is %s", wanted ? "fans-unlock" : "fans-lock", exit_code, unlocked ? "on" : "off");
-    switch (fan_opt_in::Judge(wanted, unlocked, settings::MemorySensorsInstalled(), started, exit_code)) {
-    case Outcome::On:
-        Balloon(T(L"Fan control (Beta) is on. The motherboard still controls your fans until you choose Quieter or Cooler under Case and CPU fans.")); // lang: max 250
-        break;
-    case Outcome::OnNoSensors:
-        Balloon(T(L"Fan control (Beta) is on, but no fan is set yet. Turn on Memory temperatures and CPU fan under Lighting options, then choose Quieter or Cooler under Case and CPU fans.")); // lang: max 250
-        break;
-    case Outcome::OnNoFansNow:
-        Balloon(T(L"Fan control (Beta) is on, but no fan can be set right now. Close other fan control programs, then choose Quieter or Cooler under Case and CPU fans.")); // lang: max 250
-        break;
-    case Outcome::Off:
-        Balloon(T(L"Fan control (Beta) is off. The motherboard controls the fans.")); // lang: max 250
-        break;
-    case Outcome::CantBeUsed:
-        Balloon(T(L"Fan control stays off. It needs a motherboard Lightswitch knows with an ITE sensor chip, PawnIO and OpenRGB's sensor module, or the chip didn't respond. No fan was changed."), // lang: max 250
-                NIIF_WARNING);
-        break;
-    case Outcome::NotAllowed:
-    case Outcome::Unfinished:
-    case Outcome::Failed: FansDone(0, started, exit_code ? exit_code : 1); break; // (its texts say what went wrong)
-    }
+    const Outcome outcome = fan_opt_in::Judge(wanted, unlocked, settings::MemorySensorsInstalled(), started, exit_code);
+    Balloon(fan_opt_in::Text(outcome, wanted, exit_code), fan_opt_in::Went(outcome) ? NIIF_INFO : NIIF_WARNING);
 }
 
 /// Who runs the fans: the helper's word for it, which it keeps itself (common/FanSettings.h)
@@ -2745,15 +2735,7 @@ void Controller::FansDone(int profile, bool started, unsigned long exit_code)
                              : T(L"Lightswitch now controls the fans based on CPU temperature. The motherboard still controls the pump.")); // lang: max 250
         return;
     }
-    // (the chip didn't answer while they were given back: only that calls for doing something)
-    const wchar_t* text = exit_code == 14 ? T(L"The fans may still be running at the speed Lightswitch set. Restart the PC to return control to the motherboard.") // lang: max 250
-        : exit_code == 13                 ? T(L"Turn on Memory temperatures and CPU fan first, then try again.") // lang: max 250
-        : exit_code == 11                 ? T(L"No fans can be controlled right now, so the motherboard still controls them. Close other fan control programs, then try again.") // lang: max 250
-        : exit_code == 12                 ? T(L"Couldn't change the fan control service. Try again.") // lang: max 250
-        : exit_code == ~0ul && started    ? T(L"The sensor helper didn't finish within a minute. Check Case and CPU fans in the menu, then try again.") // lang: max 250
-        : exit_code == ~0ul               ? T(L"Nothing was changed because administrator rights weren't granted.") // lang: max 250
-                                          : T(L"Couldn't change the fans. Check the diagnostics log for details."); // lang: max 250
-    Balloon(text, NIIF_WARNING);
+    Balloon(fan_opt_in::ProfileProblem(started, exit_code), NIIF_WARNING);
 }
 
 /// "Run the self-test": a second copy writes the report (the displays, the lighting devices
@@ -2807,9 +2789,9 @@ void Controller::MemoryTemperaturesDone(bool wanted, bool started, unsigned long
                 NIIF_WARNING);
         return;
     }
-    // (the fans, which go back to the board with the helper and come back with it: FansDone's exit codes)
+    // (the fans, which go back to the board with the helper and come back with it)
     if (exit_code == 12 || exit_code == 14) {
-        FansDone(0, started, exit_code);
+        Balloon(fan_opt_in::ProfileProblem(started, exit_code), NIIF_WARNING);
         return;
     }
     // (install: the setting could not be stored, and the task it had registered could not be removed)
@@ -2894,12 +2876,13 @@ LRESULT Controller::Handle(UINT message, WPARAM wparam, LPARAM lparam)
         // lsw asks for a scene, the lights, the displays or the sound (it is let in by Windows only from
         // this program's integrity level or above, and checked: see RemoteControl.h)
         {
-            remote::Reach reach { lighting.get(), brightness.get(), audio.get(), Drives(), {}, {}, {}, {} };
-            // (posted: this message comes in the middle of whatever is waiting, a menu or a call to
-            // Windows, and lsw waits for the answer)
-            reach.lighting_changed = [this] { PostMessageW(window, kMsgLighting, 0, 0); };
-            reach.displays_changed = [this] { PostMessageW(window, kMsgBrightness, 0, 0); };
-            reach.audio_changed = [this] { PostMessageW(window, kMsgAudioSet, 0, 0); };
+            // (what follows a change is posted: this message comes in the middle of whatever is waiting, a
+            // menu or a call to Windows, and lsw waits for the answer)
+            remote::Reach reach = remote::Following({ window, kMsgLighting, kMsgBrightness, kMsgAudioSet, &wheel_hold });
+            reach.engine = lighting.get();
+            reach.brightness = brightness.get();
+            reach.audio = audio.get();
+            reach.drives = Drives();
             reach.monitors = [this](remote::Verb verb) {
                 using remote::Verb;
                 if (!settings::GetMonitorSwitch())
@@ -3053,6 +3036,10 @@ LRESULT Controller::Handle(UINT message, WPARAM wparam, LPARAM lparam)
         SceneDisplaysDue();
         return 0;
     }
+
+    case kMsgSceneSet:
+        SceneSet();
+        return 0;
 
     case kMsgAudioSet:
         AudioRetryFollows();
